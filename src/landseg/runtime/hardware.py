@@ -27,6 +27,7 @@ supporting automatic probe, CUDA, Apple Silicon MPS, and CPU fallback,
 along with microarchitecture capability probes for BF16 and cuDNN.
 
 Public APIs:
+    - `collect_environment_info`: Gather compute and precision metadata.
     - `get_device_name`: Query human-readable name of execution device.
     - `is_cpu_bf16_supported`: Probe whether CPU supports hardware BF16.
     - `resolve_amp_dtype`: Resolve the safe autocast dtype for a device.
@@ -35,8 +36,11 @@ Public APIs:
 
 # standard imports
 import re
+import typing
 # third-party imports
 import torch
+# local imports
+import landseg.runtime.platform as platform
 
 # turing TU116/TU117 GPUs report cc 7.5 but lack Tensor Cores (#88)
 _NO_TENSOR_CORE_GPUS = re.compile(
@@ -167,3 +171,46 @@ def is_cpu_bf16_supported() -> bool:
         if callable(amx) and amx():
             return True
     return False
+
+
+def collect_environment_info(
+    device: str | torch.device = 'auto',
+    *,
+    use_amp: bool = True,
+) -> dict[str, typing.Any]:
+    '''
+    Collect compute, framework, and precision environment metadata.
+
+    Args:
+        device:
+            Target device identifier (`'auto'`, `'cpu'`, `'cuda'`, etc.)
+            or a `torch.device` instance.
+        use_amp:
+            Whether automatic mixed precision is requested in config.
+
+    Returns:
+        dict[str, typing.Any]:
+            Dictionary containing `databricks_runtime`, `cluster_id`,
+            `device`, `device_name`, `torch_version`, `cuda_version`,
+            and resolved `amp_dtype`.
+    '''
+    resolved = resolve_device(device)
+    if use_amp:
+        amp_dtype = resolve_amp_dtype(resolved)
+        amp_label = (
+            str(amp_dtype).removeprefix('torch.')
+            if amp_dtype is not None
+            else 'float32'
+        )
+    else:
+        amp_label = 'float32'
+
+    return {
+        'databricks_runtime': platform.get_runtime_version(),
+        'cluster_id': platform.get_cluster_id(),
+        'device': resolved,
+        'device_name': get_device_name(resolved),
+        'torch_version': torch.__version__,
+        'cuda_version': getattr(torch.version, 'cuda', None),
+        'amp_dtype': amp_label,
+    }

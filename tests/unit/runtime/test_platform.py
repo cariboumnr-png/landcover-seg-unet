@@ -21,6 +21,8 @@
 
 '''Unit test suite for platform environment probes (platform.py).'''
 
+# standard imports
+import subprocess
 # third-party imports
 import pytest
 # local imports
@@ -158,3 +160,50 @@ def test_get_dbutils_none_when_unavailable():
     Then: Returns None.
     '''
     assert platform.get_dbutils() is None
+
+
+@pytest.mark.parametrize(
+    'returncode, stdout, expected',
+    [
+        (0, '', False),
+        (0, '   \n', False),
+        (0, ' M src/file.py\n', True),
+        (128, '', None),
+    ],
+)
+def test_is_git_dirty_parses_subprocess_result(
+    monkeypatch: pytest.MonkeyPatch,
+    returncode: int,
+    stdout: str,
+    expected: bool | None,
+):
+    '''
+    Given: Subprocess output for clean, dirty, or error git status.
+    When: Calling `is_git_dirty`.
+    Then: Return `False`, `True`, or `None` respectively.
+    '''
+    monkeypatch.setattr(
+        subprocess,
+        'run',
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=['git', 'status', '--porcelain'],
+            returncode=returncode,
+            stdout=stdout,
+        ),
+    )
+    assert platform.is_git_dirty() is expected
+
+
+def test_is_git_dirty_handles_missing_git_binary(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: `subprocess.run` raising `OSError` when git is absent.
+    When: Calling `is_git_dirty`.
+    Then: Return `None` without raising.
+    '''
+    def _raise_oserror(*_args, **_kwargs):
+        raise OSError('git not found')
+
+    monkeypatch.setattr(subprocess, 'run', _raise_oserror)
+    assert platform.is_git_dirty() is None

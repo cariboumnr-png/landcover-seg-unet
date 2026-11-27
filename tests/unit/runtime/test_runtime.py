@@ -47,7 +47,20 @@ def test_platform_probes():
     assert isinstance(runtime.get_cluster_id(), str)
     assert isinstance(runtime.get_runtime_version(), str)
     assert isinstance(runtime.get_git_commit(), str)
+    assert runtime.is_git_dirty() in {True, False, None}
     assert runtime.get_dbutils() is None or runtime.get_dbutils() is not None
+
+
+def test_runtime_seeding_and_env_exports():
+    '''
+    Given: Top-level `landseg.runtime` lazy namespace.
+    When: Invoking seeding and environment collection helpers.
+    Then: Expose deterministic seeding and environment metadata.
+    '''
+    runtime.seed_everything(11)
+    env = runtime.collect_environment_info('cpu', use_amp=False)
+    assert env['device'] == 'cpu'
+    assert env['amp_dtype'] == 'float32'
 
 
 # ----- `hardware` tests

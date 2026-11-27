@@ -190,3 +190,48 @@ def test_resolve_amp_dtype_mps():
     Then: Return float16 (unchanged behaviour).
     '''
     assert hardware.resolve_amp_dtype('mps') is torch.float16
+
+
+def test_collect_environment_info_cpu_variants(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: CPU device with AMP disabled and with hardware BF16 enabled.
+    When: Calling `collect_environment_info`.
+    Then: Populate platform, torch, CUDA, and resolved AMP dtype fields.
+    '''
+    monkeypatch.setenv('DATABRICKS_RUNTIME_VERSION', '15.4')
+    monkeypatch.setenv('DB_CLUSTER_ID', 'cluster-01')
+    monkeypatch.setattr(hardware, 'is_cpu_bf16_supported', lambda: True)
+
+    info_no_amp = hardware.collect_environment_info('cpu', use_amp=False)
+    assert info_no_amp['databricks_runtime'] == '15.4'
+    assert info_no_amp['cluster_id'] == 'cluster-01'
+    assert info_no_amp['device'] == 'cpu'
+    assert info_no_amp['device_name'] == 'cpu'
+    assert info_no_amp['torch_version'] == torch.__version__
+    assert info_no_amp['amp_dtype'] == 'float32'
+    assert 'cuda_version' in info_no_amp
+
+    info_bf16 = hardware.collect_environment_info('cpu', use_amp=True)
+    assert info_bf16['amp_dtype'] == 'bfloat16'
+
+
+def test_collect_environment_info_cuda_amp(monkeypatch: pytest.MonkeyPatch):
+    '''
+    Given: Mocked Tensor-Core CUDA device with AMP enabled.
+    When: Calling `collect_environment_info`.
+    Then: Record CUDA device name and `float16` AMP dtype.
+    '''
+    monkeypatch.setattr(torch.cuda, 'is_available', lambda: True)
+    monkeypatch.setattr(
+        torch.cuda, 'get_device_name', lambda idx: 'NVIDIA RTX 4090'
+    )
+    monkeypatch.setattr(
+        torch.cuda, 'get_device_capability', lambda idx: (8, 9)
+    )
+
+    info = hardware.collect_environment_info('cuda:0', use_amp=True)
+    assert info['device'] == 'cuda:0'
+    assert info['device_name'] == 'NVIDIA RTX 4090'
+    assert info['amp_dtype'] == 'float16'

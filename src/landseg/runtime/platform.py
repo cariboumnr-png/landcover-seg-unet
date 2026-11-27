@@ -32,6 +32,7 @@ Public APIs:
     - `get_git_commit`: Retrieve git commit SHA of active repository.
     - `get_runtime_version`: Probe Databricks runtime version.
     - `is_databricks`: Probe whether runtime is inside Databricks.
+    - `is_git_dirty`: Probe whether active git tree has changes.
     - `is_notebook`: Probe whether code executes in notebook shell.
 '''
 
@@ -173,3 +174,32 @@ def get_git_commit() -> str:
         pass
 
     return 'unknown'
+
+
+def is_git_dirty() -> bool | None:
+    '''
+    Probe whether the active git working tree has uncommitted changes.
+
+    Executes `git status --porcelain` in the current working directory.
+    Returns `None` when not running inside a git repository or when
+    `git` is unavailable (for example, on an installed wheel).
+
+    Returns:
+        bool | None:
+            `True` if uncommitted changes exist, `False` if clean, or
+            `None` if git status cannot be determined.
+    '''
+    try:
+        res = subprocess.run(
+            ['git', 'status', '--porcelain'],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=3,
+        )
+        if res.returncode == 0:
+            return bool(res.stdout.strip())
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    return None

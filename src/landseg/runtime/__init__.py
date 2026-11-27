@@ -23,7 +23,8 @@
 Top-level namespace for `landseg.runtime`.
 
 Provides environment detection, hardware capability resolution,
-concurrency orchestration, logging, and notebook abstractions.
+concurrency orchestration, deterministic seeding, logging, and notebook
+abstractions.
 
 Public APIs:
     - `CORE_N`: Default worker count resolved from environment or CPU.
@@ -31,6 +32,7 @@ Public APIs:
     - `MissingRequiredInputError`: Error for missing notebook inputs.
     - `NotebookWidgets`: Ergonomic widget wrapper across runtimes.
     - `ParallelExecutor`: Configurable process and thread task executor.
+    - `collect_environment_info`: Gather compute and precision metadata.
     - `get_cluster_id`: Probe active compute cluster identifier.
     - `get_dbutils`: Locate active dbutils instance.
     - `get_default_worker_count`: Resolve default worker parallelism.
@@ -39,11 +41,15 @@ Public APIs:
     - `get_runtime_version`: Probe Databricks runtime version.
     - `is_cpu_bf16_supported`: Probe whether CPU supports hardware BF16.
     - `is_databricks`: Probe whether runtime is inside Databricks.
+    - `is_git_dirty`: Probe whether active git tree has changes.
     - `is_notebook`: Probe whether code executes in notebook shell.
+    - `make_dataloader_generator`: Build a seeded PyTorch `Generator`.
+    - `make_worker_init_fn`: Build a picklable DataLoader worker seeder.
     - `require_widget`: Enforce and validate required notebook widgets.
     - `resolve_amp_dtype`: Resolve safe autocast dtype for device.
     - `resolve_device`: Resolve hardware execution target string.
     - `safe_training_session`: Interruption-safe training context.
+    - `seed_everything`: Seed Python, NumPy, and PyTorch RNG state.
     - `validator`: Parameter and directory validation routines.
 '''
 
@@ -58,6 +64,7 @@ __all__ = [
     'MissingRequiredInputError',
     'NotebookWidgets',
     'ParallelExecutor',
+    'collect_environment_info',
     'get_cluster_id',
     'get_dbutils',
     'get_default_worker_count',
@@ -66,11 +73,15 @@ __all__ = [
     'get_runtime_version',
     'is_cpu_bf16_supported',
     'is_databricks',
+    'is_git_dirty',
     'is_notebook',
+    'make_dataloader_generator',
+    'make_worker_init_fn',
     'require_widget',
     'resolve_amp_dtype',
     'resolve_device',
     'safe_training_session',
+    'seed_everything',
     'validator',
 ]
 
@@ -84,6 +95,7 @@ if typing.TYPE_CHECKING:
         get_default_worker_count,
     )
     from .hardware import (
+        collect_environment_info,
         get_device_name,
         is_cpu_bf16_supported,
         resolve_amp_dtype,
@@ -102,7 +114,13 @@ if typing.TYPE_CHECKING:
         get_git_commit,
         get_runtime_version,
         is_databricks,
+        is_git_dirty,
         is_notebook,
+    )
+    from .seeding import (
+        make_dataloader_generator,
+        make_worker_init_fn,
+        seed_everything,
     )
 
 
@@ -115,6 +133,7 @@ __getattr__, __dir__ = _lazy.attach(
             'get_default_worker_count',
         ],
         '.hardware': [
+            'collect_environment_info',
             'get_device_name',
             'is_cpu_bf16_supported',
             'resolve_amp_dtype',
@@ -133,7 +152,13 @@ __getattr__, __dir__ = _lazy.attach(
             'get_git_commit',
             'get_runtime_version',
             'is_databricks',
+            'is_git_dirty',
             'is_notebook',
+        ],
+        '.seeding': [
+            'make_dataloader_generator',
+            'make_worker_init_fn',
+            'seed_everything',
         ],
     },
     submodules=['validator'],
