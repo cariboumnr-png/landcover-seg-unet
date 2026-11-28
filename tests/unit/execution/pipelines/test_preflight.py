@@ -605,7 +605,7 @@ def test_probe_canonical_ordering(monkeypatch):
     ctx = context.InspectionContext.from_config(cfg)
     targets = (
         'world-grid', 'data-harmonize', 'data-ingest', 'data-prepare',
-        'model-train',
+        'model-train', 'study-baseline',
     )
     pid_map = {'hardware': 'cuda_device'}
     for target in targets:
@@ -846,6 +846,7 @@ def test_run_preflight_dispatch_all_targets(tmp_path):
     assert 'model-train' in targets
     assert 'data-ingest' in targets
     assert 'diagnose-overfit' in targets
+    assert 'study-baseline' in targets
 
 
 def test_run_preflight_strict_mode_failure(tmp_path):

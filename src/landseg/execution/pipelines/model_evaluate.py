@@ -59,6 +59,16 @@ class ModelEvaluation(base.SessionPipeline):
                 mode_override='evaluate',
                 eval_split=eval_config.valid_split,
             )
+            if not eval_config.checkpoint:
+                raise ValueError(
+                    'session.evaluation.checkpoint must be set for evaluation.'
+                )
+            assert runner.evaluator is not None
+            artifacts.load_checkpoint(
+                model=runner.evaluator.model,
+                fpath=eval_config.checkpoint,
+                map_device=runner.evaluator.device,
+            )
             runner.set_head_state()
 
             self.logger.set_inputs({
@@ -70,7 +80,24 @@ class ModelEvaluation(base.SessionPipeline):
             results = runner.run_epoch(0) # will always run
             assert results.validation
             _metrics = results.validation.head_metrics
-            metrics = {h: m.as_dict for h, m in _metrics.items()}
+            metrics: dict[str, typing.Any] = {
+                h: m.as_dict for h, m in _metrics.items()
+            }
+            mtl_metrics = _extract_mtl_metrics(results.validation)
+            if mtl_metrics:
+                metrics['mtl_metrics'] = mtl_metrics
+            target_metrics = _compute_target_metrics(
+                results,
+                mtl_metrics=mtl_metrics,
+                monitor_metric=(
+                    self.config.session.orchestration.monitor.metric_name
+                ),
+                track_heads=(
+                    self.config.session.orchestration.monitor.track_heads
+                ),
+            )
+            if target_metrics:
+                metrics['target_metrics'] = target_metrics
 
             # persist the validation log as the current outputs
             Ctrl = artifacts.Controller[dict]
@@ -180,3 +207,30 @@ class ModelEvaluation(base.SessionPipeline):
             )
 
         return dataspecs
+
+
+# ----- private helpers
+def _extract_mtl_metrics(validation: typing.Any) -> dict[str, float]:
+    '''Extract finite float MTL metrics when validation provides a dict.'''
+    raw_mtl = getattr(validation, 'mtl_metrics', None)
+    if not isinstance(raw_mtl, dict):
+        return {}
+    return {str(k): float(v) for k, v in raw_mtl.items()}
+
+
+def _compute_target_metrics(
+    results: typing.Any,
+    *,
+    mtl_metrics: dict[str, float],
+    monitor_metric: str,
+    track_heads: dict[str, float] | None,
+) -> dict[str, float]:
+    '''Compute IoU and optional GEM target metrics on real step results.'''
+    if not isinstance(results, core.SessionStepResults):
+        return {}
+    results.track('iou', track_heads)
+    targets: dict[str, float] = {'iou': float(results.target_metrics)}
+    if 'gem' in mtl_metrics:
+        targets['gem'] = float(mtl_metrics['gem'])
+    results.track(monitor_metric, track_heads)
+    return targets

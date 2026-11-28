@@ -76,6 +76,9 @@ def execute_command(root_config: configs.RootConfig) -> typing.Any:
         case 'study-analysis':
             workflows.execute_study_analysis(root_config)
 
+        case 'study-baseline':
+            results = workflows.execute_study_baseline(root_config)
+
         case 'study-sweep':
             results = workflows.execute_study_sweep(root_config)
 

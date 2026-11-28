@@ -32,6 +32,7 @@ Public APIs:
     - `execute_e2e_experiment`: Run full experiment pipeline sequence.
     - `execute_e2e_intake`: Run continuous data intake sequence.
     - `execute_study_analysis`: Analyze and rank completed sweep trials.
+    - `execute_study_baseline`: Run multi-seed baseline study.
     - `execute_study_sweep`: Run Optuna hyperparameter sweep study.
 '''
 
@@ -47,6 +48,7 @@ __all__ = [
     'execute_e2e_experiment',
     'execute_e2e_intake',
     'execute_study_analysis',
+    'execute_study_baseline',
     'execute_study_sweep',
 ]
 
@@ -59,6 +61,7 @@ if typing.TYPE_CHECKING:
     from .e2e_experiment import execute_e2e_experiment
     from .e2e_intake import execute_e2e_intake
     from .study_analysis import execute_study_analysis
+    from .study_baseline import execute_study_baseline
     from .study_sweep import execute_study_sweep
 
 
@@ -69,5 +72,6 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.e2e_experiment': ['execute_e2e_experiment'],
     '.e2e_intake': ['execute_e2e_intake'],
     '.study_analysis': ['execute_study_analysis'],
+    '.study_baseline': ['execute_study_baseline'],
     '.study_sweep': ['execute_study_sweep'],
 })

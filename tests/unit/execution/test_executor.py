@@ -43,6 +43,7 @@ import landseg.execution.workflows as workflows
     ('e2e-intake', workflows, 'execute_e2e_intake', False),
     ('e2e-experiment', workflows, 'execute_e2e_experiment', False),
     ('study-analysis', workflows, 'execute_study_analysis', False),
+    ('study-baseline', workflows, 'execute_study_baseline', False),
     ('study-sweep', workflows, 'execute_study_sweep', False),
 ])
 def test_execute_command_dispatch(
@@ -81,7 +82,7 @@ def test_execute_command_dispatch(
 
     assert len(called) == 1
     assert called[0] is config
-    if command == 'study-sweep':
+    if command in ('study-baseline', 'study-sweep'):
         assert result == 'workflow_run_result'
 
 

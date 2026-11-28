@@ -509,3 +509,91 @@ def test_configurator_from_experiment_root_factories(tmp_path):
     assert ts.running_root_config.data.preparation.output_dpath == str(
         root / 'artifacts' / 'prepared_data'
     )
+
+
+def test_study_baseline_configurator_experiment_root(tmp_path):
+    '''
+    Given: An experiment root workspace directory.
+    When: Configuring `StudyBaselineConfigurator` with baseline, model,
+        and optimization settings.
+    Then: Populate canonical catalog and session paths and validate.
+    '''
+    root = tmp_path / 'exp_baseline'
+    base = configurators.StudyBaselineConfigurator(
+        experiment_root=root,
+        deterministic=True,
+    )
+    base.set_baseline(
+        'unet_baseline',
+        seeds=[42, 43, 44],
+        selection_metric='iou',
+        evaluation_metrics=['iou', 'gem'],
+        representative_policy='median_seed',
+        comparison_class='data_baseline',
+        allow_dirty=True,
+    ).set_model(
+        body='unet',
+        bottleneck='conv',
+        base_channel=8,
+    ).set_optimization(
+        optimizer='AdamW',
+        learning_rate=1e-3,
+        weight_decay=1e-4,
+        scheduler='CosAnneal',
+    ).set_runtime(
+        max_epochs=2,
+        active_heads=None,
+        patience_epoch=None,
+        track_heads=None,
+    ).set_device('cpu')
+
+    cfg = base.running_root_config
+    assert cfg.command == 'study-baseline'
+    assert cfg.session.deterministic is True
+    assert cfg.session.output_dpath == str(root / 'results')
+    assert cfg.study.baseline.catalog_dpath == str(
+        root / 'artifacts' / 'catalog'
+    )
+    assert cfg.study.baseline.seeds == [42, 43, 44]
+    assert cfg.study.baseline.allow_dirty is True
+
+
+def test_study_baseline_configurator_curriculum_mode(tmp_path):
+    '''
+    Given: A `StudyBaselineConfigurator` instance.
+    When: Enabling curriculum mode via `set_session_mode('curriculum')`.
+    Then: Disable early stopping and pass curriculum validation.
+    '''
+    cfg_builder = configurators.StudyBaselineConfigurator(
+        experiment_root=tmp_path / 'exp_curric',
+    )
+    cfg_builder.set_session_mode('curriculum')
+    curric = cfg_builder.cfg.session.orchestration.curriculum
+    curric.baseline.phases[0].num_epochs = 2
+    cfg = cfg_builder.running_root_config
+    assert cfg.session.mode == 'curriculum'
+    assert cfg.session.orchestration.curriculum.schema == 'baseline'
+    assert cfg.session.orchestration.monitor.allow_early_stop is False
+
+
+def test_study_baseline_configurator_does_not_import_optuna_or_study():
+    '''
+    Given: A fresh Python interpreter importing `landseg.adapters.api`.
+    When: Accessing and instantiating `StudyBaselineConfigurator`.
+    Then: Neither `optuna` nor `landseg.study` is imported.
+    '''
+    probe = (
+        'import sys; '
+        'import landseg.adapters.api as api; '
+        'cfg = api.StudyBaselineConfigurator(); '
+        'cfg.set_baseline("b", seeds=[1, 2, 3]); '
+        'assert "optuna" not in sys.modules; '
+        'assert "landseg.study" not in sys.modules'
+    )
+    result = subprocess.run(
+        [sys.executable, '-c', probe],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
