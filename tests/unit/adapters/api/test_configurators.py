@@ -201,7 +201,7 @@ def test_training_session_configurator(tmp_path):
         active_heads=['class_head'],
         patience_epoch=5,
         track_heads={'class_head': 1.0}
-    )
+    ).set_seed(123, deterministic=True)
 
     root = cfg_builder.running_root_config
     assert root.command == 'model-train'
@@ -212,6 +212,8 @@ def test_training_session_configurator(tmp_path):
     assert root.session.engine_optim.lr == 1e-3
     assert root.session.dataloader.batch_size == 16
     assert root.session.dataloader.patch_size == 256
+    assert root.session.seed == 123
+    assert root.session.deterministic is True
     assert root.data.specification.domain_ids_name == 'sample_domain_1'
 
 
@@ -288,9 +290,48 @@ def test_canonical_decoupled_configurators(tmp_path):
         active_heads=None,
         patience_epoch=None,
         track_heads=None,
-    )
+    ).set_seed(42)
     assert ts.running_root_config.session.output_dpath == str(results_out)
     assert ts.running_root_config.data.preparation.output_dpath == str(prep_out)
+
+
+def test_training_session_configurator_seed_validation(tmp_path):
+    '''
+    Given: `TrainingSessionConfigurator` and `BaseConfigurator`.
+    When: Validating without seed vs passing `seed`/`deterministic`,
+        and validating `'model-evaluate'`.
+    Then: Enforce `session.seed` for training and exempt evaluation.
+    '''
+    unseeded = configurators.TrainingSessionConfigurator(
+        experiment_root=tmp_path
+    ).set_runtime(
+        max_epochs=1,
+        active_heads=None,
+        patience_epoch=None,
+        track_heads=None,
+    )
+    with pytest.raises(cfg_base.ConfigValidationError, match='session.seed'):
+        _ = unseeded.running_root_config
+
+    seeded = configurators.TrainingSessionConfigurator(
+        experiment_root=tmp_path,
+        seed=99,
+        deterministic=True,
+    ).set_runtime(
+        max_epochs=1,
+        active_heads=None,
+        patience_epoch=None,
+        track_heads=None,
+    )
+    root = seeded.running_root_config
+    assert root.session.seed == 99
+    assert root.session.deterministic is True
+
+    eval_cfg = configurators.BaseConfigurator(
+        'model-evaluate',
+        experiment_root=tmp_path,
+    )
+    assert eval_cfg.running_root_config.session.seed is None
 
 
 def test_study_sweep_configurator_canonical(tmp_path):
@@ -321,7 +362,9 @@ def test_study_sweep_configurator_canonical(tmp_path):
     root = sweep_cfg.running_root_config
     assert root.command == 'study-sweep'
     assert root.session.output_dpath == str(results_out)
+    assert root.session.seed == 42
     assert root.data.preparation.output_dpath == str(prep_out)
+    assert root.study.sweep.seed == 42
     assert root.study.sweep.storage == storage
 
 
@@ -399,7 +442,7 @@ def test_configurator_set_output_and_upstream_dpaths(tmp_path):
         active_heads=None,
         patience_epoch=None,
         track_heads=None,
-    )
+    ).set_seed(42)
     ts.set_output(new_results).set_upstream(new_prep)
     root = ts.running_root_config
 
@@ -435,7 +478,7 @@ def test_e2e_unified_experiment_root_resolution(tmp_path):
         active_heads=None,
         patience_epoch=None,
         track_heads=None,
-    )
+    ).set_seed(42)
     assert ts.running_root_config.session.output_dpath == str(root / 'results')
     assert ts.running_root_config.data.preparation.output_dpath == str(
         root / 'artifacts' / 'prepared_data'
@@ -461,7 +504,7 @@ def test_configurator_from_experiment_root_factories(tmp_path):
         active_heads=None,
         patience_epoch=None,
         track_heads=None,
-    )
+    ).set_seed(42)
     assert ts.running_root_config.session.output_dpath == str(root / 'results')
     assert ts.running_root_config.data.preparation.output_dpath == str(
         root / 'artifacts' / 'prepared_data'

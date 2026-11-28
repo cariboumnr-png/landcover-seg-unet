@@ -55,6 +55,8 @@ class SessionConfig(base.BaseConfigSection):
     mode: str = 'continuous'
     output_dpath: str | None = None
     device: str = 'auto'
+    seed: int | None = None
+    deterministic: bool = False
     trackers: list[str] | None = None
     tracking_uri: str | None = None
 
@@ -97,14 +99,24 @@ class SessionConfig(base.BaseConfigSection):
                 Session validation mode (`'train'` or `'evaluate'`).
 
         Raises:
+            base.ConfigValidationError:
+                If `seed` or `deterministic` is invalid for the mode.
             ValueError:
                 If `self.mode` conflicts with curriculum schema or is
                 neither `'continuous'` nor `'curriculum'`.
         '''
+        self.val.require_types(self.deterministic, bool)
         self.dataloader.validate()
         self.engine.validate()
 
         if mode == 'train':
+            if self.seed is None:
+                raise base.ConfigValidationError(
+                    'session.seed must be set to a non-negative '
+                    'integer for training sessions'
+                )
+            self.val.require_numeric_min(self.seed, 0, int)
+
             if self.mode == 'continuous':
                 if self.orchestration.curriculum.schema != 'single':
                     raise ValueError(
@@ -126,4 +138,6 @@ class SessionConfig(base.BaseConfigSection):
             self.orchestration.validate()
 
         else:
+            if self.seed is not None:
+                self.val.require_numeric_min(self.seed, 0, int)
             self.evaluation.validate()

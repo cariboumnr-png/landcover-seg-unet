@@ -7,3 +7,5 @@ defaults:
 mode: continuous # continuous | curriculum
 output_dpath: ./results
 device: auto
+seed: null
+deterministic: false

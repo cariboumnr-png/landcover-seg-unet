@@ -237,6 +237,18 @@ class SessionPipeline(BasePipeline):
             self.logger.info(s)
         self.logger.log_sep()
 
+        seed = self.config.session.seed
+        deterministic = self.config.session.deterministic
+        if mode_override != 'evaluate':
+            if seed is None:
+                raise ValueError(
+                    'session.seed must be set before building a training '
+                    'session runner.'
+                )
+            runtime.seed_everything(seed, deterministic=deterministic)
+        elif seed is not None:
+            runtime.seed_everything(seed, deterministic=deterministic)
+
         # setup the model
         self.logger.info('[START] Model assembly')
         start_t = time.perf_counter()
@@ -252,7 +264,9 @@ class SessionPipeline(BasePipeline):
         self.logger.set_inputs({
             'system': {
                 'device': runtime.get_device_name(target_device),
-                'torch_version': torch.__version__
+                'torch_version': torch.__version__,
+                'seed': seed,
+                'deterministic': deterministic,
             },
             'model': {
                 'backbone': 'unet',
@@ -286,6 +300,8 @@ class SessionPipeline(BasePipeline):
                 trackers=getattr(self.config.session, 'trackers', None),
                 tracking_uri=getattr(self.config.session, 'tracking_uri', None),
                 is_databricks=runtime.is_databricks(),
+                seed=seed,
+                deterministic=deterministic,
             ),
             session_type=session_type,
         )

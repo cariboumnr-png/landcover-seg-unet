@@ -99,6 +99,7 @@ def test_train_pipeline_success(tmp_path, mocker):
     schema = omegaconf.OmegaConf.structured(configs.RootConfig)
     schema.execution.exp_root = exp_root
     schema.data.preparation.output_dpath = prep_root
+    schema.session.seed = 42
 
     config = typing.cast(
         configs.RootConfig,
@@ -142,6 +143,7 @@ def test_train_pipeline_failure(tmp_path, mocker):
     schema = omegaconf.OmegaConf.structured(configs.RootConfig)
     schema.execution.exp_root = exp_root
     schema.data.preparation.output_dpath = prep_root
+    schema.session.seed = 42
 
     config = typing.cast(
         configs.RootConfig,
@@ -351,3 +353,64 @@ def test_train_generate_post_run_visuals_skips_when_infer_none(tmp_path, mocker)
     pipeline._generate_post_run_visuals()
 
     mock_gen_previews.assert_not_called()
+
+
+def test_train_build_session_runner_seeds_before_model(tmp_path, mocker):
+    '''
+    Given: `ModelTraining` with `seed=None` vs `seed=77` and
+        `deterministic=True`.
+    When: Calling `build_session_runner`.
+    Then: Require integer seed for training and invoke
+        `runtime.seed_everything` prior to `_build_model`, forwarding
+        seed into `SessionBuildContext`.
+    '''
+    schema = omegaconf.OmegaConf.structured(configs.RootConfig)
+    schema.execution.exp_root = tmp_path / 'exp'
+    schema.data.preparation.output_dpath = tmp_path / 'prep'
+    config = typing.cast(
+        configs.RootConfig,
+        omegaconf.OmegaConf.to_object(schema),
+    )
+
+    pipeline = train_pipeline.ModelTraining(config)
+    pipeline.pipeline_paths = artifacts.SessionPaths.allocate_run(
+        pipeline.pipeline_paths.root
+    ).init_pipeline_folders()
+    pipeline.logger = pipeline._create_logger()
+
+    mock_specs = mocker.Mock()
+    mock_specs.summary = []
+    mock_specs.heads.class_counts = {'landcover': [1, 1]}
+    mock_specs.to_dict.return_value = {}
+    mocker.patch.object(pipeline, '_build_context', return_value=mock_specs)
+
+    with pytest.raises(ValueError, match='session.seed must be set'):
+        pipeline.build_session_runner()
+
+    config.session.seed = 77
+    config.session.deterministic = True
+    call_order: list[str] = []
+
+    def _record_seed(seed, *, deterministic=False):
+        call_order.append(f'seed:{seed}:{deterministic}')
+
+    mock_model = mocker.Mock()
+    mock_model.parameters.return_value = []
+
+    def _record_model(_dataspecs):
+        call_order.append('model')
+        return mock_model
+
+    mocker.patch('landseg.runtime.seed_everything', side_effect=_record_seed)
+    mocker.patch.object(pipeline, '_build_model', side_effect=_record_model)
+    mocker.patch('landseg.runtime.resolve_device', return_value='cpu')
+    mocker.patch('landseg.runtime.get_device_name', return_value='CPU')
+    mocker.patch('landseg.runtime.is_databricks', return_value=False)
+    mock_factory = mocker.patch('landseg.session.build_session_runner')
+
+    pipeline.build_session_runner()
+
+    assert call_order == ['seed:77:True', 'model']
+    ctx = mock_factory.call_args.kwargs['context']
+    assert ctx.seed == 77
+    assert ctx.deterministic is True

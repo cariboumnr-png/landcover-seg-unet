@@ -92,6 +92,8 @@ class SessionBuildContext:
     trackers: list[typing.Literal['tb', 'mlflow']] | None = None
     tracking_uri: str | pathlib.Path | None = None
     is_databricks: bool = False
+    seed: int | None = None
+    deterministic: bool = False
 
 
 # ----- public functions
@@ -169,7 +171,14 @@ def build_session_runner(
     if session_type in ['overfit', 'evaluate']:
         dispatcher = instrumentation.build_dispatcher(logger=logger)
         return engine_mod.build_engine(
-            _get_engine_context(dataspecs, model, dispatcher, config, logger),
+            _get_engine_context(
+                dataspecs,
+                model,
+                dispatcher,
+                config,
+                logger=logger,
+                seed=context.seed,
+            ),
             config.engine,
             mode='eval_only' if session_type == 'evaluate' else 'train_eval',
             eval_dataset=context.eval_dataset,
@@ -196,7 +205,14 @@ def build_session_runner(
         logger=logger,
     )
     epoch_engine = engine_mod.build_engine(
-        _get_engine_context(dataspecs, model, dispatcher, config, logger),
+        _get_engine_context(
+            dataspecs,
+            model,
+            dispatcher,
+            config,
+            logger=logger,
+            seed=context.seed,
+        ),
         config.engine,
         mode='train_eval',
         eval_dataset=context.eval_dataset,
@@ -227,13 +243,16 @@ def _get_engine_context(
     model: core.MultiheadModelLike,
     dispatcher: instrumentation.CallbackDispatcher,
     config: SessionConfigShape,
-    logger: session_logger.SessionLogger | None = None
+    *,
+    logger: session_logger.SessionLogger | None = None,
+    seed: int | None = None,
 ) -> engine_mod.EngineContext:
     '''Simple helper to return `EngineContext`.'''
     dataloaders = data.build_dataloaders(
         dataspecs,
         config.dataloader,
-        logger=logger
+        seed=seed,
+        logger=logger,
     )
     return engine_mod.EngineContext(
         dataspecs=dataspecs,

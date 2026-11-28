@@ -48,6 +48,7 @@ import torch
 import torch.utils.data
 # local imports
 import landseg.core as core
+import landseg.runtime as runtime
 import landseg.session.data.collate as collate
 import landseg.session.data.dataset as dataset
 import landseg.session.data.memory as memory
@@ -107,6 +108,7 @@ def build_dataloaders(
     data_specs: core.DataSpecs,
     config: DataLoaderConfig,
     *,
+    seed: int | None = None,
     logger: session_logger.SessionLogger | None = None,
 ) -> DataLoaders:
     '''
@@ -122,6 +124,8 @@ def build_dataloaders(
             block structure, and global metadata.
         config:
             Data loading configuration (e.g., batch and patch size).
+        seed:
+            Optional random seed for generator and worker RNGs.
         logger:
             Optional logger used for reporting build progress.
 
@@ -145,26 +149,36 @@ def build_dataloaders(
 
         case 'default':
             return DataLoaders(
-                train=_load('train', data_specs, config, logger=logger),
-                val=_load('val', data_specs, config, logger=logger),
-                test=_load('test', data_specs, config, logger=logger),
-                meta=_get_loaders_meta(data_specs, config)
+                train=_load(
+                    'train', data_specs, config, seed=seed, logger=logger
+                ),
+                val=_load(
+                    'val', data_specs, config, seed=seed, logger=logger
+                ),
+                test=_load(
+                    'test', data_specs, config, seed=seed, logger=logger
+                ),
+                meta=_get_loaders_meta(data_specs, config),
             )
 
         case 'val_only':
             return DataLoaders(
                 train=None,
-                val=_load('val', data_specs, config, logger=logger),
+                val=_load(
+                    'val', data_specs, config, seed=seed, logger=logger
+                ),
                 test=None,
-                meta=_get_loaders_meta(data_specs, config)
+                meta=_get_loaders_meta(data_specs, config),
             )
 
         case 'test_only':
             return DataLoaders(
                 train=None,
                 val=None,
-                test=_load('test', data_specs, config, logger=logger),
-                meta=_get_loaders_meta(data_specs, config)
+                test=_load(
+                    'test', data_specs, config, seed=seed, logger=logger
+                ),
+                meta=_get_loaders_meta(data_specs, config),
             )
 
         case _: raise ValueError('Invalid build mode')
@@ -176,6 +190,7 @@ def _load(
     data_specs: core.DataSpecs,
     config: DataLoaderConfig,
     *,
+    seed: int | None = None,
     logger: session_logger.SessionLogger | None = None,
 ) -> torch.utils.data.DataLoader | None:
     '''Get a specific dataloader by mode.'''
@@ -212,11 +227,23 @@ def _load(
         blk_cache_num=getattr(mem_strategy, f'cache_{mode}', 0)
     )
 
+    shuffle = mode == 'train'
+    generator = (
+        runtime.make_dataloader_generator(seed)
+        if seed is not None and shuffle else None
+    )
+    worker_init_fn = (
+        runtime.make_worker_init_fn(seed)
+        if seed is not None else None
+    )
+
     dataloader = torch.utils.data.DataLoader(
         dataset=dataset_obj,
         batch_size=config.batch_size,
-        shuffle=(mode == 'train'),
-        collate_fn=collate.batch
+        shuffle=shuffle,
+        generator=generator,
+        worker_init_fn=worker_init_fn,
+        collate_fn=collate.batch,
     ) # no drop last so ragged batch is allowed
 
     if logger is not None:

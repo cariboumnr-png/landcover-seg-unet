@@ -87,6 +87,7 @@ def test_full_ml_experiment_and_evaluate_lifecycle(
 
     # 6. session configuration (optimized for fast CPU execution)
     cfg_schema.models.model_body_registry.unet.base_ch = 4
+    cfg_schema.session.seed = 42
     cfg_schema.session.dataloader.patch_size = 16
     cfg_schema.session.dataloader.batch_size = 2
     cfg_schema.session.engine.engine_exec.use_amp = False

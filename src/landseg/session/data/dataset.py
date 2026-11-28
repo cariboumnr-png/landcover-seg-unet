@@ -240,12 +240,15 @@ class MultiBlockDataset(torch.utils.data.Dataset):
                 )  # [ps, ps]
             dom = self.data.dom[blk_idx] # domain at is batch-level
             dom = {k: v.clone() for k, v in dom.items()} # new - no shared refs
+        x_tensor = torch.from_numpy(x)
         # in case y is a placeholder
         if y.ndim != 1:
-            y = torch.from_numpy(y).long()
+            y_tensor = torch.from_numpy(y).long()
+            if self._aug_flip:
+                x_tensor, y_tensor = _maybe_flip(x_tensor, y_tensor)
         else:
-            y = torch.empty(0, dtype=torch.long)
-        return torch.from_numpy(x), y, dom
+            y_tensor = torch.empty(0, dtype=torch.long)
+        return x_tensor, y_tensor, dom
 
     @property
     def n_preloaded(self) -> int:
@@ -394,13 +397,7 @@ class _BlockDataset(torch.utils.data.Dataset):
             y = torch.from_numpy(self.lbls[idx].astype(numpy.int64))
             # augment only when both image and label are present
             if self.augment_flip:
-                # one decision for horizontal, one for vertical
-                if torch.rand(()) < 0.5:
-                    x = torchvision.transforms.functional.hflip(x)
-                    y = torchvision.transforms.functional.hflip(y)
-                if torch.rand(()) < 0.5:
-                    x = torchvision.transforms.functional.vflip(x)
-                    y = torchvision.transforms.functional.vflip(y)
+                x, y = _maybe_flip(x, y)
         return x, y, self.domain
 
     def _get_patches(self, arr: numpy.ndarray) -> numpy.ndarray:
@@ -468,3 +465,18 @@ class _CacheDict(collections.OrderedDict):
             # if too many items, remove the oldest
             if len(self) > self.maxsize:
                 self.popitem(last=False)  # pop oldest item
+
+
+# ----- private helpers
+def _maybe_flip(
+    x: torch.Tensor,
+    y: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    '''Apply synchronized random horizontal and vertical flips.'''
+    if torch.rand(()) < 0.5:
+        x = torchvision.transforms.functional.hflip(x)
+        y = torchvision.transforms.functional.hflip(y)
+    if torch.rand(()) < 0.5:
+        x = torchvision.transforms.functional.vflip(x)
+        y = torchvision.transforms.functional.vflip(y)
+    return x, y

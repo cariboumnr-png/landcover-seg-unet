@@ -25,6 +25,7 @@ models:
 # -----------------------------------------------------------------------------
 session:
   mode: continuous
+  seed: 42
   output_dpath: ./experiment/results
   dataloader:
     patch_size: 128

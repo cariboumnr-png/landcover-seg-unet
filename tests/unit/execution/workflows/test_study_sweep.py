@@ -56,6 +56,7 @@ def test_sweep_pipeline(tmp_path, monkeypatch):
 
     schema = omegaconf.OmegaConf.structured(configs.RootConfig)
     schema.execution.exp_root = str(tmp_path)
+    schema.session.seed = 42
     config = typing.cast(
         configs.RootConfig,
         omegaconf.OmegaConf.to_object(schema)
@@ -74,6 +75,7 @@ def test_runner_builder(tmp_path):
     '''
     schema = omegaconf.OmegaConf.structured(configs.RootConfig)
     schema.execution.exp_root = str(tmp_path)
+    schema.session.seed = 42
     config = typing.cast(
         configs.RootConfig,
         omegaconf.OmegaConf.to_object(schema)

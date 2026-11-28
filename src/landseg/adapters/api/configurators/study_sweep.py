@@ -39,6 +39,7 @@ class StudySweepConfigurator(configurators.BaseConfigurator):
         experiment_root: str | pathlib.Path | None = None,
         optuna_storage: str | pathlib.Path | None = None,
         seed: int = 42,
+        deterministic: bool = False,
     ):
         '''
         Initialize the study sweep configurator.
@@ -54,7 +55,9 @@ class StudySweepConfigurator(configurators.BaseConfigurator):
             optuna_storage:
                 Optional Optuna storage URL or database path.
             seed:
-                Random seed for hyperparameter sampling.
+                Random seed for hyperparameter sampling and training.
+            deterministic:
+                Whether to enable PyTorch deterministic algorithms.
         '''
         super().__init__(
             'study-sweep',
@@ -71,6 +74,7 @@ class StudySweepConfigurator(configurators.BaseConfigurator):
                 f'sqlite:///{self.cfg.session.output_dpath}/optuna.db'
             )
         self.cfg.study.sweep.seed = seed
+        self.set_seed(seed, deterministic=deterministic)
 
     # ----- sweep configs
     def set_sweep(

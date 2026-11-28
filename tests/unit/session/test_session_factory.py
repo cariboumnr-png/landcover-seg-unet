@@ -158,6 +158,32 @@ def test_base_tracker_string_uri():
         assert tracker.uri == 'databricks'
 
 
+def test_build_session_runner_forwards_seed_to_dataloaders(
+    session_config,
+    dataspecs,
+    mock_model,
+    mock_session_paths,
+):
+    '''
+    Given: A `SessionBuildContext` with `seed=17`.
+    When: Calling `build_session_runner`.
+    Then: Forward `seed=17` into `session.data.build_dataloaders`.
+    '''
+    with unittest.mock.patch.object(
+        factory_mod.data,
+        'build_dataloaders',
+        wraps=factory_mod.data.build_dataloaders,
+    ) as spy_loaders:
+        _ = factory_mod.build_session_runner(
+            dataspecs=dataspecs,
+            model=mock_model,
+            config=session_config,
+            context=_get_context(mock_session_paths, seed=17),
+            session_type='continuous',
+        )
+        assert spy_loaders.call_args.kwargs['seed'] == 17
+
+
 # ----- internal helpers
 def _get_context(mock_session_paths, **kwargs):
     '''Build a `SessionBuildContext` for unit tests.'''

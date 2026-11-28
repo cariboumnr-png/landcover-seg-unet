@@ -67,6 +67,7 @@ models:
   conditioners: [concat, film]
 
 session:
+  seed: 42
   output_dpath: ./experiment/results
   dataloader:
     patch_size: 128

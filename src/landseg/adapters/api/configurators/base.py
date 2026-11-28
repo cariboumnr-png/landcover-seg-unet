@@ -101,7 +101,7 @@ class BaseConfigurator:
                 self.cfg.data.preparation.validate()
             case 'model-evaluate':
                 self.cfg.models.validate()
-                self.cfg.session.validate()
+                self.cfg.session.validate(mode='evaluate')
             case 'model-train' | 'diagnose-overfit':
                 self.cfg.models.validate()
                 self.cfg.session.validate()
@@ -315,6 +315,28 @@ class BaseConfigurator:
         orchestration.curriculum.single.phases[0].active_heads = active_heads
         orchestration.monitor.patience = patience_epoch
         orchestration.monitor.track_heads = track_heads
+        return self
+
+    def set_seed(
+        self,
+        seed: int,
+        deterministic: bool = False,
+    ) -> typing.Self:
+        '''
+        Set random seed and deterministic execution mode for session.
+
+        Args:
+            seed:
+                Non-negative integer seed for runtime RNGs and loaders.
+            deterministic:
+                Whether to enable PyTorch deterministic algorithms.
+
+        Returns:
+            typing.Self:
+                Configurator instance for method chaining.
+        '''
+        self.cfg.session.seed = seed
+        self.cfg.session.deterministic = deterministic
         return self
 
     @staticmethod
