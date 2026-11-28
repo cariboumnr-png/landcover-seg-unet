@@ -45,6 +45,7 @@ COMMANDS = [
     'e2e-experiment',
     'preflight',
     'study-analysis',
+    'study-baseline',
     'study-sweep'
 ]
 
@@ -57,6 +58,7 @@ SECTION_RECIPES = [
     'model-evaluate',
     'model-train',
     'study-analysis',
+    'study-baseline',
     'study-sweep'
 ]
 

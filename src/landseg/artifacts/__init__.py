@@ -28,6 +28,7 @@ order simple and circular-free.
 Public APIs:
     - `ArtifactError`: Base artifact operational error.
     - `ArtifactPaths`: Generic artifact paths resolver.
+    - `CatalogPaths`: Baseline model catalog directory and entry paths.
     - `CheckpointMeta`: Metadata TypedDict for model checkpoints.
     - `Controller`: Base artifact controller.
     - `HarmonizationPaths`: Harmonization artifact directory paths.
@@ -41,7 +42,7 @@ Public APIs:
     - `WorldGridPaths`: Canonical filesystem paths for world grid runs.
     - `cleanup_scratch`: Remove obsolete temporary files from scratch.
     - `compute_fingerprint`: Deterministic SHA-256 hash of payload.
-    - `find_run_collision`: Search runs manifest for matching run.
+    - `find_run_collision`: Search runs manifest or records for match.
     - `get_scratch_dir`: Resolve and validate active scratch directory.
     - `load_checkpoint`: Restore model and optimizer checkpoint.
     - `resolve_session_run`: Resolve experiment, results, or run path.
@@ -59,6 +60,7 @@ import landseg._lazy as _lazy
 __all__ = [
     'ArtifactError',
     'ArtifactPaths',
+    'CatalogPaths',
     'CheckpointMeta',
     'Controller',
     'HarmonizationPaths',
@@ -100,6 +102,7 @@ if typing.TYPE_CHECKING:
     )
     from .paths import (
         ArtifactPaths,
+        CatalogPaths,
         HarmonizationPaths,
         IngestionPaths,
         KnowledgePaths,
@@ -136,6 +139,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     ],
     '.paths': [
         'ArtifactPaths',
+        'CatalogPaths',
         'HarmonizationPaths',
         'IngestionPaths',
         'KnowledgePaths',

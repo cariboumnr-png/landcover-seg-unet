@@ -26,6 +26,7 @@ import dataclasses
 # local imports
 import landseg.configs.schema.base as base
 import landseg.configs.schema.study.architecture as architecture_sec
+import landseg.configs.schema.study.baseline as baseline_sec
 import landseg.configs.schema.study.objectives as objectives_sec
 import landseg.configs.schema.study.optimization as optimization_sec
 import landseg.configs.schema.study.sweep as sweep_sec
@@ -35,6 +36,7 @@ field = dataclasses.field
 OptimizationSearch = optimization_sec.OptimizationSearchConfig
 ArchitectureSearch = architecture_sec.ArchitectureSearchConfig
 ObjectivesSearch = objectives_sec.ObjectivesSearchConfig
+StudyBaseline = baseline_sec.StudyBaselineConfig
 StudySweep = sweep_sec.StudySweepConfig
 
 
@@ -45,10 +47,12 @@ class StudyConfig(base.BaseConfigSection):
     architecture: ArchitectureSearch = field(default_factory=ArchitectureSearch)
     objectives: ObjectivesSearch = field(default_factory=ObjectivesSearch)
     sweep: StudySweep = field(default_factory=StudySweep)
+    baseline: StudyBaseline = field(default_factory=StudyBaseline)
 
     def validate(self) -> None:
-        '''Validate all nested study sweep search space configs.'''
+        '''Validate all nested study sweep and baseline configs.'''
         self.optimization.validate()
         self.architecture.validate()
         self.objectives.validate()
         self.sweep.validate()
+        self.baseline.validate()

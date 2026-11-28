@@ -141,3 +141,19 @@ def test_ingestion_config_harmonization_run_validation():
     cfg.harmonization_run = [1] # type: ignore
     with pytest.raises(base.ConfigValidationError):
         cfg.validate()
+
+
+def test_root_config_study_baseline_validation():
+    '''
+    Given: A `RootConfig` with command `'study-baseline'`.
+    When: Validating with defaults vs invalid baseline seeds.
+    Then: Accept baseline defaults without requiring `session.seed` and
+        reject invalid `study.baseline` settings.
+    '''
+    root = root_mod.RootConfig(command='study-baseline')
+    root.session.orchestration.single_phase.num_epochs = 2
+    root.validate()
+
+    root.study.baseline.seeds = []
+    with pytest.raises(base.ConfigValidationError):
+        root.validate()

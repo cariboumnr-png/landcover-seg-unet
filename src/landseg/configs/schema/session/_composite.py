@@ -90,13 +90,14 @@ class SessionConfig(base.BaseConfigSection):
         '''Typed training mode.'''
         return typing.cast(SessionMode, self.mode)
 
-    def validate(self, mode: TrainingMode = 'train') -> None:
+    def validate(self, mode: str = 'train') -> None:
         '''
         Validate session sub-configurations for the active mode.
 
         Args:
             mode:
-                Session validation mode (`'train'` or `'evaluate'`).
+                Session validation mode (`'train'`, `'evaluate'`, or
+                `'baseline'`).
 
         Raises:
             base.ConfigValidationError:
@@ -109,13 +110,14 @@ class SessionConfig(base.BaseConfigSection):
         self.dataloader.validate()
         self.engine.validate()
 
-        if mode == 'train':
-            if self.seed is None:
+        if mode in ('train', 'baseline'):
+            if mode == 'train' and self.seed is None:
                 raise base.ConfigValidationError(
                     'session.seed must be set to a non-negative '
                     'integer for training sessions'
                 )
-            self.val.require_numeric_min(self.seed, 0, int)
+            if self.seed is not None:
+                self.val.require_numeric_min(self.seed, 0, int)
 
             if self.mode == 'continuous':
                 if self.orchestration.curriculum.schema != 'single':

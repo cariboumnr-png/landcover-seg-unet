@@ -26,6 +26,7 @@ Exposes artifact and session path dataclasses for all pipelines.
 
 Public APIs:
     - `ArtifactPaths`: Aggregation facade over stage path namespaces.
+    - `CatalogPaths`: Paths for baseline model catalog entries/index.
     - `HarmonizationPaths`: Paths for harmonization ETL artifacts.
     - `IngestionPaths`: Paths for data ingestion artifacts.
     - `KnowledgePaths`: Paths for knowledge base embeddings/profiles.
@@ -44,6 +45,7 @@ import landseg._lazy as _lazy
 
 __all__ = [
     'ArtifactPaths',
+    'CatalogPaths',
     'HarmonizationPaths',
     'IngestionPaths',
     'KnowledgePaths',
@@ -62,6 +64,7 @@ if typing.TYPE_CHECKING:
         PipelineArtifactsPaths,
         RunScopedArtifactPaths,
     )
+    from .catalog import CatalogPaths
     from .data_harmonization import HarmonizationPaths
     from .data_ingestion import IngestionPaths
     from .data_preparation import PreparationPaths
@@ -79,6 +82,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'PipelineArtifactsPaths',
         'RunScopedArtifactPaths',
     ],
+    '.catalog': ['CatalogPaths'],
     '.data_harmonization': ['HarmonizationPaths'],
     '.data_ingestion': ['IngestionPaths'],
     '.data_preparation': ['PreparationPaths'],

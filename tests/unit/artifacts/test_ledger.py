@@ -24,6 +24,7 @@
 # local imports
 import landseg.artifacts.controller as controller
 import landseg.artifacts.ledger as ledger
+import landseg.artifacts.paths.session as session_paths
 
 
 # ----- `compute_fingerprint` tests
@@ -106,3 +107,60 @@ def test_find_run_collision_status_filtering(tmp_path):
         'hash_skipped', manifest_fp, success_status='SKIPPED'
     )
     assert found_custom == 'run_skipped'
+
+
+def test_find_run_collision_scans_session_run_records(tmp_path):
+    '''
+    Given: A session results directory with `COMPLETED` and `FAILED`
+        `run_record.json` envelopes.
+    When: Calling `find_run_collision` with `config_fingerprint` and
+        optional `data_identity`.
+    Then: Return matching `COMPLETED` run ID only when both fingerprint
+        and data identity match.
+    '''
+    results_root = tmp_path / 'results'
+    data_a = {
+        'prepared_splits_sha256': 'splits_a',
+        'prepared_schema_sha256': 'schema_a',
+    }
+    data_b = {
+        'prepared_splits_sha256': 'splits_b',
+        'prepared_schema_sha256': 'schema_a',
+    }
+
+    run1 = session_paths.SessionPaths.allocate_run(
+        results_root
+    ).init_pipeline_folders()
+    controller.Controller[dict](run1.run_record).persist({
+        'schema_id': 'run_record/v0.1.0',
+        'status': 'FAILED',
+        'identity': {'config_fingerprint': 'fp_1', 'data_identity': data_a},
+    })
+
+    run2 = session_paths.SessionPaths.allocate_run(
+        results_root
+    ).init_pipeline_folders()
+    controller.Controller[dict](run2.run_record).persist({
+        'schema_id': 'run_record/v0.1.0',
+        'status': 'COMPLETED',
+        'identity': {'config_fingerprint': 'fp_1', 'data_identity': data_a},
+    })
+
+    assert (
+        ledger.find_run_collision(
+            'fp_1',
+            results_root,
+            success_status='COMPLETED',
+            data_identity=data_a,
+        )
+        == 'run_0002'
+    )
+    assert (
+        ledger.find_run_collision(
+            'fp_1',
+            results_root,
+            success_status='COMPLETED',
+            data_identity=data_b,
+        )
+        is None
+    )

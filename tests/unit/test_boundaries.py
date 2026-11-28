@@ -107,3 +107,27 @@ def test_run_record_filename_confined_to_artifacts():
         if 'run_record.json' in py_fpath.read_text(encoding='utf-8'):
             violations.append(str(py_fpath))
     assert not violations
+
+
+def test_catalog_filenames_confined_to_artifacts():
+    '''
+    Given: All source files under `src/landseg/`.
+    When: Inspecting AST string constants for `'index.json'` and
+        `'entries'`.
+    Then: Catalog path string literals appear only inside `artifacts`.
+    '''
+    allowed_root = _SRC_ROOT / 'artifacts'
+    restricted = {'index.json', 'entries'}
+    violations: list[str] = []
+    for py_fpath in sorted(_SRC_ROOT.rglob('*.py')):
+        if py_fpath.is_relative_to(allowed_root):
+            continue
+        tree = ast.parse(py_fpath.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and node.value in restricted
+            ):
+                violations.append(f'{py_fpath}: {node.value!r}')
+    assert not violations

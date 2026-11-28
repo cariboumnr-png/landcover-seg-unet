@@ -175,6 +175,7 @@ def test_resolve_configs_custom_recipe_dir_missing(tmp_path):
         'model-evaluate',
         'model-train',
         'study-analysis',
+        'study-baseline',
         'study-sweep',
         'e2e-intake',
         'e2e-experiment',

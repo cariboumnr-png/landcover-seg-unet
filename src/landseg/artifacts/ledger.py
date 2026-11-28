@@ -38,6 +38,7 @@ import pathlib
 import typing
 # local imports
 import landseg.artifacts.controller as controller
+import landseg.artifacts.paths.session as session_paths
 
 
 # ----- public functions
@@ -65,20 +66,24 @@ def find_run_collision(
     manifest_fpath: pathlib.Path,
     *,
     success_status: str = 'SUCCESS',
+    data_identity: dict[str, str | None] | None = None,
 ) -> str | None:
     '''
-    Check whether an existing successful run matches the fingerprint.
+    Check whether an existing completed run matches `fingerprint`.
 
-    Inspects the runs ledger manifest on disk if present. Looks for an
-    entry whose fingerprint matches and status equals success_status.
+    Supports both legacy runs ledger JSON manifests and session results
+    directories containing `SessionPaths` run folders with run records.
 
     Args:
         fingerprint:
             Deterministic SHA-256 hash string of the run identity.
         manifest_fpath:
-            File path to the runs manifest JSON ledger.
+            Runs manifest JSON file path or session results root path.
         success_status:
             Expected status string representing an active completed run.
+        data_identity:
+            Optional prepared-data identity dictionary matched against
+            session run records when inspecting a session root.
 
     Returns:
         str | None:
@@ -87,6 +92,14 @@ def find_run_collision(
     fpath = pathlib.Path(manifest_fpath)
     if not fpath.exists():
         return None
+    if fpath.is_dir():
+        return _find_session_run_collision(
+            fingerprint,
+            fpath,
+            success_status=success_status,
+            data_identity=data_identity,
+        )
+
     ctrl = controller.Controller[dict[str, dict[str, typing.Any]]](fpath)
     manifest = ctrl.fetch() or {}
 
@@ -97,4 +110,42 @@ def find_run_collision(
         ):
             return run_uid
 
+    return None
+
+
+# ----- private helpers
+def _find_session_run_collision(
+    fingerprint: str,
+    results_root: pathlib.Path,
+    *,
+    success_status: str,
+    data_identity: dict[str, str | None] | None,
+) -> str | None:
+    '''Scan session runs beneath `results_root` for a matching record.'''
+    for run_id in session_paths.SessionPaths.list_runs(results_root):
+        run = session_paths.SessionPaths.open_run(results_root, run_id)
+        record_fp = run.run_record
+        if not record_fp.is_file():
+            continue
+        try:
+            payload = controller.Controller[dict[str, typing.Any]](
+                record_fp
+            ).fetch()
+        except controller.ArtifactError:
+            continue
+        if not isinstance(payload, dict):
+            continue
+        if payload.get('status') != success_status:
+            continue
+        identity = payload.get('identity')
+        if not isinstance(identity, dict):
+            continue
+        if identity.get('config_fingerprint') != fingerprint:
+            continue
+        if (
+            data_identity is not None
+            and identity.get('data_identity') != data_identity
+        ):
+            continue
+        return run.run_id
     return None
