@@ -72,10 +72,15 @@ class ModelTraining(base.SessionPipeline):
             self.timer['exec'] = t
 
             self.logger.info(f'[COMPLETE] Training session (D_{t:.2f}s)')
-            self.logger.set_status('SUCCESS')
+            self.logger.set_status('COMPLETED')
             self.logger.set_results(self._summarize_results(final))
 
             self._generate_post_run_visuals()
+
+        except KeyboardInterrupt:
+            self.logger.set_status('INTERRUPTED')
+            self.logger.warning('Training pipeline interrupted by user')
+            raise
 
         except Exception as e:
             self.logger.set_status('FAILED')
@@ -140,11 +145,17 @@ class ModelTraining(base.SessionPipeline):
         '''Plot training curves and test prediction previews.'''
         # 1. training curves plot
         try:
-            steps_ctrl = artifacts.Controller[list[dict[str, typing.Any]]](
+            steps_ctrl = artifacts.Controller[typing.Any](
                 self.pipeline_paths.step_results
             )
+            raw_steps = steps_ctrl.fetch()
+            step_rows = (
+                raw_steps.get('steps', raw_steps.get('metrics', []))
+                if isinstance(raw_steps, dict)
+                else raw_steps
+            )
             saved_plot = visual.generate_training_curves(
-                steps_ctrl.fetch(),
+                step_rows,
                 self.pipeline_paths.training_curves,
             )
             self.logger.info(f'[OUTPUT] Training curves saved to {saved_plot}')

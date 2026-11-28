@@ -76,8 +76,8 @@ class MockCallback(cb_base.BaseCallback):
         _ = results
         self.calls.append('on_val_policy_end')
 
-    def on_session_end(self) -> None:
-        self.calls.append('on_session_end')
+    def on_session_end(self, status: str | None = None) -> None:
+        self.calls.append(('on_session_end', status))
 
 
 # ----- `CallbackDispatcher` tests
@@ -121,7 +121,7 @@ def test_dispatcher_event_broadcasting():
     dispatcher.on_epoch_end(1)
     dispatcher.on_train_policy_end(core.TrainStepResults())
     dispatcher.on_val_policy_end(core.ValStepResults())
-    dispatcher.on_session_end()
+    dispatcher.on_session_end(status='COMPLETED')
 
     assert mock_cb.calls == [
         'on_session_step_begin',
@@ -135,8 +135,25 @@ def test_dispatcher_event_broadcasting():
         'on_epoch_end',
         'on_train_policy_end',
         'on_val_policy_end',
-        'on_session_end'
+        ('on_session_end', 'COMPLETED'),
     ]
+
+
+def test_dispatcher_tracker_run_id_reads_first_non_none():
+    '''
+    Given: Dispatcher with a callback exposing `tracker_run_id`.
+    When: Accessing `tracker_run_id` and ending session with `PRUNED`.
+    Then: Return the exposed run ID and propagate status to callbacks.
+    '''
+    class _TrackedStub(MockCallback):
+        tracker_run_id = 'mlflow-run-42'
+
+    stub = _TrackedStub()
+    dispatcher = disp_mod.CallbackDispatcher([MockCallback(), stub])
+    assert dispatcher.tracker_run_id == 'mlflow-run-42'
+
+    dispatcher.on_session_end(status='PRUNED')
+    assert ('on_session_end', 'PRUNED') in stub.calls
 
 
 # ----- `build_dispatcher` factory tests

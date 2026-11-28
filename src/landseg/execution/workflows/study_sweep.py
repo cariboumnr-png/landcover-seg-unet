@@ -91,16 +91,27 @@ def _build_runner(cfg: configs.RootConfig) -> tuple[pathlib.Path, StepRunner]:
         logger = training_pipeline.logger
         assert logger is not None
 
+        status = 'FAILED'
         try:
             yield from runner.run()
+            status = 'COMPLETED'
+
+        except GeneratorExit:
+            status = 'PRUNED'
+            raise
+
+        except KeyboardInterrupt:
+            status = 'INTERRUPTED'
+            logger.warning('Trial execution interrupted by user')
+            raise
 
         except Exception as e:
-            logger.set_status('FAILED')
+            status = 'FAILED'
             logger.error(f'Trial execution failed: {e}', exc_info=True)
             raise e
 
         finally:
-            logger.set_status('SUCCESS')
+            logger.set_status(status)
             logger.log_sep()
             logger.close() # summary dict will be persisted
 

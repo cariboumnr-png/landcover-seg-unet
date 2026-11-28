@@ -64,6 +64,11 @@ def test_make_objective_records_trial_run_folder(tmp_path):
 
     assert study.trials[0].user_attrs['run_folder'] == str(trial_run)
     assert step_results_fp.is_file()
+    step_payload = study.trials[0].params
+    _ = step_payload
+    persisted = pathlib.Path(step_results_fp).read_text(encoding='utf-8')
+    assert '"schema_id": "step_results/v0.1.0"' in persisted
+    assert '"status": "COMPLETED"' in persisted
 
 
 def test_make_objective_skips_missing_run_folder(tmp_path):

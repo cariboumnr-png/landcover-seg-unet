@@ -111,7 +111,7 @@ class CurriculumRunner(base.BaseRunner):
                 with a terminal summary where `is_run_end` is `True`.
         '''
         # iterate through provided phases
-        try:
+        with self._lifecycle_guard():
             for i, phase in enumerate(self.phases):
 
                 # reset flag
@@ -203,5 +203,3 @@ class CurriculumRunner(base.BaseRunner):
                                 phase_name, reason
                             )
                             break
-        finally:
-            self.dispatcher.on_session_end()

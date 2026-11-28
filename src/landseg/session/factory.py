@@ -94,6 +94,7 @@ class SessionBuildContext:
     is_databricks: bool = False
     seed: int | None = None
     deterministic: bool = False
+    run_record_identity: dict[str, typing.Any] | None = None
 
 
 # ----- public functions
@@ -226,6 +227,7 @@ def build_session_runner(
             dispatcher,
             context.session_paths,
             runner_type='continuous',
+            run_record_identity=context.run_record_identity,
         )
 
     return orchestration_mod.build_runner(
@@ -234,6 +236,7 @@ def build_session_runner(
         dispatcher,
         context.session_paths,
         runner_type='curriculum',
+        run_record_identity=context.run_record_identity,
     )
 
 

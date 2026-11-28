@@ -239,6 +239,7 @@ class SessionPipeline(BasePipeline):
 
         seed = self.config.session.seed
         deterministic = self.config.session.deterministic
+        run_record_identity: dict[str, typing.Any] | None = None
         if mode_override != 'evaluate':
             if seed is None:
                 raise ValueError(
@@ -257,6 +258,19 @@ class SessionPipeline(BasePipeline):
         self.logger.info(f'[COMPLETE] Model assembly (D_{self.timer['model']:.2f}s)')
 
         target_device = runtime.resolve_device(self.config.session.device)
+
+        if mode_override != 'evaluate':
+            env_info = runtime.collect_environment_info(
+                device=target_device,
+                use_amp=self.config.session.engine.engine_exec.use_amp,
+            )
+            run_record_identity = session.RunRecord.build_identity(
+                config_dict=self.config.as_dict,
+                seed=seed,
+                deterministic=deterministic,
+                preparation_paths=self.artifact_paths.data_preparation,
+                environment=env_info,
+            )
 
         # summarize inputs and log
         total_p = sum(p.numel() for p in model.parameters())
@@ -302,6 +316,7 @@ class SessionPipeline(BasePipeline):
                 is_databricks=runtime.is_databricks(),
                 seed=seed,
                 deterministic=deterministic,
+                run_record_identity=run_record_identity,
             ),
             session_type=session_type,
         )

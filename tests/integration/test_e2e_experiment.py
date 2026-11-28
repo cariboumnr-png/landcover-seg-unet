@@ -128,7 +128,7 @@ def test_full_ml_experiment_and_evaluate_lifecycle(
     assert train_report_fpath.exists()
     train_report = artifacts.Controller[dict](train_report_fpath).fetch()
     assert train_report
-    assert train_report['status'] == 'SUCCESS'
+    assert train_report['status'] == 'COMPLETED'
 
     ckpt_dir = exp_root / 'results' / 'run_0001' / 'checkpoints'
     assert ckpt_dir.exists()
@@ -138,6 +138,11 @@ def test_full_ml_experiment_and_evaluate_lifecycle(
     train_run = artifacts.resolve_session_run(exp_root, run_id='run_0001')
     assert train_run.checkpoint_catalog.is_file()
     assert train_run.training_curves.is_file()
+    assert train_run.run_record.is_file()
+    train_record = artifacts.Controller[dict](train_run.run_record).fetch()
+    assert train_record['schema_id'] == 'run_record/v0.1.0'
+    assert train_record['status'] == 'COMPLETED'
+    assert train_record['final_checkpoint'] is not None
     final_ckpt = session.CheckpointCatalog.from_run(train_run).final
     assert final_ckpt.is_file()
 

@@ -123,7 +123,7 @@ def test_train_pipeline_success(tmp_path, mocker):
     assert report_fpath.exists()
     report = artifacts.Controller[dict](report_fpath).fetch()
     assert report
-    assert report['status'] == 'SUCCESS'
+    assert report['status'] == 'COMPLETED'
     assert report['results']['best_value'] == 0.92
     assert 'durations' in report['results']
     assert 'system' in report['results']
@@ -406,6 +406,12 @@ def test_train_build_session_runner_seeds_before_model(tmp_path, mocker):
     mocker.patch('landseg.runtime.resolve_device', return_value='cpu')
     mocker.patch('landseg.runtime.get_device_name', return_value='CPU')
     mocker.patch('landseg.runtime.is_databricks', return_value=False)
+    mocker.patch(
+        'landseg.runtime.collect_environment_info',
+        return_value={'device': 'cpu'},
+    )
+    mocker.patch('landseg.runtime.get_git_commit', return_value='deadbeef')
+    mocker.patch('landseg.runtime.is_git_dirty', return_value=False)
     mock_factory = mocker.patch('landseg.session.build_session_runner')
 
     pipeline.build_session_runner()
@@ -414,3 +420,85 @@ def test_train_build_session_runner_seeds_before_model(tmp_path, mocker):
     ctx = mock_factory.call_args.kwargs['context']
     assert ctx.seed == 77
     assert ctx.deterministic is True
+    assert ctx.run_record_identity is not None
+    assert ctx.run_record_identity['seed'] == 77
+    assert ctx.run_record_identity['framework']['git_commit'] == 'deadbeef'
+
+
+def test_train_pipeline_interrupt_sets_interrupted(tmp_path, mocker):
+    '''
+    Given: A training session runner that raises `KeyboardInterrupt`.
+    When: Calling `run()` on `ModelTraining`.
+    Then: Propagate interrupt and persist `INTERRUPTED` status.
+    '''
+    exp_root = tmp_path / 'exp'
+    prep_root = tmp_path / 'prep'
+    prep_paths = artifacts.PreparationPaths(root=prep_root)
+    artifacts.Controller[dict](prep_paths.report).persist({'status': 'SUCCESS'})
+
+    schema = omegaconf.OmegaConf.structured(configs.RootConfig)
+    schema.execution.exp_root = exp_root
+    schema.data.preparation.output_dpath = prep_root
+    schema.session.seed = 42
+    config = typing.cast(
+        configs.RootConfig,
+        omegaconf.OmegaConf.to_object(schema),
+    )
+
+    mock_runner = mocker.Mock()
+    mock_runner.execute.side_effect = KeyboardInterrupt()
+    mocker.patch.object(
+        train_pipeline.ModelTraining,
+        'build_session_runner',
+        return_value=mock_runner,
+    )
+    mocker.patch('landseg.execution.preflight.assert_target_ready')
+
+    pipeline = train_pipeline.ModelTraining(config)
+    with pytest.raises(KeyboardInterrupt):
+        pipeline.run()
+
+    report_fpath = exp_root / 'results' / 'run_0001' / 'report.json'
+    report = artifacts.Controller[dict](report_fpath).fetch()
+    assert report['status'] == 'INTERRUPTED'
+
+
+def test_post_run_visuals_unwraps_step_results_envelope(tmp_path, mocker):
+    '''
+    Given: A dict `step_results/v0.1.0` envelope written by runner.
+    When: Calling `_generate_post_run_visuals`.
+    Then: Pass extracted `steps` list into training curve plotter.
+    '''
+    exp_root = tmp_path / 'exp'
+    schema = omegaconf.OmegaConf.structured(configs.RootConfig)
+    schema.execution.exp_root = exp_root
+    schema.session.seed = 42
+    config = typing.cast(
+        configs.RootConfig,
+        omegaconf.OmegaConf.to_object(schema),
+    )
+    pipeline = train_pipeline.ModelTraining(config)
+    pipeline.pipeline_paths = artifacts.SessionPaths.allocate_run(
+        pipeline.pipeline_paths.root
+    ).init_pipeline_folders()
+    pipeline.logger = pipeline._create_logger()
+
+    steps = [{'global_epoch': 1, 'epoch_in_phase': 1}]
+    artifacts.Controller[dict](pipeline.pipeline_paths.step_results).persist({
+        'schema_id': 'step_results/v0.1.0',
+        'status': 'COMPLETED',
+        'steps': steps,
+    })
+
+    mock_curves = mocker.patch(
+        'landseg.visual.generate_training_curves',
+        return_value=pipeline.pipeline_paths.training_curves,
+    )
+    mocker.patch('landseg.session.run_preview_inference', return_value=None)
+
+    pipeline._generate_post_run_visuals()
+
+    mock_curves.assert_called_once_with(
+        steps,
+        pipeline.pipeline_paths.training_curves,
+    )

@@ -148,8 +148,13 @@ def _run_seeded_training(
     pipelines.ModelTraining(cfg).run()
 
     run_paths = artifacts.resolve_session_run(exp_root, run_id='run_0001')
-    steps = artifacts.Controller[list[dict[str, typing.Any]]](
+    assert run_paths.run_record.is_file()
+    payload = artifacts.Controller[dict[str, typing.Any]](
         run_paths.step_results
     ).fetch()
-    assert steps is not None
+    assert payload is not None
+    assert payload['schema_id'] == 'step_results/v0.1.0'
+    assert payload['status'] == 'COMPLETED'
+    steps = payload['steps']
+    assert isinstance(steps, list)
     return steps

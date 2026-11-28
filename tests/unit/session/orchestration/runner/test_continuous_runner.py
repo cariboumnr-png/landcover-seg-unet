@@ -85,8 +85,10 @@ def test_continuous_runner_run_generator(
     assert steps[1].epoch_in_phase == 2
     assert steps[1].is_run_end is True
 
-    # assert on_session_end dispatched cleanly
+    # assert on_session_end dispatched cleanly with COMPLETED
     assert on_end.call_count == 1
+    assert runner.terminal_status == 'COMPLETED'
+    assert on_end.call_args.kwargs.get('status') == 'COMPLETED'
 
     # assert checkpoint recorded valid metric for epoch 1
     first_ckpt_meta = mock_save.call_args_list[0].kwargs['ckpt_meta']
@@ -112,10 +114,9 @@ def test_continuous_runner_execute(
     '''
     Given: ContinuousRunner configured for single phase execution.
     When: Calling `execute()`.
-    Then: Persist step results JSON and return final target metric.
+    Then: Persist step results envelope and return final target metric.
     '''
     mocker.patch('landseg.artifacts.save_checkpoint', autospec=True)
-    mocker.patch('landseg.artifacts.Controller.persist', autospec=True)
 
     phase = session_config.orchestration.single_phase
     phase.num_epochs = 1
@@ -130,3 +131,9 @@ def test_continuous_runner_execute(
     metric = runner.execute()
 
     assert isinstance(metric, float)
+    step_payload = artifacts.Controller[dict](
+        mock_runner_config.artifacts_paths.step_results
+    ).fetch()
+    assert step_payload['schema_id'] == 'step_results/v0.1.0'
+    assert step_payload['status'] == 'COMPLETED'
+    assert len(step_payload['steps']) == 1

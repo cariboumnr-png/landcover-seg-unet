@@ -125,7 +125,7 @@ class ContinuousRunner(base.BaseRunner):
         ).run()
 
         # advance generator manually to capture yields and returns
-        try:
+        with self._lifecycle_guard():
             while True:
 
                 try:
@@ -188,8 +188,6 @@ class ContinuousRunner(base.BaseRunner):
                         self._mark_phase_complete(phase_name)
                         self.dispatcher.on_session_phase_end(phase_name, reason)
                         return
-        finally:
-            self.dispatcher.on_session_end()
 
     def _get_step(self, reason: str | None = None) -> core.SessionStepSummary:
         '''Helper to generate a step dataclass from self trackers.'''

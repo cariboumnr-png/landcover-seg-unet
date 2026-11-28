@@ -49,7 +49,7 @@ def test_visual_does_not_import_artifacts():
                 mod = node.module or ''
                 if mod.startswith('landseg.artifacts'):
                     violations.append(f'{py_fpath}: from {mod}')
-    assert violations == []
+    assert not violations
 
 
 def test_no_glob_in_visual_mlops_or_model_train_notebook():
@@ -90,4 +90,20 @@ def test_checkpoint_globs_confined_to_artifacts_and_session():
         for pat in patterns:
             if pat in content:
                 violations.append(f'{py_fpath}: {pat}')
-    assert violations == []
+    assert not violations
+
+
+def test_run_record_filename_confined_to_artifacts():
+    '''
+    Given: All source files under `src/landseg/`.
+    When: Scanning for literal `'run_record.json'` filename strings.
+    Then: Occurrences are confined to `src/landseg/artifacts/`.
+    '''
+    allowed_root = _SRC_ROOT / 'artifacts'
+    violations: list[str] = []
+    for py_fpath in sorted(_SRC_ROOT.rglob('*.py')):
+        if py_fpath.is_relative_to(allowed_root):
+            continue
+        if 'run_record.json' in py_fpath.read_text(encoding='utf-8'):
+            violations.append(str(py_fpath))
+    assert not violations

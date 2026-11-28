@@ -30,6 +30,7 @@ Public APIs:
     - `ContinuousRunner`: Single-phase training session runner.
     - `CurriculumRunner`: Multi-phase curriculum session runner.
     - `EpochRunner`: Single-epoch execution runner.
+    - `RunRecord`: Reader, initializer, and finalizer for run records.
     - `SessionBuildContext`: Runtime context for session building.
     - `SessionConfigShape`: Configuration protocol for session assembly.
     - `SessionLogger`: Session-scoped structured logger.
@@ -48,6 +49,7 @@ __all__ = [
     'ContinuousRunner',
     'CurriculumRunner',
     'EpochRunner',
+    'RunRecord',
     'SessionBuildContext',
     'SessionConfigShape',
     'SessionLogger',
@@ -70,6 +72,7 @@ if typing.TYPE_CHECKING:
         CheckpointCatalog,
         ContinuousRunner,
         CurriculumRunner,
+        RunRecord,
     )
     from .preview import (
         run_preview_inference,
@@ -89,6 +92,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'CheckpointCatalog',
         'ContinuousRunner',
         'CurriculumRunner',
+        'RunRecord',
     ],
     '.preview': [
         'run_preview_inference',

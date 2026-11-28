@@ -98,34 +98,39 @@ def make_objective(
         # step results JSON persistence
         steps_ctrl = artifacts.Controller[dict](step_results_path)
 
-        # drive the runner and persist JSON if successfully completed
+        # drive the runner and persist JSON with truthful terminal status
+        stream = run()
+        trial_status = 'FAILED'
         try:
-            for step in run():
+            for step in stream:
                 value = step.val_metrics_value
                 last_value = value
                 trial.report(value, step.epoch_in_phase)
                 steps.append(step.as_dict)
                 if trial.should_prune():
                     raise optuna.TrialPruned()
-
-            steps_ctrl.persist({
-                'trial_number': trial.number,
-                'params': trial.params,
-                'metrics': steps,
-                'state': 'completed'
-            })
+            trial_status = 'COMPLETED'
 
         # persist partial step results before propagating the exception
         except optuna.TrialPruned:
-            steps_ctrl.persist({
-                'trial_number': trial.number,
-                'params': trial.params,
-                'metrics': steps,
-                'state': 'pruned'
-            })
+            trial_status = 'PRUNED'
+            raise
+
+        except KeyboardInterrupt:
+            trial_status = 'INTERRUPTED'
             raise
 
         finally:
+            close_fn = getattr(stream, 'close', None)
+            if callable(close_fn):
+                close_fn()
+            steps_ctrl.persist({
+                'schema_id': 'step_results/v0.1.0',
+                'trial_number': trial.number,
+                'params': trial.params,
+                'status': trial_status,
+                'steps': steps,
+            })
             if run_folder.is_dir():
                 trial.set_user_attr('run_folder', str(run_folder))
 

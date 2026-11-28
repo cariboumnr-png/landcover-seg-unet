@@ -34,6 +34,16 @@ if typing.TYPE_CHECKING:
     import torch
 
 
+# ----- private constants
+_MLFLOW_STATUS_MAP: dict[str, str] = {
+    'COMPLETED': 'FINISHED',
+    'SUCCESS': 'FINISHED',
+    'FAILED': 'FAILED',
+    'PRUNED': 'KILLED',
+    'INTERRUPTED': 'KILLED',
+}
+
+
 # ----- public classes
 class MLFlowTracker(base.BaseTracker):
     '''Minimal MLflow tracker for experiment logging.'''
@@ -53,11 +63,17 @@ class MLFlowTracker(base.BaseTracker):
                 Optional MLflow experiment name to activate.
         '''
         super().__init__(uri, artifact_path)
+        self._closed = False
 
         if self.uri:
             mlflow.set_tracking_uri(self.uri)
         if artifact_path:
             mlflow.set_experiment(artifact_path)
+        elif (
+            self.uri.startswith(('file:', 'sqlite:'))
+            and mlflow.active_run() is None
+        ):
+            mlflow.set_experiment('Default')
         active = mlflow.active_run()
         if active is not None:
             self._run = active
@@ -65,6 +81,13 @@ class MLFlowTracker(base.BaseTracker):
         else:
             self._run = mlflow.start_run()
             self._owns_run = True
+
+    @property
+    def run_id(self) -> str | None:
+        '''Return the active or owned MLflow run ID, if available.'''
+        info = getattr(self._run, 'info', None)
+        rid = getattr(info, 'run_id', None)
+        return rid if isinstance(rid, str) else None
 
     def log_scalar(self, key: str, value: float, step: int):
         '''
@@ -134,7 +157,25 @@ class MLFlowTracker(base.BaseTracker):
         '''No-op flush because MLflow writes metrics immediately.'''
         # `mlflow` writes immediately; not required
 
-    def close(self):
-        '''End the active MLflow run if owned by this tracker.'''
+    def close(self, status: str | None = None):
+        '''
+        End the active MLflow run idempotently if owned by tracker.
+
+        Maps framework terminal statuses (`COMPLETED`, `PRUNED`,
+        `FAILED`, `INTERRUPTED`) to MLflow run statuses while storing
+        the exact value in the `terminal_status` tag.
+
+        Args:
+            status:
+                Optional terminal run status string.
+        '''
+        if self._closed:
+            return
+        self._closed = True
         if getattr(self, '_owns_run', True):
-            mlflow.end_run()
+            if status is not None:
+                mlflow.set_tag('terminal_status', status)
+                mlflow_status = _MLFLOW_STATUS_MAP.get(status, 'FINISHED')
+                mlflow.end_run(status=mlflow_status)
+            else:
+                mlflow.end_run()

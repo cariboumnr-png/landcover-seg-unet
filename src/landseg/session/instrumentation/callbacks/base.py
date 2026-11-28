@@ -75,6 +75,20 @@ class BaseCallback(contracts.SessionObserverLike):
         self.verbose = verbose
         self._label_color_map = label_color_map
 
+    @property
+    def tracker_run_id(self) -> str | None:
+        '''Return external tracker run ID from attached trackers, if set.'''
+        for tracker in self._trackers:
+            rid = tracker.run_id
+            if rid is not None:
+                return rid
+        return None
+
+    def _close_trackers(self, status: str | None = None) -> None:
+        '''Close all attached dashboard trackers with `status`.'''
+        for tracker in self._trackers:
+            tracker.close(status)
+
     # session phase begins
     def on_session_phase_begin(self, phase: contracts.PhaseLike) -> None:
         '''
@@ -200,8 +214,14 @@ class BaseCallback(contracts.SessionObserverLike):
         '''
 
     # session end
-    def on_session_end(self) -> None:
-        '''Handle session termination event.'''
+    def on_session_end(self, status: str | None = None) -> None:
+        '''
+        Handle session termination event.
+
+        Args:
+            status:
+                Optional terminal run status string.
+        '''
 
     # utilities
     def on_checkpointing(self, fp: pathlib.Path) -> None:
