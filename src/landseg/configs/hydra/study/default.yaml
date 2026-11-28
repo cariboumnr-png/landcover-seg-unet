@@ -69,5 +69,6 @@ sweep:
   storage: sqlite:///optuna.db
   preset_name: base
   direction: maximize
+  selection_metric: iou
   n_trials: 50
   seed: 42

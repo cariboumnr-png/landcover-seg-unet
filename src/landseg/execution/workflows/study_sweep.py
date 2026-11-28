@@ -73,6 +73,9 @@ def execute_study_sweep(config: configs.RootConfig):
 def _build_runner(cfg: configs.RootConfig) -> tuple[pathlib.Path, StepRunner]:
     '''Build a continuous training session runner.'''
     cfg.session.mode = 'continuous' # ensure session type
+    cfg.session.orchestration.monitor.metric_name = (
+        cfg.study.sweep.selection_metric
+    )
 
     artifact_paths = artifacts.ArtifactPaths.from_config(cfg)
     session_paths = artifacts.SessionPaths.allocate_run(artifact_paths.session.root)

@@ -43,6 +43,7 @@ import optuna
 import landseg.artifacts as artifacts
 import landseg.configs as configs
 import landseg.core as core
+import landseg.session as session
 import landseg.study.sweep.mutator as sweep_mutator
 import landseg.study.sweep.presets as presets
 
@@ -60,8 +61,8 @@ def make_objective(
 
     Binds a project-specific runner builder to an Optuna `Trial` by
     generating a trial-specific configuration according to the active
-    sweep preset. The resulting callable conforms to Optuna's
-    `(Trial) -> float` contract and returns a single scalar objective.
+    sweep preset. Returns the final selected checkpoint metric from
+    `CheckpointCatalog` while preserving per-epoch Optuna pruning.
 
     Args:
         runner_builder:
@@ -82,6 +83,11 @@ def make_objective(
         _cfg = copy.deepcopy(cfg)
         mutator = sweep_mutator.TrialMutator(_cfg)
         objectives_fn(mutator, trial)
+        selection_metric = mutator.config.study.sweep.selection_metric
+        mutator.config.session.orchestration.monitor.metric_name = (
+            selection_metric
+        )
+        trial.set_user_attr('selection_metric', selection_metric)
 
         # build the runner with trial config
         step_results_path, run = runner_builder(mutator.config)
@@ -89,11 +95,8 @@ def make_objective(
         if run_folder.is_dir():
             trial.set_user_attr('run_folder', str(run_folder))
 
-        # tracking
-        # - step results
+        # tracking step results for envelope persistence
         steps: list[dict] = []
-        # - last metric
-        last_value = 0.0
 
         # step results JSON persistence
         steps_ctrl = artifacts.Controller[dict](step_results_path)
@@ -104,7 +107,6 @@ def make_objective(
         try:
             for step in stream:
                 value = step.val_metrics_value
-                last_value = value
                 trial.report(value, step.epoch_in_phase)
                 steps.append(step.as_dict)
                 if trial.should_prune():
@@ -134,7 +136,16 @@ def make_objective(
             if run_folder.is_dir():
                 trial.set_user_attr('run_folder', str(run_folder))
 
-        # return the last value
-        return last_value
+        # return CheckpointCatalog final checkpoint metric (Invariant 3 / AC-4)
+        run_handle = artifacts.SessionPaths.from_run_folder(run_folder)
+        catalog = session.CheckpointCatalog.from_run(run_handle)
+        _ = catalog.final
+        final_metric = catalog.final_metric
+        if final_metric is None:
+            raise artifacts.ArtifactError(
+                f'Checkpoint catalog in {run_folder} recorded no finite '
+                f'metric for final checkpoint ({selection_metric!r})'
+            )
+        return float(final_metric)
 
     return objective
