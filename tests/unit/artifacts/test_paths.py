@@ -755,7 +755,7 @@ def test_catalog_paths_layout_and_validation(tmp_path):
     assert cat.validate() is cat
     entry_fp = cat.entry_fpath('entry_001')
     assert entry_fp == cat.entries_dir / 'entry_001.json'
-    entry_fp.write_text('{}', encoding='utf-8')
+    ctrl_mod.Controller[dict](entry_fp).persist({'ok': True})
     assert cat.list_entries() == [entry_fp]
 
     with pytest.raises(ctrl_mod.ArtifactError, match='Invalid catalog entry'):

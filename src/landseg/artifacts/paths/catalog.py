@@ -67,6 +67,7 @@ class CatalogPaths:
         if (
             not isinstance(entry_id, str)
             or not entry_id.strip()
+            or entry_id.startswith('_')
             or '/' in entry_id
             or '\\' in entry_id
             or '..' in entry_id
@@ -77,10 +78,14 @@ class CatalogPaths:
         return self.entries_dir / f'{entry_id}.json'
 
     def list_entries(self) -> list[pathlib.Path]:
-        '''Return sorted catalog entry JSON file paths currently on disk.'''
+        '''Return sorted catalog entry JSON file paths on disk.'''
         if not self.entries_dir.is_dir():
             return []
-        return sorted(self.entries_dir.glob('*.json'))
+        return [
+            p
+            for p in sorted(self.entries_dir.glob('*.json'))
+            if not p.name.startswith('_')
+        ]
 
     def init_folders(self) -> typing.Self:
         '''Create catalog root and entry storage directories if missing.'''

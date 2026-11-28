@@ -131,3 +131,24 @@ def test_catalog_filenames_confined_to_artifacts():
             ):
                 violations.append(f'{py_fpath}: {node.value!r}')
     assert not violations
+
+
+def test_study_does_not_import_mlops():
+    '''
+    Given: All Python modules inside `src/landseg/study/`.
+    When: Inspecting AST import nodes.
+    Then: Zero imports reference `landseg.mlops` (AC-10).
+    '''
+    violations: list[str] = []
+    for py_fpath in sorted((_SRC_ROOT / 'study').rglob('*.py')):
+        tree = ast.parse(py_fpath.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith('landseg.mlops'):
+                        violations.append(f'{py_fpath}: {alias.name}')
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ''
+                if mod.startswith('landseg.mlops'):
+                    violations.append(f'{py_fpath}: from {mod}')
+    assert not violations

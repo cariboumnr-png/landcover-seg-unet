@@ -26,6 +26,8 @@ Exposes hyperparameter sweep execution and trial ranking entry points
 via lazy resolution to keep import order simple and circular-free.
 
 Public APIs:
+    - `BaselineCatalog`: Append-only baseline model catalog manager.
+    - `BaselineCatalogEntry`: Immutable catalog entry container.
     - `rank_trials`: Load and rank completed trials from a study.
     - `run_sweep`: Create and execute an Optuna hyperparameter sweep.
 '''
@@ -36,6 +38,8 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'BaselineCatalog',
+    'BaselineCatalogEntry',
     'rank_trials',
     'run_sweep',
 ]
@@ -44,10 +48,18 @@ __all__ = [
 # for static check
 if typing.TYPE_CHECKING:
     from .analysis import rank_trials
+    from .catalog import (
+        BaselineCatalog,
+        BaselineCatalogEntry,
+    )
     from .sweep import run_sweep
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
     '.analysis': ['rank_trials'],
+    '.catalog': [
+        'BaselineCatalog',
+        'BaselineCatalogEntry',
+    ],
     '.sweep': ['run_sweep'],
 })
