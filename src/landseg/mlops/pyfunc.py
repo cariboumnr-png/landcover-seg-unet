@@ -40,7 +40,7 @@ import pathlib
 import typing
 # third-party imports
 import mlflow.models
-import mlflow.pyfunc
+import mlflow.pyfunc.model as pyfunc_model
 import mlflow.types
 import numpy
 import omegaconf
@@ -58,9 +58,8 @@ MODEL_META_SCHEMA_ID = 'pyfunc_model_meta/v0.1.0'
 
 
 # ----- public classes
-class LandsegPyfuncModel(
-    mlflow.pyfunc.PythonModel,  # pylint: disable=abstract-method
-):
+# pylint: disable-next=abstract-method
+class LandsegPyfuncModel(pyfunc_model.PythonModel):
     '''
     MLflow `PythonModel` serving wrapper for `MultiHeadUNet`.
 
@@ -95,7 +94,7 @@ class LandsegPyfuncModel(
 
     def load_context(
         self,
-        context: mlflow.pyfunc.PythonModelContext,
+        context: pyfunc_model.PythonModelContext,
     ) -> None:
         '''
         Reconstruct `MultiHeadUNet` and load bundled checkpoint weights.
@@ -155,7 +154,7 @@ class LandsegPyfuncModel(
         self._model = model
         self._model_meta = meta
 
-    def predict(
+    def predict(  # type: ignore[override]
         self,
         context,
         model_input,
@@ -341,7 +340,7 @@ def build_model_signature_and_example(
     num_channels = len(model_meta['band_map'])
     spatial = int(patch_size or model_meta['patch_size'])
 
-    input_specs = [
+    input_specs: list[mlflow.types.ColSpec | mlflow.types.TensorSpec] = [
         mlflow.types.TensorSpec(
             numpy.dtype('float32'),
             (-1, num_channels, -1, -1),
@@ -386,7 +385,7 @@ def build_model_signature_and_example(
             dtype=numpy.float32,
         )
 
-    output_specs = [
+    output_specs: list[mlflow.types.ColSpec | mlflow.types.TensorSpec] = [
         mlflow.types.TensorSpec(
             numpy.dtype('float32'),
             (-1, len(counts), -1, -1),
