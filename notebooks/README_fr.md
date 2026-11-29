@@ -80,8 +80,8 @@ d'exécution explicites (voir
 | [`00_raster_mosaic.ipynb`](00_raster_mosaic.ipynb) | Mosaïquage multi-dalles / multi-zones UTM | Assemblage de rasters virtuels GDAL (`.vrt`) sans duplication de pixels, reprojection et rééchantillonnage (*warping*) vers `EPSG:3161`. |
 | [`01_data_preparation.ipynb`](01_data_preparation.ipynb) | Préparation des données de bout en bout | Génération de grille spatiale mondiale (*world grid*), ETL d'harmonisation des données, ingestion multi-lots, sélection des canaux de caractéristiques et partitionnement (*splitting*). |
 | [`02_model_train.ipynb`](02_model_train.ipynb) | Entraînement d'un modèle à exécution unique | `TrainingSessionConfigurator`, contrôles explicites `seed`/`deterministic`, télémétrie en cellule, prévisualisations qualitatives, sécurité face aux interruptions et inspection `RunRecord`. |
+| [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Études de référence reproductibles multi-graines | `StudyBaselineConfigurator`, exécution multi-graines, évaluation stricte sur le partitionnement de test, archivage immuable `BaselineCatalog` et publication Unity Catalog. |
 | [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Balayages d'études d'hyperparamètres (*sweeps*) | `StudySweepConfigurator` basé sur Optuna, stockage à deux niveaux (`/tmp/` du nœud maître vs Volumes Unity Catalog) pour éviter les blocages de verrous distribués. |
-| [`04_baseline_study.ipynb`](04_baseline_study.ipynb) | Études de référence reproductibles multi-graines | `StudyBaselineConfigurator`, exécution multi-graines, évaluation stricte sur le partitionnement de test, archivage immuable `BaselineCatalog` et publication Unity Catalog. |
 
 ---
 
@@ -119,7 +119,7 @@ flowchart LR
     T3["01_data_ingestion<br><i>Tuilage et ingestion</i>"]
     T4["01_data_preparation<br><i>Schémas et partitions</i>"]
     T5["02_model_train<br><i>Entraînement simple</i>"]
-    T6["04_baseline_study<br><i>Référence et publication</i>"]
+    T6["03_study_baseline<br><i>Référence et publication</i>"]
 
     T1 --> T2 --> T3 --> T4 --> T5
     T4 --> T6
@@ -170,21 +170,25 @@ tasks:
     notebook_task:
       notebook_path: notebooks/02_model_train.ipynb
       base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01/results"
         batch_size: "16"
         patch_size: "128"
         max_epochs: "5"
         seed: "42"
         deterministic: "false"
 
-  - task_key: 04_baseline_study
+  - task_key: 03_study_baseline
     depends_on:
       - task_key: 01_data_preparation
     notebook_task:
-      notebook_path: notebooks/04_baseline_study.ipynb
+      notebook_path: notebooks/03_study_baseline.ipynb
       base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01"
         baseline_name: "baseline_unet_v1"
         seeds: "42,43,44"
-        deterministic: "true"
+        deterministic: "false"
         comparison_class: "data_baseline"
         register_model: "true"
         catalog: "main"

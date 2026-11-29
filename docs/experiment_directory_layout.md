@@ -90,18 +90,23 @@ pipeline artifacts, and session execution results under an experiment root direc
 │   │       ├── catalog.json                     # Cumulative dataset block catalog & lineage
 │   │       └── schema.json                      # Dataset block structural schema & block_identity
 │   │
-│   └── prepared_data/                           # Produced by 'data-prepare' pipeline
-│       ├── train_blocks/                        # Prepared training array blocks
-│       ├── val_blocks/                          # Prepared validation array blocks
-│       ├── test_blocks/                         # Prepared testing array blocks
-│       ├── block_splits_source.json
-│       ├── block_splits_summary.json
-│       ├── block_splits_prepared.json
-│       ├── label_stats.json
-│       ├── image_stats.json
-│       ├── schema.json
-│       ├── prep_report.json                     # Preparation execution summary report
-│       └── config.json                          # Preparation configuration record
+│   ├── prepared_data/                           # Produced by 'data-prepare' pipeline
+│   │   ├── train_blocks/                        # Prepared training array blocks
+│   │   ├── val_blocks/                          # Prepared validation array blocks
+│   │   ├── test_blocks/                         # Prepared testing array blocks
+│   │   ├── block_splits_source.json
+│   │   ├── block_splits_summary.json
+│   │   ├── block_splits_prepared.json
+│   │   ├── label_stats.json
+│   │   ├── image_stats.json
+│   │   ├── schema.json
+│   │   ├── prep_report.json                     # Preparation execution summary report
+│   │   └── config.json                          # Preparation configuration record
+│   │
+│   └── catalog/                                 # Produced by 'study-baseline' workflow (ADR-0071)
+│       ├── entries/
+│       │   └── <entry_id>.json                  # Append-only BaselineCatalogEntry (`baseline_catalog_entry/v0.1.0`)
+│       └── index.json                           # Rebuildable catalog summary index (`baseline_catalog_index/v0.1.0`)
 │
 ├── results/                                     # Produced by 'model-train' / 'model-evaluate'
 │   └── run_0001/                                # Serialized experiment run directory (allocated cleanly)
@@ -114,6 +119,7 @@ pipeline artifacts, and session execution results under an experiment root direc
 │       ├── previews/                            # Per-head `<head>_preview.png` prediction previews
 │       ├── config.json                          # Fully resolved execution configuration
 │       ├── evaluation.json                      # Evaluation metrics JSON (if evaluation run)
+│       ├── run_record.json                      # RunRecord provenance & terminal status (`run_record/v0.1.0`)
 │       ├── summary.json                         # Overall run summary metrics JSON
 │       └── step_results.json                    # Per-step loss/metric tracking JSON
 │

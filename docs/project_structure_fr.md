@@ -1,6 +1,6 @@
 ## Structure actuelle du projet
 
-Dernière mise à jour: 2026-11-25
+Dernière mise à jour: 2026-11-29
 
 Ce document resume l'organisation actuelle du depot et la responsabilite
 principale de chaque zone. Il privilegie les frontieres utiles pour ajouter ou
@@ -34,6 +34,7 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- 01_data_ingestion.ipynb   Démo de grille mondiale, d'harmonisation et d'ingestion du pool de blocs de données
 |   |-- 01_data_preparation.ipynb Démo de préparation des données de session (schémas et partitions)
 |   |-- 02_model_train.ipynb      Démo d'entraînement de modèle de bout en bout
+|   |-- 03_study_baseline.ipynb   Démo d'étude de référence reproductible multi-graines et catalogue
 |   `-- 03_study_sweep.ipynb      Démo de sweep hyperparamétrique Optuna
 |
 |-- src/landseg/                  Package Python installable
@@ -65,6 +66,7 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- model_evaluate.yaml       Recette d'évaluation
 |   |-- model_train.yaml          Recette d'entraînement
 |   |-- study_analysis.yaml       Recette d'analyse d'étude
+|   |-- study_baseline.yaml       Recette d'étude de référence reproductible et catalogue
 |   |-- study_sweep.yaml          Recette de sweep d'étude
 |   `-- world_grid.yaml           Recette de grille monde
 |
@@ -146,6 +148,7 @@ src/landseg/
 |       |-- diagnose_overfit.py   Workflow de diagnostic de surapprentissage
 |       |-- e2e_intake.py         Workflow d'ingestion continue (harmonisation + ingestion)
 |       |-- e2e_experiment.py     Workflow d'experimentation complete (grille -> modele)
+|       |-- study_baseline.py     Workflow d'étude de référence multi-graines et catalogue
 |       |-- study_sweep.py        Workflow d'orchestration de sweep Optuna
 |       `-- study_analysis.py     Workflow d'analyse des resultats d'etude
 |
@@ -211,6 +214,7 @@ src/landseg/
 |   |-- interactive.py            Widgets notebook et gestion sécurisée des interruptions d'entraînement
 |   |-- logger.py                 Journalisation unifiée et rapports structurés
 |   |-- platform.py               Découverte d'environnement cluster, introspection Databricks, lignage git
+|   |-- seeding.py                Initialisation déterministe des RNG et workers DataLoader
 |   `-- validator.py              Fonctions de validation primitives sans dépendance externe
 |
 |-- session/
@@ -231,6 +235,7 @@ src/landseg/
 |   |   |-- builder.py            Construction de l'orchestration de session
 |   |   |-- catalog.py            Index structure des checkpoints et politique de sélection finale
 |   |   |-- policy/               Policies d'epoch et de phase
+|   |   |-- run_record.py         Enveloppe immuable d'identité et de statut terminal de session
 |   |   `-- runner/               Runners continuous et curriculum
 |   |-- factory.py                Factory de session
 |   |-- logger.py                 Logging propre a la session
@@ -238,6 +243,8 @@ src/landseg/
 |
 |-- study/
 |   |-- analysis/                 Helpers d'analyse de trials/resultats
+|   |-- baseline/                 Exécution et reprise d'études de référence multi-graines
+|   |-- catalog/                  Catalogue en ajout seul de modèles de référence et sélection
 |   `-- sweep/                    Objectif Optuna, config et optimisation
 |
 |-- testing/
