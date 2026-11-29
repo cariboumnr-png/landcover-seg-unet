@@ -46,6 +46,19 @@ def test_study_baseline_config_defaults_validate():
     assert cfg.supersedes is None
     assert cfg.catalog_dpath is None
     assert cfg.allow_dirty is False
+    assert cfg.source_sweep_study is None
+    assert cfg.source_trial_number is None
+    assert cfg.sweeps_dpath is None
+    assert cfg.use_trial_schedule is False
+
+    promo = baseline.StudyBaselineConfig(
+        comparison_class='tuning_experiment',
+        source_sweep_study='sweep_v1',
+        source_trial_number=0,
+        sweeps_dpath='./experiment/artifacts/sweeps',
+        use_trial_schedule=True,
+    )
+    promo.validate()
 
 
 @pytest.mark.parametrize(
@@ -68,6 +81,13 @@ def test_study_baseline_config_defaults_validate():
         {'supersedes': '   '},
         {'catalog_dpath': ''},
         {'allow_dirty': 'yes'},
+        {'source_sweep_study': ''},
+        {'source_sweep_study': '   '},
+        {'source_trial_number': 2},
+        {'source_sweep_study': 'sweep_v1', 'source_trial_number': -1},
+        {'source_sweep_study': 'sweep_v1', 'source_trial_number': True},
+        {'sweeps_dpath': ''},
+        {'use_trial_schedule': 'false'},
     ],
 )
 def test_study_baseline_config_rejects_invalid_fields(kwargs: dict):

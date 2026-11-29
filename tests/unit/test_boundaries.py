@@ -136,6 +136,57 @@ def test_catalog_filenames_confined_to_artifacts():
     assert not violations
 
 
+def test_sweep_filenames_confined_to_artifacts():
+    '''
+    Given: All source files under `src/landseg/`.
+    When: Inspecting AST string constants for `'sweep_summary.json'`
+        and `'trials.csv'`.
+    Then: Sweep artifact filenames appear only inside `artifacts`
+        (AC-1).
+    '''
+    allowed_root = _SRC_ROOT / 'artifacts'
+    restricted = {'sweep_summary.json', 'trials.csv'}
+    violations: list[str] = []
+    for py_fpath in sorted(_SRC_ROOT.rglob('*.py')):
+        if py_fpath.is_relative_to(allowed_root):
+            continue
+        tree = ast.parse(py_fpath.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and node.value in restricted
+            ):
+                violations.append(f'{py_fpath}: {node.value!r}')
+    assert not violations
+
+
+def test_configs_and_adapters_do_not_import_study_or_optuna():
+    '''
+    Given: All Python modules inside `configs/` and `adapters/`.
+    When: Inspecting AST import nodes.
+    Then: Zero imports reference `landseg.study` or `optuna` (AC-10).
+    '''
+    targets = [
+        *sorted((_SRC_ROOT / 'configs').rglob('*.py')),
+        *sorted((_SRC_ROOT / 'adapters').rglob('*.py')),
+    ]
+    forbidden = ('landseg.study', 'optuna')
+    violations: list[str] = []
+    for py_fpath in targets:
+        tree = ast.parse(py_fpath.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith(forbidden):
+                        violations.append(f'{py_fpath}: {alias.name}')
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ''
+                if mod.startswith(forbidden):
+                    violations.append(f'{py_fpath}: from {mod}')
+    assert not violations
+
+
 def test_study_does_not_import_mlops():
     '''
     Given: All Python modules inside `src/landseg/study/`.

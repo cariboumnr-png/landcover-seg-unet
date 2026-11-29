@@ -40,9 +40,25 @@ import landseg.artifacts.paths as paths
 import landseg.configs as configs
 
 
+# ----- private constants
+_DEFAULT_STAGES: tuple[str, ...] = (
+    'world_grid',
+    'data_harmonization',
+    'data_ingestion',
+    'data_preparation',
+    'session',
+    'knowledge',
+)
+_KNOWN_STAGES: frozenset[str] = frozenset({
+    *_DEFAULT_STAGES,
+    'catalog',
+    'sweeps',
+})
+
+
 # ----- `ArtifactPaths` definition
 @dataclasses.dataclass(frozen=True)
-class ArtifactPaths:
+class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
     '''Root entrypoint for all artifact path namespaces.'''
     root: pathlib.Path | None = None
     world_grid_root: pathlib.Path | None = None
@@ -52,6 +68,7 @@ class ArtifactPaths:
     session_root: pathlib.Path | None = None
     knowledge_root: pathlib.Path | None = None
     catalog_root: pathlib.Path | None = None
+    sweeps_root: pathlib.Path | None = None
 
     def __post_init__(self):
         for field_name in (
@@ -63,6 +80,7 @@ class ArtifactPaths:
             'session_root',
             'knowledge_root',
             'catalog_root',
+            'sweeps_root',
         ):
             val = getattr(self, field_name)
             if val is not None:
@@ -97,6 +115,14 @@ class ArtifactPaths:
                 Resolved `ArtifactPaths` container.
         '''
         exp_root = config.execution.exp_root
+        catalog_dpath = (
+            config.study.baseline.catalog_dpath
+            or config.study.sweep.catalog_dpath
+        )
+        sweeps_dpath = (
+            config.study.sweep.sweeps_dpath
+            or config.study.baseline.sweeps_dpath
+        )
         return cls(
             root=pathlib.Path(exp_root) if exp_root else None,
             world_grid_root=_to_path(config.data.world_grid.output_dpath),
@@ -105,7 +131,8 @@ class ArtifactPaths:
             preparation_root=_to_path(config.data.preparation.output_dpath),
             session_root=_to_path(config.session.output_dpath),
             knowledge_root=_to_path(config.execution.knowledge_dir),
-            catalog_root=_to_path(config.study.baseline.catalog_dpath),
+            catalog_root=_to_path(catalog_dpath),
+            sweeps_root=_to_path(sweeps_dpath),
         )
 
     @property
@@ -118,6 +145,17 @@ class ArtifactPaths:
             'study.baseline.catalog_dpath',
         )
         return paths.CatalogPaths(r)
+
+    @property
+    def sweeps(self) -> paths.SweepPaths:
+        '''Return path manager for study sweep summary artifacts.'''
+        r = _stage_root(
+            self.sweeps_root,
+            self.root,
+            pathlib.Path('artifacts') / 'sweeps',
+            'study.sweep.sweeps_dpath',
+        )
+        return paths.SweepPaths(r)
 
     @property
     def world_grid(self) -> paths.WorldGridPaths:
@@ -206,38 +244,14 @@ class ArtifactPaths:
                 If an unknown stage name is provided or an explicit
                 stage has no configured root.
         '''
-        target_stages = (
-            stages
-            if stages is not None
-            else (
-                'world_grid',
-                'data_harmonization',
-                'data_ingestion',
-                'data_preparation',
-                'session',
-                'knowledge',
-            )
-        )
+        target_stages = stages if stages is not None else _DEFAULT_STAGES
         for stage in target_stages:
+            if stage not in _KNOWN_STAGES:
+                raise ValueError(f'Unknown stage name: {stage}')
             try:
-                match stage:
-                    case 'world_grid':
-                        self.world_grid.validate()
-                    case 'data_harmonization':
-                        self.data_harmonization.validate()
-                    case 'data_ingestion':
-                        self.data_ingestion.validate()
-                    case 'data_preparation':
-                        self.data_preparation.validate()
-                    case 'session':
-                        self.session.validate()
-                    case 'knowledge':
-                        if self.knowledge is not None:
-                            self.knowledge.validate()
-                    case 'catalog':
-                        self.catalog.validate()
-                    case _:
-                        raise ValueError(f'Unknown stage name: {stage}')
+                stage_paths = getattr(self, stage)
+                if stage_paths is not None:
+                    stage_paths.validate()
             except ValueError:
                 if stages is not None:
                     raise

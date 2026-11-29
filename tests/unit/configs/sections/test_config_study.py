@@ -99,12 +99,40 @@ def test_study_sweep_config_validates_selection_metric():
     '''
     Given: Default or invalid `selection_metric` in `StudySweepConfig`.
     When: Calling `StudySweepConfig.validate()`.
-    Then: Default to `'iou'` and reject empty selection metric names.
+    Then: Default to `'iou'` and reject empty or unsupported metrics.
     '''
     default_cfg = sweep.StudySweepConfig()
     assert default_cfg.selection_metric == 'iou'
+    assert default_cfg.baseline_entry_id is None
+    assert default_cfg.inherit_baseline is True
+    assert default_cfg.catalog_dpath is None
+    assert default_cfg.sweeps_dpath is None
     default_cfg.validate()
 
-    bad_cfg = sweep.StudySweepConfig(selection_metric='')
+    for bad_metric in ('', '   ', 'accuracy'):
+        bad_cfg = sweep.StudySweepConfig(selection_metric=bad_metric)
+        with pytest.raises(base.ConfigValidationError):
+            bad_cfg.validate()
+
+
+@pytest.mark.parametrize(
+    'kwargs',
+    [
+        {'study_name': ''},
+        {'storage': '   '},
+        {'baseline_entry_id': ''},
+        {'baseline_entry_id': '   '},
+        {'inherit_baseline': 'yes'},
+        {'catalog_dpath': ''},
+        {'sweeps_dpath': '   '},
+    ],
+)
+def test_study_sweep_config_rejects_invalid_linkage_fields(kwargs: dict):
+    '''
+    Given: `StudySweepConfig` mutated with invalid linkage fields.
+    When: Calling `StudySweepConfig.validate()`.
+    Then: Raise `ConfigValidationError`.
+    '''
+    cfg = sweep.StudySweepConfig(**kwargs)
     with pytest.raises(base.ConfigValidationError):
-        bad_cfg.validate()
+        cfg.validate()

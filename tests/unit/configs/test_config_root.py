@@ -157,3 +157,46 @@ def test_root_config_study_baseline_validation():
     root.study.baseline.seeds = []
     with pytest.raises(base.ConfigValidationError):
         root.validate()
+
+
+def test_root_config_from_dict_preserves_nested_dataclasses_and_tuples():
+    '''
+    Given: A mutated `RootConfig` serialized to JSON-like primitives.
+    When: Reconstructing via `RootConfig.from_dict`.
+    Then: Preserve dataclass registries, phase lists, and search tuples.
+    '''
+    src = root_mod.RootConfig(command='study-sweep')
+    src.models.model_body = 'unetpp'
+    src.models.set_base_channel(32)
+    src.models.bottleneck = 'transformer'
+    src.models.bottleneck_registry['transformer'].num_transformer_blocks = 3
+    src.session.seed = 99
+    src.session.dataloader.batch_size = 24
+    src.session.engine_optim.lr = 3e-4
+    src.session.engine_optim.sched_args = {'T_max': 12}
+    src.session.orchestration.single_phase.num_epochs = 7
+    src.study.optimization.base.learning_rate = (1e-4, 1e-2)
+    src.study.sweep.baseline_entry_id = 'entry_001'
+
+    raw = src.as_dict
+    # Simulate JSON round-trip converting tuples to lists
+    raw['study']['optimization']['base']['learning_rate'] = [1e-4, 1e-2]
+
+    rebuilt = root_mod.RootConfig.from_dict(raw)
+    assert rebuilt.models.model_body == 'unetpp'
+    assert rebuilt.models.unet_backbone_config.body.base_ch == 32
+    assert (
+        rebuilt.models.unet_backbone_config.bottleneck.num_transformer_blocks
+        == 3
+    )
+    assert rebuilt.session.seed == 99
+    assert rebuilt.session.dataloader.batch_size == 24
+    assert rebuilt.session.engine_optim.lr == 3e-4
+    assert rebuilt.session.engine_optim.sched_args == {'T_max': 12}
+    assert rebuilt.session.orchestration.single_phase.num_epochs == 7
+    assert rebuilt.study.optimization.base.learning_rate == (1e-4, 1e-2)
+    assert rebuilt.study.sweep.baseline_entry_id == 'entry_001'
+    rebuilt.validate()
+
+    with pytest.raises(base.ConfigValidationError, match='mapping'):
+        root_mod.RootConfig().update_from_dict(['not-a-dict'])  # type: ignore

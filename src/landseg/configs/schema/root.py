@@ -29,7 +29,9 @@ and command-scoped validation.
 # pylint: disable=too-many-branches
 
 # standard imports
+import collections.abc
 import dataclasses
+import typing
 # local imports
 import landseg._constants as c
 import landseg.configs.schema.base as base
@@ -80,6 +82,24 @@ class RootConfig(base.BaseConfigSection):
     session: SessionConfig = field(default_factory=SessionConfig)
     study: StudyConfig = field(default_factory=StudyConfig)
     command: str = 'default'
+
+    @classmethod
+    def from_dict(
+        cls,
+        mapping: collections.abc.Mapping[str, typing.Any],
+    ) -> typing.Self:
+        '''
+        Construct a structured `RootConfig` from a serialized dictionary.
+
+        Args:
+            mapping:
+                Nested configuration dictionary matching `RootConfig`.
+
+        Returns:
+            typing.Self:
+                Hydrated `RootConfig` instance.
+        '''
+        return cls().update_from_dict(mapping)
 
     def validate(self, command: str | list[str] | None = None) -> None:
         '''

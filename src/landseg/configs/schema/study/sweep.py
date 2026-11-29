@@ -28,8 +28,9 @@ import landseg._constants as c
 import landseg.configs.schema.base as base
 
 
+# ----- public dataclasses
 @dataclasses.dataclass
-class StudySweepConfig(base.BaseConfigSection):
+class StudySweepConfig(base.BaseConfigSection):  # pylint: disable=too-many-instance-attributes
     '''Study sweep hyperparameter optimization configuration.'''
     study_name: str = 'study_test'
     storage: str = 'sqlite:///optuna.db'
@@ -38,26 +39,52 @@ class StudySweepConfig(base.BaseConfigSection):
     selection_metric: str = 'iou'
     n_trials: int = 50
     seed: int = 42
+    baseline_entry_id: str | None = None
+    inherit_baseline: bool = True
+    catalog_dpath: str | None = None
+    sweeps_dpath: str | None = None
 
     def validate(self) -> None:
-        '''Validate sweep identity, direction, preset, and bounds.'''
-        self.val.require_string(self.study_name)
-        self.val.require_string(self.storage)
+        '''Validate sweep identity, direction, preset, and linkage.'''
+        _require_non_blank_str(self.study_name, 'study_name')
+        _require_non_blank_str(self.storage, 'storage')
         self.val.require_value_from(self.preset_name, c.SWEEP_PRESETS, str)
         self.val.require_value_from(
             self.direction,
             ['minimize', 'maximize'],
             str,
         )
-        try:
-            cleaned = self.val.require_string(self.selection_metric).strip()
-        except (TypeError, ValueError) as err:
-            raise base.ConfigValidationError(
-                'study.sweep.selection_metric must be a non-empty string'
-            ) from err
-        if not cleaned:
-            raise base.ConfigValidationError(
-                'study.sweep.selection_metric must be a non-empty string'
-            )
+        cleaned_metric = _require_non_blank_str(
+            self.selection_metric,
+            'selection_metric',
+        )
+        self.val.require_value_from(
+            cleaned_metric,
+            c.SUPPORTED_STUDY_METRICS,
+            str,
+        )
         self.val.require_numeric_min(self.n_trials, 1, int)
         self.val.require_numeric_min(self.seed, 0, int)
+        if self.baseline_entry_id is not None:
+            _require_non_blank_str(
+                self.baseline_entry_id,
+                'baseline_entry_id',
+            )
+        if not isinstance(self.inherit_baseline, bool):
+            raise base.ConfigValidationError(
+                'study.sweep.inherit_baseline must be a boolean'
+            )
+        if self.catalog_dpath is not None:
+            _require_non_blank_str(self.catalog_dpath, 'catalog_dpath')
+        if self.sweeps_dpath is not None:
+            _require_non_blank_str(self.sweeps_dpath, 'sweeps_dpath')
+
+
+# ----- private helpers
+def _require_non_blank_str(value: object, field_name: str) -> str:
+    '''Validate a non-empty non-whitespace string config field.'''
+    if not isinstance(value, str) or not value.strip():
+        raise base.ConfigValidationError(
+            f'study.sweep.{field_name} must be a non-empty string'
+        )
+    return value
