@@ -40,97 +40,6 @@ import landseg.study as study
 import landseg.study.baseline.runner as baseline_runner
 
 
-# ----- helpers
-def _make_baseline_config(
-    tmp_path: pathlib.Path,
-    *,
-    seeds: list[int] | None = None,
-    allow_dirty: bool = True,
-    mode: str = 'continuous',
-) -> configs.RootConfig:
-    '''Build a validated `study-baseline` RootConfig in `tmp_path`.'''
-    exp_root = tmp_path / 'exp'
-    prep_root = exp_root / 'artifacts' / 'prepared_data'
-    prep_root.mkdir(parents=True, exist_ok=True)
-    artifacts.Controller[dict](prep_root / 'report.json').persist({
-        'status': 'SUCCESS'
-    })
-    splits_fp = prep_root / 'block_splits_prepared.json'
-    artifacts.Controller[dict](splits_fp).persist({
-        'train': ['b0'],
-        'val': ['b1'],
-        'test': ['b2'],
-    })
-    artifacts.Controller[dict](prep_root / 'schema.json').persist({
-        'schema_id': 'dataset_schema/v1',
-    })
-
-    schema = omegaconf.OmegaConf.structured(configs.RootConfig)
-    schema.command = 'study-baseline'
-    schema.execution.exp_root = str(exp_root)
-    schema.data.preparation.output_dpath = str(prep_root)
-    schema.session.output_dpath = str(exp_root / 'results')
-    schema.session.mode = mode
-    if mode == 'curriculum':
-        orch = schema.session.orchestration
-        orch.curriculum.schema = 'baseline'
-        orch.curriculum.baseline.phases[0].num_epochs = 1
-        orch.monitor.allow_early_stop = False
-    else:
-        schema.session.orchestration.curriculum.single.phases[0].num_epochs = 1
-    schema.study.baseline.name = 'unet_baseline'
-    schema.study.baseline.seeds = seeds if seeds is not None else [42, 43, 44]
-    schema.study.baseline.selection_metric = 'iou'
-    schema.study.baseline.evaluation_metrics = ['iou', 'gem']
-    schema.study.baseline.representative_policy = 'median_seed'
-    schema.study.baseline.allow_dirty = allow_dirty
-    schema.study.baseline.catalog_dpath = str(exp_root / 'catalog')
-    return typing.cast(
-        configs.RootConfig,
-        omegaconf.OmegaConf.to_object(schema),
-    )
-
-
-def _write_fake_completed_run(
-    seed_cfg: configs.RootConfig,
-    *,
-    val_score: float,
-) -> artifacts.SessionPaths:
-    '''Persist a synthetic COMPLETED run matching `seed_cfg`.'''
-    artifact_paths = artifacts.ArtifactPaths.from_config(seed_cfg)
-    run_paths = artifacts.SessionPaths.allocate_run(
-        artifact_paths.session.root
-    )
-    run_paths.init_pipeline_folders()
-    ckpt_fpath = run_paths.checkpoints / 'model_best.pt'
-    ckpt_fpath.write_bytes(b'fake-checkpoint')
-    identity = session.RunRecord.build_identity(
-        config_dict=seed_cfg.as_dict,
-        seed=seed_cfg.session.seed,
-        deterministic=seed_cfg.session.deterministic,
-        preparation_paths=artifact_paths.data_preparation,
-        environment={'device': 'cpu'},
-        framework={
-            'landseg_version': landseg.__version__,
-            'git_commit': 'abc123',
-            'git_dirty': False,
-        },
-        started_at='2026-01-01T00:00:00',
-    )
-    rec = session.RunRecord.start(
-        run=run_paths,
-        identity=identity,
-        selection_metric_name=seed_cfg.study.baseline.selection_metric,
-    )
-    rec.finalize(
-        status='COMPLETED',
-        final_checkpoint=ckpt_fpath,
-        selection_metric_value=val_score,
-        completed_at='2026-01-01T00:01:00',
-    )
-    return run_paths
-
-
 # ----- dirty-tree guard tests
 def test_run_baseline_rejects_dirty_worktree_unless_allowed(
     tmp_path,
@@ -351,3 +260,94 @@ def test_extract_eval_metrics_validation():
         match='missing requested metric',
     ):
         study_baseline._extract_eval_metrics(payload, ['iou', 'nonexistent'])
+
+
+# ----- private helpers
+def _make_baseline_config(
+    tmp_path: pathlib.Path,
+    *,
+    seeds: list[int] | None = None,
+    allow_dirty: bool = True,
+    mode: str = 'continuous',
+) -> configs.RootConfig:
+    '''Build a validated `study-baseline` RootConfig in `tmp_path`.'''
+    exp_root = tmp_path / 'exp'
+    prep_root = exp_root / 'artifacts' / 'prepared_data'
+    prep_root.mkdir(parents=True, exist_ok=True)
+    artifacts.Controller[dict](prep_root / 'report.json').persist({
+        'status': 'SUCCESS'
+    })
+    splits_fp = prep_root / 'block_splits_prepared.json'
+    artifacts.Controller[dict](splits_fp).persist({
+        'train': ['b0'],
+        'val': ['b1'],
+        'test': ['b2'],
+    })
+    artifacts.Controller[dict](prep_root / 'schema.json').persist({
+        'schema_id': 'dataset_schema/v1',
+    })
+
+    schema = omegaconf.OmegaConf.structured(configs.RootConfig)
+    schema.command = 'study-baseline'
+    schema.execution.exp_root = str(exp_root)
+    schema.data.preparation.output_dpath = str(prep_root)
+    schema.session.output_dpath = str(exp_root / 'results')
+    schema.session.mode = mode
+    orch = schema.session.orchestration
+    if mode == 'curriculum':
+        orch.curriculum.schema = 'baseline'
+        orch.curriculum.baseline.phases[0].num_epochs = 1
+        orch.monitor.allow_early_stop = False
+    else:
+        orch.curriculum.single.phases[0].num_epochs = 1
+    schema.study.baseline.name = 'unet_baseline'
+    schema.study.baseline.seeds = seeds if seeds is not None else [42, 43, 44]
+    schema.study.baseline.selection_metric = 'iou'
+    schema.study.baseline.evaluation_metrics = ['iou', 'gem']
+    schema.study.baseline.representative_policy = 'median_seed'
+    schema.study.baseline.allow_dirty = allow_dirty
+    schema.study.baseline.catalog_dpath = str(exp_root / 'catalog')
+    return typing.cast(
+        configs.RootConfig,
+        omegaconf.OmegaConf.to_object(schema),
+    )
+
+
+def _write_fake_completed_run(
+    seed_cfg: configs.RootConfig,
+    *,
+    val_score: float,
+) -> artifacts.SessionPaths:
+    '''Persist a synthetic COMPLETED run matching `seed_cfg`.'''
+    artifact_paths = artifacts.ArtifactPaths.from_config(seed_cfg)
+    run_paths = artifacts.SessionPaths.allocate_run(
+        artifact_paths.session.root
+    )
+    run_paths.init_pipeline_folders()
+    ckpt_fpath = run_paths.checkpoints / 'model_best.pt'
+    ckpt_fpath.write_bytes(b'fake-checkpoint')
+    identity = session.RunRecord.build_identity(
+        config_dict=seed_cfg.as_dict,
+        seed=seed_cfg.session.seed,
+        deterministic=seed_cfg.session.deterministic,
+        preparation_paths=artifact_paths.data_preparation,
+        environment={'device': 'cpu'},
+        framework={
+            'landseg_version': landseg.__version__,
+            'git_commit': 'abc123',
+            'git_dirty': False,
+        },
+        started_at='2026-01-01T00:00:00',
+    )
+    rec = session.RunRecord.start(
+        run=run_paths,
+        identity=identity,
+        selection_metric_name=seed_cfg.study.baseline.selection_metric,
+    )
+    rec.finalize(
+        status='COMPLETED',
+        final_checkpoint=ckpt_fpath,
+        selection_metric_value=val_score,
+        completed_at='2026-01-01T00:01:00',
+    )
+    return run_paths

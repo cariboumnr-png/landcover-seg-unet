@@ -25,6 +25,7 @@
 import ast
 import pathlib
 
+
 # ----- module constants
 _SRC_ROOT = pathlib.Path(__file__).resolve().parents[2] / 'src' / 'landseg'
 _NOTEBOOKS_ROOT = pathlib.Path(__file__).resolve().parents[2] / 'notebooks'

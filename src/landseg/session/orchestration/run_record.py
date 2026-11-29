@@ -28,6 +28,7 @@ and updates only terminal status and result fields at finalization.
 
 Public APIs:
     - `RunRecord`: Reader, initializer, and finalizer for run records.
+    - `RunRecordStatusLiteral`: Active and terminal status literals.
     - `SCHEMA_ID`: Versioned schema identifier for run records.
     - `TERMINAL_STATUSES`: Valid terminal statuses for training runs.
     - `TerminalStatusLiteral`: Literal type for terminal run statuses.
@@ -48,6 +49,7 @@ import landseg.artifacts as artifacts
 import landseg.runtime as runtime
 import landseg.session.orchestration.catalog as catalog
 
+
 # ----- public constants
 SCHEMA_ID = 'run_record/v0.1.0'
 TERMINAL_STATUSES: tuple[str, ...] = (
@@ -56,6 +58,7 @@ TERMINAL_STATUSES: tuple[str, ...] = (
     'FAILED',
     'INTERRUPTED',
 )
+
 
 # ----- public types
 TerminalStatusLiteral = typing.Literal[
@@ -71,65 +74,6 @@ RunRecordStatusLiteral = typing.Literal[
     'FAILED',
     'INTERRUPTED',
 ]
-
-
-# ----- public helpers
-def strip_seed_from_config(
-    config_dict: dict[str, typing.Any],
-) -> dict[str, typing.Any]:
-    '''
-    Return a deep copy of `config_dict` with `session.seed` removed.
-
-    Args:
-        config_dict:
-            Resolved configuration dictionary.
-
-    Returns:
-        dict[str, typing.Any]:
-            Cloned configuration dictionary without `session.seed`.
-    '''
-    stripped = copy.deepcopy(config_dict)
-    session_cfg = stripped.get('session')
-    if isinstance(session_cfg, dict):
-        session_cfg.pop('seed', None)
-    return stripped
-
-
-def compute_data_identity(
-    preparation_paths: artifacts.PreparationPaths | None,
-) -> dict[str, str | None]:
-    '''
-    Compute SHA-256 hashes of prepared splits and dataset schema JSONs.
-
-    Args:
-        preparation_paths:
-            Canonical `PreparationPaths` for the training run, or
-            `None`.
-
-    Returns:
-        dict[str, str | None]:
-            Mapping containing `'prepared_splits_sha256'` and
-            `'prepared_schema_sha256'`.
-    '''
-    if preparation_paths is None:
-        return {
-            'prepared_splits_sha256': None,
-            'prepared_schema_sha256': None,
-        }
-    splits_fp = preparation_paths.splits_prepared_blocks
-    schema_fp = preparation_paths.schema
-    return {
-        'prepared_splits_sha256': (
-            artifacts.Controller.get_sha256(splits_fp)
-            if splits_fp.is_file()
-            else None
-        ),
-        'prepared_schema_sha256': (
-            artifacts.Controller.get_sha256(schema_fp)
-            if schema_fp.is_file()
-            else None
-        ),
-    }
 
 
 # ----- public classes
@@ -457,6 +401,65 @@ class RunRecord:
         '''Return run completion timestamp string, if finalized.'''
         ts = self._payload.get('completed_at')
         return str(ts) if isinstance(ts, str) else None
+
+
+# ----- public functions
+def strip_seed_from_config(
+    config_dict: dict[str, typing.Any],
+) -> dict[str, typing.Any]:
+    '''
+    Return a deep copy of `config_dict` with `session.seed` removed.
+
+    Args:
+        config_dict:
+            Resolved configuration dictionary.
+
+    Returns:
+        dict[str, typing.Any]:
+            Cloned configuration dictionary without `session.seed`.
+    '''
+    stripped = copy.deepcopy(config_dict)
+    session_cfg = stripped.get('session')
+    if isinstance(session_cfg, dict):
+        session_cfg.pop('seed', None)
+    return stripped
+
+
+def compute_data_identity(
+    preparation_paths: artifacts.PreparationPaths | None,
+) -> dict[str, str | None]:
+    '''
+    Compute SHA-256 hashes of prepared splits and dataset schema JSONs.
+
+    Args:
+        preparation_paths:
+            Canonical `PreparationPaths` for the training run, or
+            `None`.
+
+    Returns:
+        dict[str, str | None]:
+            Mapping containing `'prepared_splits_sha256'` and
+            `'prepared_schema_sha256'`.
+    '''
+    if preparation_paths is None:
+        return {
+            'prepared_splits_sha256': None,
+            'prepared_schema_sha256': None,
+        }
+    splits_fp = preparation_paths.splits_prepared_blocks
+    schema_fp = preparation_paths.schema
+    return {
+        'prepared_splits_sha256': (
+            artifacts.Controller.get_sha256(splits_fp)
+            if splits_fp.is_file()
+            else None
+        ),
+        'prepared_schema_sha256': (
+            artifacts.Controller.get_sha256(schema_fp)
+            if schema_fp.is_file()
+            else None
+        ),
+    }
 
 
 # ----- private helpers

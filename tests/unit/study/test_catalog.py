@@ -33,74 +33,7 @@ import landseg.study as study
 import landseg.study.catalog as catalog_mod
 
 
-def _make_completed_run(
-    results_root: pathlib.Path,
-    *,
-    seed: int,
-    val_metric: float,
-    config_override: dict | None = None,
-    data_identity: dict[str, str | None] | None = None,
-    status: str = 'COMPLETED',
-    metric_name: str = 'iou',
-    create_ckpt: bool = True,
-) -> artifacts.SessionPaths:
-    '''Create a synthetic completed run folder with valid `RunRecord`.'''
-    run = artifacts.SessionPaths.allocate_run(
-        results_root
-    ).init_pipeline_folders()
-    cfg = config_override or {
-        'session': {'seed': seed, 'device': 'cpu'},
-        'models': {'ch': 8},
-    }
-    if 'session' in cfg:
-        cfg = {
-            **cfg,
-            'session': {**cfg['session'], 'seed': seed},
-        }
-
-    resolved_data = data_identity or {
-        'prepared_splits_sha256': 'splits_hash_1',
-        'prepared_schema_sha256': 'schema_hash_1',
-    }
-    identity = session.RunRecord.build_identity(
-        config_dict=cfg,
-        seed=seed,
-        deterministic=True,
-        data_identity=resolved_data,
-        environment={'device': 'cpu'},
-        framework={
-            'landseg_version': 'v0.7.0',
-            'git_commit': 'abc1234',
-            'git_dirty': False,
-        },
-        started_at='2026-01-01T00:00:00',
-    )
-    ckpt = run.best_checkpoint('single_epoch')
-    if create_ckpt:
-        ckpt.write_bytes(b'pt-bytes')
-
-    rec = session.RunRecord.start(
-        run=run,
-        identity=identity,
-        selection_metric_name=metric_name,
-    )
-    if status == 'COMPLETED':
-        rec.finalize(
-            status='COMPLETED',
-            final_checkpoint=ckpt if create_ckpt else None,
-            selection_metric_value=val_metric,
-            tracker_run_id=f'mlflow-{seed}',
-            completed_at='2026-01-01T00:05:00',
-        )
-    else:
-        rec.finalize(
-            status=status,  # type: ignore[arg-type]
-            final_checkpoint=None,
-            selection_metric_value=None,
-        )
-    return run
-
-
+# ----- `BaselineCatalog` tests
 def test_catalog_append_aggregates_metrics_and_rebuilds_index(tmp_path):
     '''
     Given: Three completed seed runs and test-split evaluation metrics.
@@ -346,3 +279,72 @@ def test_representative_selection_is_isolated_from_test_metrics(
         assert all(
             not hasattr(c, 'evaluation_metrics') for c in batch
         )
+
+
+# ----- private helpers
+def _make_completed_run(
+    results_root: pathlib.Path,
+    *,
+    seed: int,
+    val_metric: float,
+    config_override: dict | None = None,
+    data_identity: dict[str, str | None] | None = None,
+    status: str = 'COMPLETED',
+    metric_name: str = 'iou',
+    create_ckpt: bool = True,
+) -> artifacts.SessionPaths:
+    '''Create a synthetic completed run folder with valid `RunRecord`.'''
+    run = artifacts.SessionPaths.allocate_run(
+        results_root
+    ).init_pipeline_folders()
+    cfg = config_override or {
+        'session': {'seed': seed, 'device': 'cpu'},
+        'models': {'ch': 8},
+    }
+    if 'session' in cfg:
+        cfg = {
+            **cfg,
+            'session': {**cfg['session'], 'seed': seed},
+        }
+
+    resolved_data = data_identity or {
+        'prepared_splits_sha256': 'splits_hash_1',
+        'prepared_schema_sha256': 'schema_hash_1',
+    }
+    identity = session.RunRecord.build_identity(
+        config_dict=cfg,
+        seed=seed,
+        deterministic=True,
+        data_identity=resolved_data,
+        environment={'device': 'cpu'},
+        framework={
+            'landseg_version': 'v0.7.0',
+            'git_commit': 'abc1234',
+            'git_dirty': False,
+        },
+        started_at='2026-01-01T00:00:00',
+    )
+    ckpt = run.best_checkpoint('single_epoch')
+    if create_ckpt:
+        ckpt.write_bytes(b'pt-bytes')
+
+    rec = session.RunRecord.start(
+        run=run,
+        identity=identity,
+        selection_metric_name=metric_name,
+    )
+    if status == 'COMPLETED':
+        rec.finalize(
+            status='COMPLETED',
+            final_checkpoint=ckpt if create_ckpt else None,
+            selection_metric_value=val_metric,
+            tracker_run_id=f'mlflow-{seed}',
+            completed_at='2026-01-01T00:05:00',
+        )
+    else:
+        rec.finalize(
+            status=status,  # type: ignore[arg-type]
+            final_checkpoint=None,
+            selection_metric_value=None,
+        )
+    return run

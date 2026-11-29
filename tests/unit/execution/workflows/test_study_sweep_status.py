@@ -49,6 +49,56 @@ import landseg.session as session
 import landseg.study.sweep.objectives as objectives_mod
 
 
+# ----- terminal status propagation tests
+@pytest.mark.parametrize(
+    ('outcome', 'expected_mlflow_status'),
+    [
+        ('COMPLETED', 'FINISHED'),
+        ('PRUNED', 'KILLED'),
+        ('FAILED', 'FAILED'),
+        ('INTERRUPTED', 'KILLED'),
+    ],
+)
+def test_study_sweep_truthful_terminal_status_across_sinks(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+    expected_mlflow_status: str,
+):
+    '''
+    Given: A sweep trial wired to real `RunRecord`, `SessionLogger`,
+        `step_results.json`, and local `file://` `MLFlowTracker`.
+    When: Exiting via completion, Optuna prune, error, or interrupt.
+    Then: Persist matching truthful status (`COMPLETED`, `PRUNED`,
+        `FAILED`, or `INTERRUPTED`) in all four sinks.
+    '''
+    run_folder, mlflow_uri = _run_outcome_case(tmp_path, monkeypatch, outcome)
+    run_paths = artifacts.resolve_session_run(
+        tmp_path / 'exp',
+        run_id=run_folder.name,
+    )
+
+    rec = session.RunRecord.from_run(run_paths)
+    assert rec.status == outcome
+    assert rec.tracker_run_id is not None
+    assert rec.completed_at is not None
+
+    report = artifacts.Controller[dict](run_paths.report).fetch()
+    assert report is not None
+    assert report['status'] == outcome
+
+    step_results = artifacts.Controller[dict](run_paths.step_results).fetch()
+    assert step_results is not None
+    assert step_results['schema_id'] == 'step_results/v0.1.0'
+    assert step_results['status'] == outcome
+
+    mlflow.set_tracking_uri(mlflow_uri)
+    ml_run = mlflow.get_run(rec.tracker_run_id)
+    assert ml_run.info.status == expected_mlflow_status
+    assert ml_run.data.tags.get('terminal_status') == outcome
+
+
+# ----- private helpers
 def _make_fake_epoch_engine(outcome: str):
     '''Create a minimal `EpochEngineLike` stub for deterministic runs.'''
     model = torch.nn.Linear(2, 2)
@@ -268,51 +318,3 @@ def _run_outcome_case(
     assert mlflow.active_run() is None
     run_folder = pathlib.Path(str(trial.user_attrs['run_folder']))
     return run_folder, mlflow_uri
-
-
-@pytest.mark.parametrize(
-    ('outcome', 'expected_mlflow_status'),
-    [
-        ('COMPLETED', 'FINISHED'),
-        ('PRUNED', 'KILLED'),
-        ('FAILED', 'FAILED'),
-        ('INTERRUPTED', 'KILLED'),
-    ],
-)
-def test_study_sweep_truthful_terminal_status_across_sinks(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-    outcome: str,
-    expected_mlflow_status: str,
-):
-    '''
-    Given: A sweep trial wired to real `RunRecord`, `SessionLogger`,
-        `step_results.json`, and local `file://` `MLFlowTracker`.
-    When: Exiting via completion, Optuna prune, error, or interrupt.
-    Then: Persist matching truthful status (`COMPLETED`, `PRUNED`,
-        `FAILED`, or `INTERRUPTED`) in all four sinks.
-    '''
-    run_folder, mlflow_uri = _run_outcome_case(tmp_path, monkeypatch, outcome)
-    run_paths = artifacts.resolve_session_run(
-        tmp_path / 'exp',
-        run_id=run_folder.name,
-    )
-
-    rec = session.RunRecord.from_run(run_paths)
-    assert rec.status == outcome
-    assert rec.tracker_run_id is not None
-    assert rec.completed_at is not None
-
-    report = artifacts.Controller[dict](run_paths.report).fetch()
-    assert report is not None
-    assert report['status'] == outcome
-
-    step_results = artifacts.Controller[dict](run_paths.step_results).fetch()
-    assert step_results is not None
-    assert step_results['schema_id'] == 'step_results/v0.1.0'
-    assert step_results['status'] == outcome
-
-    mlflow.set_tracking_uri(mlflow_uri)
-    ml_run = mlflow.get_run(rec.tracker_run_id)
-    assert ml_run.info.status == expected_mlflow_status
-    assert ml_run.data.tags.get('terminal_status') == outcome

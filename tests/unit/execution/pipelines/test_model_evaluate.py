@@ -170,27 +170,6 @@ def test_evaluate_pipeline_success(tmp_path, mocker):
     assert report['results'] == {'final': 0.85}
 
 
-def _create_saved_test_checkpoint(tmp_path) -> tuple[typing.Any, typing.Any]:
-    '''Persist a deterministic linear model checkpoint for eval tests.'''
-    saved = torch.nn.Linear(4, 2)
-    with torch.no_grad():
-        saved.weight.fill_(3.25)
-        saved.bias.fill_(1.5)
-    chk_file = tmp_path / 'trained_best.pt'
-    artifacts.save_checkpoint(
-        model=typing.cast(typing.Any, saved),
-        fpath=chk_file,
-        ckpt_meta={'metric': 0.72, 'epoch': 1, 'step': 2},
-        optimizer=torch.optim.SGD(saved.parameters(), lr=0.1),
-        scheduler=None,
-    )
-    fresh = torch.nn.Linear(4, 2)
-    with torch.no_grad():
-        fresh.weight.zero_()
-        fresh.bias.zero_()
-    return chk_file, fresh
-
-
 def test_evaluate_pipeline_loads_checkpoint_weights_and_mtl_metrics(
     tmp_path,
     mocker,
@@ -342,3 +321,25 @@ def test_evaluate_build_context_empty_split_raises(tmp_path, mocker, dataspecs):
     pipeline = eval_pipeline.ModelEvaluation(config)
     with pytest.raises(RuntimeError, match='has no blocks in prepared dataset'):
         pipeline._build_context()
+
+
+# ----- private helpers
+def _create_saved_test_checkpoint(tmp_path) -> tuple[typing.Any, typing.Any]:
+    '''Persist a deterministic linear model checkpoint for eval tests.'''
+    saved = torch.nn.Linear(4, 2)
+    with torch.no_grad():
+        saved.weight.fill_(3.25)
+        saved.bias.fill_(1.5)
+    chk_file = tmp_path / 'trained_best.pt'
+    artifacts.save_checkpoint(
+        model=typing.cast(typing.Any, saved),
+        fpath=chk_file,
+        ckpt_meta={'metric': 0.72, 'epoch': 1, 'step': 2},
+        optimizer=torch.optim.SGD(saved.parameters(), lr=0.1),
+        scheduler=None,
+    )
+    fresh = torch.nn.Linear(4, 2)
+    with torch.no_grad():
+        fresh.weight.zero_()
+        fresh.bias.zero_()
+    return chk_file, fresh

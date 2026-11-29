@@ -41,64 +41,13 @@ import landseg.session as session
 import landseg.study.catalog.schema as schema
 
 
-# ----- public types
+# ----- public dataclasses
 @dataclasses.dataclass(frozen=True)
 class SelectionCandidate:
     '''Validation-only candidate metadata for representative pick.'''
     seed: int
     run_id: str
     selection_metric_value: float
-
-
-# ----- public functions
-def select_representative(
-    candidates: typing.Sequence[SelectionCandidate],
-    policy: str,
-) -> SelectionCandidate:
-    '''
-    Select representative seed solely from validation selection metrics.
-
-    Accepts only `(seed, run_id, selection_metric_value)` tuples and has
-    no structural access to test-split evaluation metrics (Invariant 5 /
-    AC-8). Ties break deterministically by lowest seed.
-
-    Args:
-        candidates:
-            Non-empty sequence of validation-only seed candidates.
-        policy:
-            Representative selection policy (`'median_seed'` or
-            `'best_seed'`).
-
-    Returns:
-        SelectionCandidate:
-            Winning representative seed candidate.
-
-    Raises:
-        ValueError:
-            If `candidates` is empty or `policy` is unknown.
-    '''
-    if not candidates:
-        raise ValueError('Cannot select representative from zero candidates')
-
-    match policy:
-        case 'best_seed':
-            return min(
-                candidates,
-                key=lambda item: (-item.selection_metric_value, item.seed),
-            )
-        case 'median_seed':
-            med = statistics.median(
-                item.selection_metric_value for item in candidates
-            )
-            return min(
-                candidates,
-                key=lambda item: (
-                    abs(item.selection_metric_value - med),
-                    item.seed,
-                ),
-            )
-        case _:
-            raise ValueError(f'Unknown representative_policy: {policy!r}')
 
 
 # ----- public classes
@@ -338,6 +287,57 @@ class BaselineCatalog:
             ):
                 return entry
         return None
+
+
+# ----- public functions
+def select_representative(
+    candidates: typing.Sequence[SelectionCandidate],
+    policy: str,
+) -> SelectionCandidate:
+    '''
+    Select representative seed solely from validation selection metrics.
+
+    Accepts only `(seed, run_id, selection_metric_value)` tuples and has
+    no structural access to test-split evaluation metrics (Invariant 5 /
+    AC-8). Ties break deterministically by lowest seed.
+
+    Args:
+        candidates:
+            Non-empty sequence of validation-only seed candidates.
+        policy:
+            Representative selection policy (`'median_seed'` or
+            `'best_seed'`).
+
+    Returns:
+        SelectionCandidate:
+            Winning representative seed candidate.
+
+    Raises:
+        ValueError:
+            If `candidates` is empty or `policy` is unknown.
+    '''
+    if not candidates:
+        raise ValueError('Cannot select representative from zero candidates')
+
+    match policy:
+        case 'best_seed':
+            return min(
+                candidates,
+                key=lambda item: (-item.selection_metric_value, item.seed),
+            )
+        case 'median_seed':
+            med = statistics.median(
+                item.selection_metric_value for item in candidates
+            )
+            return min(
+                candidates,
+                key=lambda item: (
+                    abs(item.selection_metric_value - med),
+                    item.seed,
+                ),
+            )
+        case _:
+            raise ValueError(f'Unknown representative_policy: {policy!r}')
 
 
 # ----- private helpers

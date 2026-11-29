@@ -36,57 +36,7 @@ import landseg.session as session
 import landseg.study.sweep.objectives as objectives_mod
 
 
-def _write_trial_catalog(
-    run_dir: pathlib.Path,
-    metric: float,
-    *,
-    last_epoch: int = 1,
-    with_best: bool = True,
-) -> None:
-    '''Persist a synthetic `CheckpointCatalog` inside `run_dir`.'''
-    run_dir.mkdir(parents=True, exist_ok=True)
-    run = artifacts.SessionPaths.from_run_folder(
-        run_dir
-    ).init_pipeline_folders()
-    last_pt = run.last_checkpoint('cont_epoch')
-    last_pt.write_bytes(b'last')
-    best_pt: pathlib.Path | None = None
-    if with_best:
-        best_pt = run.best_checkpoint('cont_epoch')
-        best_pt.write_bytes(b'best')
-
-    cat = session.CheckpointCatalog(run=run)
-    cat.record_save(
-        'cont',
-        last_fpath=last_pt,
-        epoch=last_epoch,
-        best_fpath=best_pt,
-        metric=metric,
-    )
-    cat.mark_phase_completed('cont')
-    cat.persist()
-
-
-def _make_step(epoch: int, value: float, *, is_end: bool = True):
-    '''Create a minimal `SessionStepSummary` object for objective tests.'''
-    return core.SessionStepSummary(
-        phase_name='p',
-        phase_index=0,
-        phase_max_epoch=2,
-        epoch_in_phase=epoch,
-        global_epoch=epoch,
-        is_phase_end=is_end,
-        is_run_end=is_end,
-        stop_reason=None,
-        val_metrics_name='iou',
-        val_metrics_value=value,
-        best_value_so_far=value,
-        best_epoch_so_far=epoch,
-        is_best_epoch=True,
-        raw_metrics=core.SessionStepResults(),
-    )
-
-
+# ----- `make_objective` tests
 def test_make_objective_records_trial_run_folder(tmp_path):
     '''
     Given: A runner yielding a step in an existing trial run directory.
@@ -287,3 +237,55 @@ def test_make_objective_raises_when_catalog_has_no_best_checkpoint(tmp_path):
     study = optuna.create_study(direction='maximize')
     with pytest.raises(artifacts.ArtifactError):
         study.optimize(obj, n_trials=1)
+
+
+# ----- private helpers
+def _write_trial_catalog(
+    run_dir: pathlib.Path,
+    metric: float,
+    *,
+    last_epoch: int = 1,
+    with_best: bool = True,
+) -> None:
+    '''Persist a synthetic `CheckpointCatalog` inside `run_dir`.'''
+    run_dir.mkdir(parents=True, exist_ok=True)
+    run = artifacts.SessionPaths.from_run_folder(
+        run_dir
+    ).init_pipeline_folders()
+    last_pt = run.last_checkpoint('cont_epoch')
+    last_pt.write_bytes(b'last')
+    best_pt: pathlib.Path | None = None
+    if with_best:
+        best_pt = run.best_checkpoint('cont_epoch')
+        best_pt.write_bytes(b'best')
+
+    cat = session.CheckpointCatalog(run=run)
+    cat.record_save(
+        'cont',
+        last_fpath=last_pt,
+        epoch=last_epoch,
+        best_fpath=best_pt,
+        metric=metric,
+    )
+    cat.mark_phase_completed('cont')
+    cat.persist()
+
+
+def _make_step(epoch: int, value: float, *, is_end: bool = True):
+    '''Create a minimal `SessionStepSummary` object for objective tests.'''
+    return core.SessionStepSummary(
+        phase_name='p',
+        phase_index=0,
+        phase_max_epoch=2,
+        epoch_in_phase=epoch,
+        global_epoch=epoch,
+        is_phase_end=is_end,
+        is_run_end=is_end,
+        stop_reason=None,
+        val_metrics_name='iou',
+        val_metrics_value=value,
+        best_value_so_far=value,
+        best_epoch_so_far=epoch,
+        is_best_epoch=True,
+        raw_metrics=core.SessionStepResults(),
+    )

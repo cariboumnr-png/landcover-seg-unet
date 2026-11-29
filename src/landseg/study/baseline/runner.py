@@ -45,6 +45,7 @@ import landseg.runtime as runtime
 import landseg.session as session
 import landseg.study.catalog as catalog
 
+
 # ----- public types
 RunnerBuilder: typing.TypeAlias = typing.Callable[
     [configs.RootConfig],

@@ -39,7 +39,7 @@ import landseg.execution.workflows.study_baseline as study_baseline
 import landseg.study as study
 
 
-# ----- AC-5 & AC-6 multi-seed CPU integration test
+# ----- multi-seed baseline integration tests
 def test_baseline_study_e2e_idempotency_and_partial_resume(
     tmp_path: pathlib.Path,
     dummy_data_paths: typing.Any,
@@ -60,7 +60,7 @@ def test_baseline_study_e2e_idempotency_and_partial_resume(
         torch.use_deterministic_algorithms(False)
 
 
-# ----- scenario verifiers
+# ----- private helpers
 def _verify_e2e_and_idempotent_rerun(
     tmp_path: pathlib.Path,
     prep_root: pathlib.Path,
@@ -98,7 +98,7 @@ def _verify_e2e_and_idempotent_rerun(
             assert 'iou' in ev['target_metrics']
             assert 'gem' in ev['target_metrics']
 
-    # AC-6: Identical rerun reuses catalog entry and allocates no new runs.
+    # verify AC-6 identical rerun reuses catalog entry and creates no new runs
     rerun = study_baseline.execute_study_baseline(cfg)
     assert rerun['entry_id'] == entry['entry_id']
     assert (
@@ -152,7 +152,6 @@ def _verify_partial_seed_resume(
     assert entry_ids_by_seed[103] not in runs_after_crash
 
 
-# ----- internal helpers
 def _prepare_dummy_dataset(
     tmp_path: pathlib.Path,
     dummy_data_paths: typing.Any,

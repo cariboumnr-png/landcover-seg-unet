@@ -40,6 +40,7 @@ import typing
 import numpy
 import torch
 
+
 # ----- private constants
 _UINT32_MOD = 2 ** 32
 

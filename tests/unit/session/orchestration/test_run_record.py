@@ -31,11 +31,7 @@ import landseg.session as session
 import landseg.session.orchestration.run_record as run_record_mod
 
 
-def _make_run(root):
-    '''Allocate and initialize a bound `SessionPaths` directory.'''
-    return artifacts.SessionPaths.allocate_run(root).init_pipeline_folders()
-
-
+# ----- `RunRecord` tests
 def test_run_record_start_and_finalize_preserves_identity(tmp_path):
     '''
     Given: Initialized `SessionPaths` and prepared dataset artifacts.
@@ -200,3 +196,9 @@ def test_run_record_validation_and_non_finite_metric_sanitization(tmp_path):
     run.run_record.write_text(json.dumps(bad_payload), encoding='utf-8')
     with pytest.raises(artifacts.ArtifactError):
         run_record_mod.RunRecord.from_run(run)
+
+
+# ----- private helpers
+def _make_run(root):
+    '''Allocate and initialize a bound `SessionPaths` directory.'''
+    return artifacts.SessionPaths.allocate_run(root).init_pipeline_folders()

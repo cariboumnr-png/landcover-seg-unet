@@ -27,6 +27,7 @@ Public APIs:
     - `CatalogSeedRun`: Per-seed run provenance and test-split metrics.
     - `ENTRY_SCHEMA_ID`: Schema identifier for catalog entry files.
     - `INDEX_SCHEMA_ID`: Schema identifier for catalog summary index.
+    - `now_iso`: Return current local ISO-8601 timestamp string.
 '''
 
 # standard imports
@@ -38,10 +39,13 @@ import typing
 import landseg._constants as c
 import landseg.artifacts as artifacts
 
+
 # ----- public constants
 ENTRY_SCHEMA_ID = 'baseline_catalog_entry/v0.1.0'
 INDEX_SCHEMA_ID = 'baseline_catalog_index/v0.1.0'
 
+
+# ----- private constants
 _REQUIRED_ENTRY_KEYS: tuple[str, ...] = (
     'schema_id',
     'entry_id',
@@ -62,7 +66,7 @@ _REQUIRED_ENTRY_KEYS: tuple[str, ...] = (
 )
 
 
-# ----- public classes
+# ----- public dataclasses
 @dataclasses.dataclass(frozen=True)
 class CatalogSeedRun:
     '''Per-seed training run provenance and test-split metrics.'''
@@ -208,6 +212,7 @@ class BaselineCatalogEntry:
         )
 
 
+# ----- public functions
 def now_iso() -> str:
     '''Return current local timestamp string matching repo conventions.'''
     return datetime.datetime.now().strftime(c.TF_ISO8601)

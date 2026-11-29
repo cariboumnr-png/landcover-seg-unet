@@ -34,7 +34,7 @@ import landseg.execution.pipelines as pipelines
 import landseg.execution.workflows.batch_ingest as batch_ingest
 
 
-# ----- AC-2 CPU training reproducibility tests
+# ----- cpu training reproducibility integration tests
 def test_seeded_cpu_training_reproducibility(
     tmp_path: pathlib.Path,
     dummy_data_paths: typing.Any,
@@ -73,7 +73,7 @@ def test_seeded_cpu_training_reproducibility(
     assert steps_a != steps_c
 
 
-# ----- internal helpers
+# ----- private helpers
 def _prepare_dummy_dataset(
     tmp_path: pathlib.Path,
     dummy_data_paths: typing.Any,

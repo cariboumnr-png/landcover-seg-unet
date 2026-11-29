@@ -26,9 +26,12 @@ import dataclasses
 # local imports
 import landseg.configs.schema.base as base
 
-# ----- aliases & constants
+
+# ----- aliases
 field = dataclasses.field
 
+
+# ----- public constants
 REPRESENTATIVE_POLICIES: tuple[str, ...] = (
     'median_seed',
     'best_seed',
@@ -40,15 +43,7 @@ COMPARISON_CLASSES: tuple[str, ...] = (
 )
 
 
-def _require_non_blank_str(value: object, field_name: str) -> str:
-    '''Validate a non-empty non-whitespace string config field.'''
-    if not isinstance(value, str) or not value.strip():
-        raise base.ConfigValidationError(
-            f'study.baseline.{field_name} must be a non-empty string'
-        )
-    return value
-
-
+# ----- public dataclasses
 @dataclasses.dataclass
 class StudyBaselineConfig(base.BaseConfigSection):
     '''Multi-seed baseline study and model catalog configuration.'''
@@ -124,3 +119,13 @@ class StudyBaselineConfig(base.BaseConfigSection):
                     f'Duplicate metric {cleaned!r} in evaluation_metrics'
                 )
             seen.add(cleaned)
+
+
+# ----- private helpers
+def _require_non_blank_str(value: object, field_name: str) -> str:
+    '''Validate a non-empty non-whitespace string config field.'''
+    if not isinstance(value, str) or not value.strip():
+        raise base.ConfigValidationError(
+            f'study.baseline.{field_name} must be a non-empty string'
+        )
+    return value
