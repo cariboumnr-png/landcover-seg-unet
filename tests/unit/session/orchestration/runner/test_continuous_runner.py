@@ -21,8 +21,14 @@
 
 '''Unit tests for continuous training runner (runner/continuous.py).'''
 
+# standard imports
+import pathlib
+# third-party imports
+import pytest
 # local imports
 import landseg.artifacts as artifacts
+import landseg.core as core
+import landseg.session as session
 import landseg.session.orchestration.runner.continuous as continuous_mod
 
 
@@ -137,3 +143,72 @@ def test_continuous_runner_execute(
     assert step_payload['schema_id'] == 'step_results/v0.1.0'
     assert step_payload['status'] == 'COMPLETED'
     assert len(step_payload['steps']) == 1
+
+
+def test_continuous_runner_execute_returns_catalog_best_not_last_epoch(
+    mock_epoch_engine,
+    mock_runner_config,
+    mock_dispatcher,
+    session_config,
+    mocker,
+):
+    '''
+    Given: A 2-epoch run whose epoch 1 beats epoch 2 (`0.85` vs `0.62`).
+    When: Executing `ContinuousRunner.execute()` with saved checkpoints.
+    Then: Return `0.85` from `CheckpointCatalog.final` and match
+        `RunRecord.selection_metric_value` rather than the last epoch.
+    '''
+    mock_runner_config.artifacts_paths.init_pipeline_folders()
+    mock_runner_config.run_record_identity = session.RunRecord.build_identity(
+        config_dict={'session': {'seed': 42}},
+        seed=42,
+        deterministic=False,
+        environment={'device': 'cpu'},
+        framework={
+            'landseg_version': 'v0.6.0',
+            'git_commit': 'abc',
+            'git_dirty': False,
+        },
+        started_at='2026-01-01T00:00:00',
+    )
+
+    mocker.patch(
+        'landseg.artifacts.save_checkpoint',
+        side_effect=lambda **kw: pathlib.Path(kw['fpath']).write_bytes(b'pt'),
+    )
+
+    scores = {1: 0.85, 2: 0.62}
+
+    def fake_run_epoch(epoch: int) -> core.SessionStepResults:
+        mock_epoch_engine.trainer.state.progress.epoch = epoch
+        mock_epoch_engine.trainer.state.progress.global_step = epoch
+        val = core.ValStepResults(
+            head_metrics={
+                'landcover': core.AccumulatedMetrics(mean=scores[epoch])
+            }
+        )
+        return core.SessionStepResults(
+            training=core.TrainStepResults(total_objective=0.1),
+            validation=val,
+        )
+
+    mocker.patch.object(
+        mock_epoch_engine,
+        'run_epoch',
+        side_effect=fake_run_epoch,
+    )
+
+    phase = session_config.orchestration.single_phase
+    phase.num_epochs = 2
+
+    runner = continuous_mod.ContinuousRunner(
+        phase=phase,
+        epoch_runner=mock_epoch_engine,
+        base_config=mock_runner_config,
+        dispatcher=mock_dispatcher,
+    )
+
+    metric = runner.execute()
+    rec = session.RunRecord.from_run(mock_runner_config.artifacts_paths)
+    assert metric == pytest.approx(0.85)
+    assert rec.selection_metric_value == pytest.approx(0.85)

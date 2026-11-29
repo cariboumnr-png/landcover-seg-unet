@@ -223,7 +223,8 @@ class BaseRunner(abc.ABC):
 
         Returns:
             float:
-                Final target metric achieved at run termination.
+                Selected best metric from `CheckpointCatalog`, falling
+                back to final epoch target metric when unavailable.
 
         Raises:
             RuntimeError:
@@ -261,7 +262,10 @@ class BaseRunner(abc.ABC):
         if not (last_step.raw_metrics and last_step.raw_metrics.validation):
             raise RuntimeError('Invalid validation results')
 
-        # return the final scalar
+        # return selected checkpoint metric to match RunRecord and catalog
+        final_metric = self._resolve_final_entry()[1]
+        if final_metric is not None:
+            return float(final_metric)
         return last_step.raw_metrics.target_metrics
 
     @contextlib.contextmanager
@@ -283,6 +287,16 @@ class BaseRunner(abc.ABC):
         finally:
             self._finalize_session(status)
 
+    def _resolve_final_entry(
+        self,
+    ) -> tuple[pathlib.Path | None, float | None]:
+        '''Resolve final checkpoint path and tracked metric cleanly.'''
+        try:
+            entry = self._checkpoint_catalog.final_entry
+            return entry.best_fpath, entry.best_metric
+        except artifacts.ArtifactError:
+            return None, None
+
     def _finalize_session(
         self,
         status: run_record.TerminalStatusLiteral,
@@ -290,14 +304,7 @@ class BaseRunner(abc.ABC):
         '''Finalize run record, status, and session-end callbacks.'''
         self._terminal_status = status
         tracker_run_id = getattr(self.dispatcher, 'tracker_run_id', None)
-        final_ckpt: pathlib.Path | None = None
-        final_metric: float | None = None
-        try:
-            entry = self._checkpoint_catalog.final_entry
-            final_ckpt = entry.best_fpath
-            final_metric = entry.best_metric
-        except artifacts.ArtifactError:
-            pass
+        final_ckpt, final_metric = self._resolve_final_entry()
 
         try:
             if self._run_record is not None:
