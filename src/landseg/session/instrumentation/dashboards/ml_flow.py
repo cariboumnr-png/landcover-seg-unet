@@ -69,6 +69,8 @@ class MLFlowTracker(base.BaseTracker):
             mlflow.set_tracking_uri(self.uri)
         if artifact_path:
             mlflow.set_experiment(artifact_path)
+        elif self.uri.startswith('sqlite:///') and mlflow.active_run() is None:
+            _activate_sqlite_experiment(self.uri.removeprefix('sqlite:///'))
         elif (
             self.uri.startswith(('file:', 'sqlite:'))
             and mlflow.active_run() is None
@@ -179,3 +181,17 @@ class MLFlowTracker(base.BaseTracker):
                 mlflow.end_run(status=mlflow_status)
             else:
                 mlflow.end_run()
+
+
+# ----- private helpers
+def _activate_sqlite_experiment(db_part: str) -> None:
+    '''Create/activate an experiment keeping artifacts beside sqlite DB.'''
+    if not db_part or db_part.startswith(':'):
+        mlflow.set_experiment('Default')
+        return
+    db_fpath = pathlib.Path(db_part)
+    exp_name = db_fpath.stem or 'landseg'
+    if mlflow.get_experiment_by_name(exp_name) is None:
+        art_uri = (db_fpath.parent / 'mlruns').resolve().as_uri()
+        mlflow.create_experiment(exp_name, artifact_location=art_uri)
+    mlflow.set_experiment(exp_name)
