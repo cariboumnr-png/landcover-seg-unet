@@ -37,6 +37,7 @@ import landseg.artifacts.paths.base as base
 
 # ----- private constants
 _SESSION_RUN_MARKERS = (
+    'run_record.json',
     'step_results.json',
     'evaluation.json',
     'checkpoints',
@@ -80,6 +81,11 @@ class SessionPaths(base.RunScopedArtifactPaths):
     def evaluation(self) -> pathlib.Path:
         '''Return path to the session evaluation results JSON.'''
         return self.effective_run_folder / 'evaluation.json'
+
+    @property
+    def run_record(self) -> pathlib.Path:
+        '''Return path to the immutable-identity run record JSON.'''
+        return self.effective_run_folder / 'run_record.json'
 
     @property
     def step_results(self) -> pathlib.Path:

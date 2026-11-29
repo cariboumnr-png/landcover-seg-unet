@@ -63,6 +63,7 @@ def build_runner(
     session_artifact_paths: artifacts.SessionPaths,
     *,
     runner_type: typing.Literal['continuous'],
+    run_record_identity: dict[str, typing.Any] | None = None,
 ) -> runner.ContinuousRunner: ...
 
 
@@ -74,6 +75,7 @@ def build_runner(
     session_artifact_paths: artifacts.SessionPaths,
     *,
     runner_type: typing.Literal['curriculum'],
+    run_record_identity: dict[str, typing.Any] | None = None,
 ) -> runner.CurriculumRunner: ...
 
 
@@ -84,6 +86,7 @@ def build_runner(
     session_artifact_paths: artifacts.SessionPaths,
     *,
     runner_type: typing.Literal['continuous', 'curriculum'],
+    run_record_identity: dict[str, typing.Any] | None = None,
 ) -> runner.ContinuousRunner | runner.CurriculumRunner:
     '''
     Construct a concrete orchestration runner for epoch-based training.
@@ -139,6 +142,7 @@ def build_runner(
         enable_early_stop=config.monitor.allow_early_stop,
         patience_epochs=config.monitor.patience,
         delta=config.monitor.min_delta,
+        run_record_identity=run_record_identity,
     )
 
     match runner_type:

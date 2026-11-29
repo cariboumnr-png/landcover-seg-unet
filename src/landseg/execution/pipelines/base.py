@@ -237,6 +237,19 @@ class SessionPipeline(BasePipeline):
             self.logger.info(s)
         self.logger.log_sep()
 
+        seed = self.config.session.seed
+        deterministic = self.config.session.deterministic
+        run_record_identity: dict[str, typing.Any] | None = None
+        if mode_override != 'evaluate':
+            if seed is None:
+                raise ValueError(
+                    'session.seed must be set before building a training '
+                    'session runner.'
+                )
+            runtime.seed_everything(seed, deterministic=deterministic)
+        elif seed is not None:
+            runtime.seed_everything(seed, deterministic=deterministic)
+
         # setup the model
         self.logger.info('[START] Model assembly')
         start_t = time.perf_counter()
@@ -246,13 +259,28 @@ class SessionPipeline(BasePipeline):
 
         target_device = runtime.resolve_device(self.config.session.device)
 
+        if mode_override != 'evaluate':
+            env_info = runtime.collect_environment_info(
+                device=target_device,
+                use_amp=self.config.session.engine.engine_exec.use_amp,
+            )
+            run_record_identity = session.RunRecord.build_identity(
+                config_dict=self.config.as_dict,
+                seed=seed,
+                deterministic=deterministic,
+                preparation_paths=self.artifact_paths.data_preparation,
+                environment=env_info,
+            )
+
         # summarize inputs and log
         total_p = sum(p.numel() for p in model.parameters())
         trainable_p = sum(p.numel() for p in model.parameters() if p.requires_grad)
         self.logger.set_inputs({
             'system': {
                 'device': runtime.get_device_name(target_device),
-                'torch_version': torch.__version__
+                'torch_version': torch.__version__,
+                'seed': seed,
+                'deterministic': deterministic,
             },
             'model': {
                 'backbone': 'unet',
@@ -286,6 +314,9 @@ class SessionPipeline(BasePipeline):
                 trackers=getattr(self.config.session, 'trackers', None),
                 tracking_uri=getattr(self.config.session, 'tracking_uri', None),
                 is_databricks=runtime.is_databricks(),
+                seed=seed,
+                deterministic=deterministic,
+                run_record_identity=run_record_identity,
             ),
             session_type=session_type,
         )

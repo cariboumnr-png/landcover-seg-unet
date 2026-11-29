@@ -55,6 +55,11 @@ class BaseTracker(abc.ABC):
             self.uri = str(uri)
         self.artifact_path = artifact_path
 
+    @property
+    def run_id(self) -> str | None:
+        '''Return external tracker run identifier, if available.'''
+        return None
+
     @abc.abstractmethod
     def log_scalar(self, key: str, value: float, step: int):
         '''
@@ -126,5 +131,11 @@ class BaseTracker(abc.ABC):
         '''Flush buffered events to the tracking backend.'''
 
     @abc.abstractmethod
-    def close(self):
-        '''Close the tracker and release underlying resources.'''
+    def close(self, status: str | None = None):
+        '''
+        Close the tracker and release underlying resources.
+
+        Args:
+            status:
+                Optional terminal run status string.
+        '''

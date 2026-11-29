@@ -124,6 +124,9 @@ def test_catalog_multi_phase_uses_last_phase_best(tmp_path):
     loaded = catalog.CheckpointCatalog.from_run(run)
     assert loaded.policy == 'last_phase_best'
     assert loaded.final == p2_best
+    assert loaded.final_entry is not None
+    assert loaded.final_entry.best_metric == pytest.approx(0.64)
+    assert loaded.final_metric == pytest.approx(0.64)
     assert loaded.best('freeze') == p1_best
     assert loaded.last('finetune') == p2_last
 

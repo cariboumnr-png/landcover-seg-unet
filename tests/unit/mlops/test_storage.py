@@ -264,6 +264,7 @@ def test_sync_optuna_study_copies_best_trial_checkpoint(tmp_path: pathlib.Path):
         cat.mark_phase_completed('cont')
         cat.persist()
         trial.set_user_attr('run_folder', str(run.effective_run_folder))
+        trial.set_user_attr('selection_metric', 'iou')
         return score
 
     study.optimize(objective, n_trials=2)
@@ -276,6 +277,8 @@ def test_sync_optuna_study_copies_best_trial_checkpoint(tmp_path: pathlib.Path):
     copied = pathlib.Path(summary['best_checkpoint'])
     assert copied.is_file()
     assert copied.read_bytes() == b'weights-0.88'
+    saved_summary = pathlib.Path(summary['summary_file']).read_text('utf-8')
+    assert '"selection_metric": "iou"' in saved_summary
 
 
 # ----- `validate_output_root` tests

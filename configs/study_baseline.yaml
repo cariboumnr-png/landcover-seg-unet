@@ -1,0 +1,55 @@
+# =============================================================================
+# Baseline Study & Model Catalog Recipe
+# -----------------------------------------------------------------------------
+# Executes a fixed multi-seed training + test evaluation baseline specification
+# and appends a reproducible entry to the model catalog.
+# =============================================================================
+
+data:
+  # ---------------------------------------------------------------------------
+  # Upstream Pipeline I/O
+  # ---------------------------------------------------------------------------
+  preparation:
+    output_dpath: ./experiment/artifacts/prepared_data
+
+# -----------------------------------------------------------------------------
+# Fixed Model Architecture
+# -----------------------------------------------------------------------------
+models:
+  model_body: unetppp
+  bottleneck: transformer
+  conditioners: [concat, film]
+
+# -----------------------------------------------------------------------------
+# Session Execution Settings (Seed Overridden Per Baseline Run)
+# -----------------------------------------------------------------------------
+session:
+  mode: continuous
+  seed: 42
+  output_dpath: ./experiment/results
+  dataloader:
+    patch_size: 128
+    batch_size: 16
+
+  orchestration:
+    curriculum:
+      single:
+        phases:
+          - name: baseline-train
+            num_epochs: 10
+            active_heads: null
+
+# -----------------------------------------------------------------------------
+# Baseline Specification & Catalog Output
+# -----------------------------------------------------------------------------
+study:
+  baseline:
+    name: unetppp_transformer_baseline
+    seeds: [42, 43, 44]
+    selection_metric: iou
+    evaluation_metrics: [iou, gem]
+    representative_policy: median_seed
+    comparison_class: data_baseline
+    supersedes: null
+    catalog_dpath: ./experiment/artifacts/catalog
+    allow_dirty: false

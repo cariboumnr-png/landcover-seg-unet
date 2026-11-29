@@ -129,6 +129,10 @@ class RootConfig(base.BaseConfigSection):
                     self.models.validate()
                     self.session.validate(mode='train')
                     self.study.validate()
+                case 'study-baseline':
+                    self.models.validate()
+                    self.session.validate(mode='baseline')
+                    self.study.baseline.validate()
                 case 'study-analysis':
                     self.study.sweep.validate()
                 case 'e2e-intake':

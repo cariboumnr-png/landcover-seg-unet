@@ -729,3 +729,40 @@ def test_artifact_paths_validate(tmp_path):
     # Invalid stage name raises ValueError
     with pytest.raises(ValueError, match='Unknown stage name'):
         art.validate(stages=['invalid_stage'])
+
+
+# ----- `CatalogPaths` tests
+def test_catalog_paths_layout_and_validation(tmp_path):
+    '''
+    Given: An experiment root or explicit `catalog_dpath`.
+    When: Calling `ArtifactPaths` and `CatalogPaths` helpers.
+    Then: Resolve `entries/` and `index.json`, validate, and reject
+        malformed entry identifiers.
+    '''
+    exp = tmp_path / 'exp'
+    art = paths_mod.ArtifactPaths.from_exp_root(exp)
+    cat = art.catalog
+    assert isinstance(cat, paths_mod.CatalogPaths)
+    assert cat.root == exp / 'artifacts' / 'catalog'
+    assert cat.entries_dir == cat.root / 'entries'
+    assert cat.index == cat.root / 'index.json'
+    assert cat.list_entries() == []
+
+    with pytest.raises(ctrl_mod.ArtifactError, match='Catalog root'):
+        cat.validate()
+
+    cat.init_folders()
+    assert cat.validate() is cat
+    entry_fp = cat.entry_fpath('entry_001')
+    assert entry_fp == cat.entries_dir / 'entry_001.json'
+    ctrl_mod.Controller[dict](entry_fp).persist({'ok': True})
+    assert cat.list_entries() == [entry_fp]
+
+    with pytest.raises(ctrl_mod.ArtifactError, match='Invalid catalog entry'):
+        cat.entry_fpath('../escape')
+
+    cfg = configs_mod.RootConfig()
+    custom_cat = tmp_path / 'custom_catalog'
+    cfg.study.baseline.catalog_dpath = str(custom_cat)
+    cfg.execution.exp_root = str(exp)
+    assert paths_mod.ArtifactPaths.from_config(cfg).catalog.root == custom_cat

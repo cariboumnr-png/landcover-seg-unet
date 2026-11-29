@@ -35,6 +35,7 @@ class StudySweepConfig(base.BaseConfigSection):
     storage: str = 'sqlite:///optuna.db'
     preset_name: str = 'base'
     direction: str = 'maximize'
+    selection_metric: str = 'iou'
     n_trials: int = 50
     seed: int = 42
 
@@ -43,6 +44,20 @@ class StudySweepConfig(base.BaseConfigSection):
         self.val.require_string(self.study_name)
         self.val.require_string(self.storage)
         self.val.require_value_from(self.preset_name, c.SWEEP_PRESETS, str)
-        self.val.require_value_from(self.direction, ['minimize', 'maximize'], str)
+        self.val.require_value_from(
+            self.direction,
+            ['minimize', 'maximize'],
+            str,
+        )
+        try:
+            cleaned = self.val.require_string(self.selection_metric).strip()
+        except (TypeError, ValueError) as err:
+            raise base.ConfigValidationError(
+                'study.sweep.selection_metric must be a non-empty string'
+            ) from err
+        if not cleaned:
+            raise base.ConfigValidationError(
+                'study.sweep.selection_metric must be a non-empty string'
+            )
         self.val.require_numeric_min(self.n_trials, 1, int)
         self.val.require_numeric_min(self.seed, 0, int)

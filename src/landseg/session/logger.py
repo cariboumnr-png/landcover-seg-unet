@@ -41,7 +41,14 @@ import landseg.runtime as runtime
 
 
 # ----- public types
-SessionStatusLiteral = typing.Literal['RUNNING', 'SUCCESS', 'FAILED']
+SessionStatusLiteral = typing.Literal[
+    'RUNNING',
+    'COMPLETED',
+    'PRUNED',
+    'FAILED',
+    'INTERRUPTED',
+    'SUCCESS',
+]
 
 
 class SessionSummary(typing.TypedDict):
@@ -131,8 +138,9 @@ class SessionLogger(runtime.Logger):
 
         Args:
             status:
-                Terminal or active status (`'RUNNING'`, `'SUCCESS'`, or
-                `'FAILED'`).
+                Active or terminal status (`'RUNNING'`, `'COMPLETED'`,
+                `'PRUNED'`, `'FAILED'`, `'INTERRUPTED'`, or
+                `'SUCCESS'`).
         '''
         if self.summary is not None:
             self.summary['status'] = status

@@ -27,6 +27,10 @@ Unity Catalog Model Registry integration, runtime environment
 detection, lineage harvesting, and cloud volume storage resolution.
 
 Public APIs:
+    - `LandsegPyfuncModel`: MLflow PythonModel inference wrapper.
+    - `MODEL_META_SCHEMA_ID`: Schema ID for bundled model metadata.
+    - `build_model_meta`: Build JSON-compatible model metadata.
+    - `build_model_signature_and_example`: Build MLflow signature.
     - `load_study_trials`: Load persisted sweep trials or summary.
     - `register_unity_catalog_model`: Register model to Unity Catalog.
     - `resolve_exp_root`: Resolve experiment root path across contexts.
@@ -41,6 +45,10 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'LandsegPyfuncModel',
+    'MODEL_META_SCHEMA_ID',
+    'build_model_meta',
+    'build_model_signature_and_example',
     'load_study_trials',
     'register_unity_catalog_model',
     'resolve_exp_root',
@@ -51,6 +59,12 @@ __all__ = [
 
 # for static check
 if typing.TYPE_CHECKING:
+    from .pyfunc import (
+        LandsegPyfuncModel,
+        MODEL_META_SCHEMA_ID,
+        build_model_meta,
+        build_model_signature_and_example,
+    )
     from .registry import register_unity_catalog_model
     from .storage import (
         load_study_trials,
@@ -62,6 +76,12 @@ if typing.TYPE_CHECKING:
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
+    '.pyfunc': [
+        'LandsegPyfuncModel',
+        'MODEL_META_SCHEMA_ID',
+        'build_model_meta',
+        'build_model_signature_and_example',
+    ],
     '.registry': ['register_unity_catalog_model'],
     '.storage': [
         'load_study_trials',

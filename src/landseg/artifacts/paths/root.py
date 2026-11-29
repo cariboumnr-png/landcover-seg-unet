@@ -51,6 +51,7 @@ class ArtifactPaths:
     preparation_root: pathlib.Path | None = None
     session_root: pathlib.Path | None = None
     knowledge_root: pathlib.Path | None = None
+    catalog_root: pathlib.Path | None = None
 
     def __post_init__(self):
         for field_name in (
@@ -61,6 +62,7 @@ class ArtifactPaths:
             'preparation_root',
             'session_root',
             'knowledge_root',
+            'catalog_root',
         ):
             val = getattr(self, field_name)
             if val is not None:
@@ -103,7 +105,19 @@ class ArtifactPaths:
             preparation_root=_to_path(config.data.preparation.output_dpath),
             session_root=_to_path(config.session.output_dpath),
             knowledge_root=_to_path(config.execution.knowledge_dir),
+            catalog_root=_to_path(config.study.baseline.catalog_dpath),
         )
+
+    @property
+    def catalog(self) -> paths.CatalogPaths:
+        '''Return path manager for baseline model catalog artifacts.'''
+        r = _stage_root(
+            self.catalog_root,
+            self.root,
+            pathlib.Path('artifacts') / 'catalog',
+            'study.baseline.catalog_dpath',
+        )
+        return paths.CatalogPaths(r)
 
     @property
     def world_grid(self) -> paths.WorldGridPaths:
@@ -220,6 +234,8 @@ class ArtifactPaths:
                     case 'knowledge':
                         if self.knowledge is not None:
                             self.knowledge.validate()
+                    case 'catalog':
+                        self.catalog.validate()
                     case _:
                         raise ValueError(f'Unknown stage name: {stage}')
             except ValueError:

@@ -395,6 +395,45 @@ def test_multiblock_dataset_cache_eviction(tmp_path):
     assert len(dt.data.img) == 1
 
 
+@pytest.mark.parametrize('preload', [True, False])
+def test_multiblock_dataset_augment_flip_preload_and_streaming(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+    preload: bool,
+):
+    '''
+    Given: A `MultiBlockDataset` with `augment_flip=True`.
+    When: Fetching patch 0 under deterministic flip RNG values.
+    Then: Flip image and label tensors identically across modes.
+    '''
+    _ = _test_block_dataset(tmp_path, aug_flip=False, name='blk1.npz')
+    config = dataset.BlockDatasetConfig(
+        block_size=4,
+        patch_size=2,
+        image_key='image',
+        label_key='label',
+    )
+    dt = dataset.MultiBlockDataset(
+        {'blk1': tmp_path / 'blk1.npz'},
+        config,
+        augment_flip=True,
+        preload=preload,
+    )
+    values = iter([torch.tensor(0.1), torch.tensor(0.9)])
+    monkeypatch.setattr('torch.rand', lambda _: next(values))
+
+    x, y, _ = dt[0]
+
+    assert torch.equal(
+        x,
+        torch.tensor([[[2.0, 1.0], [4.0, 3.0]]], dtype=torch.float32),
+    )
+    assert torch.equal(
+        y,
+        torch.tensor([[[6, 5], [8, 7]]], dtype=torch.long),
+    )
+
+
 # ----- helper factories
 def _test_block_dataset(tmp_path, *, aug_flip: bool, **kwargs):
     '''Return a `_BlockDataset` obj. with valid default attributes.'''

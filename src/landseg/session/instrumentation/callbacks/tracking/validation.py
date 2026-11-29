@@ -45,7 +45,6 @@ class ValTrackingCallback(base.BaseCallback):
             tracker.log_scalar(f'{phase}_metrics', metrics.target_metrics, step)
             tracker.flush()
 
-    def on_session_end(self) -> None:
+    def on_session_end(self, status: str | None = None) -> None:
         '''Close all attached dashboard trackers.'''
-        for tracker in self._trackers:
-            tracker.close()
+        self._close_trackers(status)

@@ -93,3 +93,18 @@ def test_study_sweep_config_rejects_unknown_preset():
     cfg = sweep.StudySweepConfig(preset_name='non_existent_preset')
     with pytest.raises(base.ConfigValidationError):
         cfg.validate()
+
+
+def test_study_sweep_config_validates_selection_metric():
+    '''
+    Given: Default or invalid `selection_metric` in `StudySweepConfig`.
+    When: Calling `StudySweepConfig.validate()`.
+    Then: Default to `'iou'` and reject empty selection metric names.
+    '''
+    default_cfg = sweep.StudySweepConfig()
+    assert default_cfg.selection_metric == 'iou'
+    default_cfg.validate()
+
+    bad_cfg = sweep.StudySweepConfig(selection_metric='')
+    with pytest.raises(base.ConfigValidationError):
+        bad_cfg.validate()

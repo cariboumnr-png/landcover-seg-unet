@@ -83,6 +83,11 @@ def execute_diagnose_overfit(config: configs.RootConfig) -> None:
             logger=logger,
         )
 
+        seed = config.session.seed
+        deterministic = config.session.deterministic
+        if seed is not None:
+            runtime.seed_everything(seed, deterministic=deterministic)
+
         model = models.build_multihead_unet(
             patch_size=config.session.dataloader.patch_size,
             dataspecs=dataspecs,
@@ -101,6 +106,8 @@ def execute_diagnose_overfit(config: configs.RootConfig) -> None:
                 session_paths=artifact_paths.session,  # no ops
                 eval_dataset='val',
                 logger=logger,
+                seed=seed,
+                deterministic=deterministic,
             ),
             session_type='overfit',
         )

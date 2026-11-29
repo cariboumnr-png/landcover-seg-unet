@@ -45,6 +45,7 @@ Public APIs:
 
 # standard imports
 import abc
+import contextlib
 import dataclasses
 import pathlib
 import typing
@@ -55,6 +56,7 @@ import landseg.session.contracts as contracts
 import landseg.session.orchestration.catalog as catalog
 import landseg.session.orchestration.policy as policy
 import landseg.session.orchestration.protocols as protocols
+import landseg.session.orchestration.run_record as run_record
 
 
 # ----- public dataclasses
@@ -87,6 +89,7 @@ class BaseRunnerConfig:
     enable_early_stop: bool = False
     patience_epochs: int | None = 5
     delta: float | None = 0.0005
+    run_record_identity: dict[str, typing.Any] | None = None
 
 
 # ----- public classes
@@ -163,6 +166,20 @@ class BaseRunner(abc.ABC):
         self._current_epoch: int = -1
         self._current_metrics = core.SessionStepResults()
         self._checkpoint_catalog = catalog.CheckpointCatalog(run=self.paths)
+        self._terminal_status: str = 'RUNNING'
+        self._run_record: run_record.RunRecord | None = None
+        if self.config.run_record_identity is not None:
+            self._run_record = run_record.RunRecord.start(
+                run=self.paths,
+                identity=self.config.run_record_identity,
+                selection_metric_name=self.config.metric_name,
+                tracker_run_id=getattr(self.dispatcher, 'tracker_run_id', None),
+            )
+
+    @property
+    def terminal_status(self) -> str:
+        '''Return current or final terminal status string.'''
+        return self._terminal_status
 
     @property
     def trainer(self) -> protocols.EngineBaseLike:
@@ -206,26 +223,36 @@ class BaseRunner(abc.ABC):
 
         Returns:
             float:
-                Final target metric achieved at run termination.
+                Selected best metric from `CheckpointCatalog`, falling
+                back to final epoch target metric when unavailable.
 
         Raises:
             RuntimeError:
                 If training produces no steps, fails to terminate
                 cleanly, or produces invalid validation results.
         '''
-        # init a JSON artifact to store step results
-        ctrl = artifacts.Controller[list[dict]](self.paths.step_results)
-        steps: list[dict] = []
-
-        # tracking
+        steps: list[dict[str, typing.Any]] = []
         last_step: core.SessionStepSummary | None = None
-        # consume self.run()
-        for step in self.run():
-            last_step = step
-            steps.append(step.as_dict)
-
-        # persist the JSON
-        ctrl.persist(steps)
+        try:
+            for step in self.run():
+                last_step = step
+                steps.append(step.as_dict)
+        finally:
+            status = (
+                self._terminal_status
+                if self._terminal_status != 'RUNNING'
+                else 'FAILED'
+            )
+            payload = {
+                'schema_id': 'step_results/v0.1.0',
+                'status': status,
+                'steps': steps,
+            }
+            ctrl = artifacts.Controller[dict[str, typing.Any]](
+                self.paths.step_results,
+                schema_id='step_results/v0.1.0',
+            )
+            ctrl.persist(payload)
 
         # exceptions handling
         if last_step is None:
@@ -235,8 +262,65 @@ class BaseRunner(abc.ABC):
         if not (last_step.raw_metrics and last_step.raw_metrics.validation):
             raise RuntimeError('Invalid validation results')
 
-        # return the final scalar
+        # return selected checkpoint metric to match RunRecord and catalog
+        final_metric = self._resolve_final_entry()[1]
+        if final_metric is not None:
+            return float(final_metric)
         return last_step.raw_metrics.target_metrics
+
+    @contextlib.contextmanager
+    def _lifecycle_guard(self) -> typing.Iterator[None]:
+        '''Map runner exit path to truthful terminal status and finalize.'''
+        status: run_record.TerminalStatusLiteral = 'FAILED'
+        try:
+            yield
+            status = (
+                'COMPLETED'
+                if self._current_epoch >= 0
+                else 'FAILED'
+            )
+        except GeneratorExit:
+            status = 'PRUNED'
+            raise
+        except KeyboardInterrupt:
+            status = 'INTERRUPTED'
+            raise
+        except Exception:
+            status = 'FAILED'
+            raise
+        finally:
+            self._finalize_session(status)
+
+    def _resolve_final_entry(
+        self,
+    ) -> tuple[pathlib.Path | None, float | None]:
+        '''Resolve final checkpoint path and tracked metric cleanly.'''
+        try:
+            entry = self._checkpoint_catalog.final_entry
+            return entry.best_fpath, entry.best_metric
+        except artifacts.ArtifactError:
+            return None, None
+
+    def _finalize_session(
+        self,
+        status: run_record.TerminalStatusLiteral,
+    ) -> None:
+        '''Finalize run record, status, and session-end callbacks.'''
+        self._terminal_status = status
+        tracker_run_id = getattr(self.dispatcher, 'tracker_run_id', None)
+        final_ckpt, final_metric = self._resolve_final_entry()
+
+        try:
+            if self._run_record is not None:
+                self._run_record.finalize(
+                    status=status,
+                    final_checkpoint=final_ckpt,
+                    selection_metric_name=self.config.metric_name,
+                    selection_metric_value=final_metric,
+                    tracker_run_id=tracker_run_id,
+                )
+        finally:
+            self.dispatcher.on_session_end(status=status)
 
     def _save_progress(
         self,

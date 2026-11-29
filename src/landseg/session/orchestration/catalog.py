@@ -199,25 +199,42 @@ class CheckpointCatalog:
                 If policy is unknown, no phase recorded a best
                 checkpoint, or the selected file is missing on disk.
         '''
-        if self._policy != _POLICY_LAST_PHASE_BEST:
-            raise artifacts.ArtifactError(
-                f'Unsupported checkpoint selection policy: {self._policy!r}'
-            )
+        best_fpath = self.final_entry.best_fpath
+        assert best_fpath is not None
+        return best_fpath
 
-        for phase_name, entry in reversed(list(self._phases.items())):
-            if entry.best_fpath is None:
-                continue
-            if not entry.best_fpath.is_file():
-                raise artifacts.ArtifactError(
-                    f'Recorded best checkpoint for phase "{phase_name}" does '
-                    f'not exist: {entry.best_fpath}'
-                )
-            return entry.best_fpath
+    @property
+    def final_entry(self) -> PhaseCheckpointEntry:
+        '''
+        Resolve the winning `PhaseCheckpointEntry` under `self.policy`.
 
-        raise artifacts.ArtifactError(
-            f'No best checkpoint found in checkpoint catalog: '
-            f'{self._catalog_fpath}'
-        )
+        Returns:
+            PhaseCheckpointEntry:
+                Phase entry holding the selected final checkpoint and
+                tracked metric.
+
+        Raises:
+            ArtifactError:
+                If policy is unknown, no phase recorded a best
+                checkpoint, or the selected file is missing on disk.
+        '''
+        return self._select_final_entry()
+
+    @property
+    def final_metric(self) -> float | None:
+        '''
+        Return the finite tracked metric for `self.final_entry`.
+
+        Returns:
+            float | None:
+                Tracked scalar metric for the selected final
+                checkpoint, or `None` if unrecorded.
+
+        Raises:
+            ArtifactError:
+                If `self.final_entry` cannot be resolved.
+        '''
+        return self.final_entry.best_metric
 
     def best(self, phase: str) -> pathlib.Path:
         '''
@@ -309,7 +326,7 @@ class CheckpointCatalog:
         next_best_fpath = best_fpath if best_fpath is not None else prev.best_fpath
         next_best_epoch = epoch if best_fpath is not None else prev.best_epoch
         next_best_metric = (
-            _sanitize_float(metric)
+            sanitize_float(metric)
             if best_fpath is not None
             else prev.best_metric
         )
@@ -363,10 +380,10 @@ class CheckpointCatalog:
         phases_payload: dict[str, dict[str, typing.Any]] = {}
         for phase_name, entry in self._phases.items():
             phases_payload[phase_name] = {
-                'best_fpath': _to_rel_posix(entry.best_fpath, self._run_folder),
-                'last_fpath': _to_rel_posix(entry.last_fpath, self._run_folder),
+                'best_fpath': to_rel_posix(entry.best_fpath, self._run_folder),
+                'last_fpath': to_rel_posix(entry.last_fpath, self._run_folder),
                 'best_epoch': entry.best_epoch,
-                'best_metric': _sanitize_float(entry.best_metric),
+                'best_metric': sanitize_float(entry.best_metric),
                 'last_epoch': entry.last_epoch,
                 'completed': entry.completed,
             }
@@ -377,6 +394,28 @@ class CheckpointCatalog:
         }
 
     # ----- private helpers
+    def _select_final_entry(self) -> PhaseCheckpointEntry:
+        '''Select the winning `PhaseCheckpointEntry` per `self.policy`.'''
+        if self._policy != _POLICY_LAST_PHASE_BEST:
+            raise artifacts.ArtifactError(
+                f'Unsupported checkpoint selection policy: {self._policy!r}'
+            )
+
+        for phase_name, entry in reversed(list(self._phases.items())):
+            if entry.best_fpath is None:
+                continue
+            if not entry.best_fpath.is_file():
+                raise artifacts.ArtifactError(
+                    f'Recorded best checkpoint for phase "{phase_name}" does '
+                    f'not exist: {entry.best_fpath}'
+                )
+            return entry
+
+        raise artifacts.ArtifactError(
+            f'No best checkpoint found in checkpoint catalog: '
+            f'{self._catalog_fpath}'
+        )
+
     def _require_phase(self, phase: str) -> PhaseCheckpointEntry:
         '''Return entry for `phase` or raise `ArtifactError`.'''
         if phase not in self._phases:
@@ -412,22 +451,22 @@ class CheckpointCatalog:
                     f'Invalid phase entry in {run.checkpoint_catalog}'
                 )
             phases[phase_name] = PhaseCheckpointEntry(
-                best_fpath=_from_rel_posix(
+                best_fpath=from_rel_posix(
                     raw_entry.get('best_fpath'), run_folder
                 ),
-                last_fpath=_from_rel_posix(
+                last_fpath=from_rel_posix(
                     raw_entry.get('last_fpath'), run_folder
                 ),
                 best_epoch=raw_entry.get('best_epoch'),
-                best_metric=_sanitize_float(raw_entry.get('best_metric')),
+                best_metric=sanitize_float(raw_entry.get('best_metric')),
                 last_epoch=raw_entry.get('last_epoch'),
                 completed=bool(raw_entry.get('completed', False)),
             )
         return cls(run=run, phases=phases, policy=policy)
 
 
-# ----- private helpers
-def _sanitize_float(value: typing.Any) -> float | None:
+# ----- helper utilities shared within `session.orchestration`
+def sanitize_float(value: typing.Any) -> float | None:
     '''Convert non-finite numeric values (`+/-inf`, `nan`) to `None`.'''
     if value is None:
         return None
@@ -435,23 +474,24 @@ def _sanitize_float(value: typing.Any) -> float | None:
     return f if math.isfinite(f) else None
 
 
-def _to_rel_posix(
-    fpath: pathlib.Path | None,
+def to_rel_posix(
+    fpath: pathlib.Path | str | None,
     run_folder: pathlib.Path,
 ) -> str | None:
     '''Convert `fpath` inside `run_folder` to a relative POSIX string.'''
     if fpath is None:
         return None
+    path = pathlib.Path(fpath)
     try:
-        return fpath.relative_to(run_folder).as_posix()
+        return path.relative_to(run_folder).as_posix()
     except ValueError:
         try:
-            return fpath.resolve().relative_to(run_folder.resolve()).as_posix()
+            return path.resolve().relative_to(run_folder.resolve()).as_posix()
         except ValueError:
-            return fpath.as_posix()
+            return path.as_posix()
 
 
-def _from_rel_posix(
+def from_rel_posix(
     raw: typing.Any,
     run_folder: pathlib.Path,
 ) -> pathlib.Path | None:

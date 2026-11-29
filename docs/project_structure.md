@@ -1,6 +1,6 @@
 ## Current Project Structure
 
-Last updated: 2026-11-25
+Last updated: 2026-11-29
 
 This document summarizes the repository's current package layout and the main
 responsibility of each area. It favors the working boundaries that matter when
@@ -34,6 +34,7 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- 01_data_ingestion.ipynb   World grid, harmonization, and data blocks pool ingestion demo
 |   |-- 01_data_preparation.ipynb Session data preparation (schemes & splits) demo
 |   |-- 02_model_train.ipynb      End-to-end model training demo
+|   |-- 03_study_baseline.ipynb   Reproducible multi-seed baseline study & catalog demo
 |   `-- 03_study_sweep.ipynb      Optuna hyperparameter sweep demo
 |
 |-- src/landseg/                  Installable Python package
@@ -65,6 +66,7 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- model_evaluate.yaml       Evaluation recipe
 |   |-- model_train.yaml          Model training recipe
 |   |-- study_analysis.yaml       Study analysis recipe
+|   |-- study_baseline.yaml       Reproducible baseline study & catalog recipe
 |   |-- study_sweep.yaml          Study sweep recipe
 |   `-- world_grid.yaml           World grid recipe
 |
@@ -146,6 +148,7 @@ src/landseg/
 |       |-- diagnose_overfit.py   Overfit diagnostic workflow
 |       |-- e2e_intake.py         Continuous data intake workflow (harmonize + ingest)
 |       |-- e2e_experiment.py     Full lifecycle experiment workflow (grid -> train)
+|       |-- study_baseline.py     Multi-seed baseline study and catalog workflow
 |       |-- study_sweep.py        Hyperparameter sweep orchestration workflow
 |       `-- study_analysis.py     Study result analysis workflow
 |
@@ -211,6 +214,7 @@ src/landseg/
 |   |-- interactive.py            Notebook widgets and safe training session interrupt handling
 |   |-- logger.py                 Unified logging and structured reports
 |   |-- platform.py               Cluster environment discovery, Databricks introspection, git lineage
+|   |-- seeding.py                Deterministic RNG seeding and DataLoader worker seed helpers
 |   `-- validator.py              Zero-dependency primitive validation functions
 |
 |-- session/
@@ -231,6 +235,7 @@ src/landseg/
 |   |   |-- builder.py            Session orchestration construction
 |   |   |-- catalog.py            Structured checkpoint index and final-checkpoint policy
 |   |   |-- policy/               Epoch and phase policies
+|   |   |-- run_record.py         Immutable run identity and terminal outcome envelope
 |   |   `-- runner/               Continuous and curriculum runners
 |   |-- factory.py                Session factory
 |   |-- logger.py                 Session-scoped logging
@@ -238,6 +243,8 @@ src/landseg/
 |
 |-- study/
 |   |-- analysis/                 Trial/result analysis helpers
+|   |-- baseline/                 Multi-seed baseline execution and resumption
+|   |-- catalog/                  Append-only baseline model catalog and policy selection
 |   `-- sweep/                    Optuna objective, config, and optimization helpers
 |
 |-- testing/

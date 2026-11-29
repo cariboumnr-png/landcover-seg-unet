@@ -36,6 +36,8 @@ class TrainingSessionConfigurator(configurators.BaseConfigurator):
         upstream_dpath: str | pathlib.Path | None = None,
         output_dpath: str | pathlib.Path | None = None,
         experiment_root: str | pathlib.Path | None = None,
+        seed: int | None = None,
+        deterministic: bool = False,
     ):
         '''
         Initialize the training session configurator.
@@ -48,6 +50,10 @@ class TrainingSessionConfigurator(configurators.BaseConfigurator):
                 Optional destination directory for training outputs.
             experiment_root:
                 Optional experiment root directory for unified mode.
+            seed:
+                Optional random seed for training reproducibility.
+            deterministic:
+                Whether to enable PyTorch deterministic algorithms.
         '''
         super().__init__(
             'model-train',
@@ -55,6 +61,10 @@ class TrainingSessionConfigurator(configurators.BaseConfigurator):
             output_dpath=output_dpath,
             experiment_root=experiment_root,
         )
+        if seed is not None:
+            self.set_seed(seed, deterministic=deterministic)
+        else:
+            self.cfg.session.deterministic = deterministic
 
     def set_model(
         self,

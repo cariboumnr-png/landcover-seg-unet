@@ -55,6 +55,8 @@ class SessionConfig(base.BaseConfigSection):
     mode: str = 'continuous'
     output_dpath: str | None = None
     device: str = 'auto'
+    seed: int | None = None
+    deterministic: bool = False
     trackers: list[str] | None = None
     tracking_uri: str | None = None
 
@@ -88,23 +90,35 @@ class SessionConfig(base.BaseConfigSection):
         '''Typed training mode.'''
         return typing.cast(SessionMode, self.mode)
 
-    def validate(self, mode: TrainingMode = 'train') -> None:
+    def validate(self, mode: str = 'train') -> None:
         '''
         Validate session sub-configurations for the active mode.
 
         Args:
             mode:
-                Session validation mode (`'train'` or `'evaluate'`).
+                Session validation mode (`'train'`, `'evaluate'`, or
+                `'baseline'`).
 
         Raises:
+            base.ConfigValidationError:
+                If `seed` or `deterministic` is invalid for the mode.
             ValueError:
                 If `self.mode` conflicts with curriculum schema or is
                 neither `'continuous'` nor `'curriculum'`.
         '''
+        self.val.require_types(self.deterministic, bool)
         self.dataloader.validate()
         self.engine.validate()
 
-        if mode == 'train':
+        if mode in ('train', 'baseline'):
+            if mode == 'train' and self.seed is None:
+                raise base.ConfigValidationError(
+                    'session.seed must be set to a non-negative '
+                    'integer for training sessions'
+                )
+            if self.seed is not None:
+                self.val.require_numeric_min(self.seed, 0, int)
+
             if self.mode == 'continuous':
                 if self.orchestration.curriculum.schema != 'single':
                     raise ValueError(
@@ -126,4 +140,6 @@ class SessionConfig(base.BaseConfigSection):
             self.orchestration.validate()
 
         else:
+            if self.seed is not None:
+                self.val.require_numeric_min(self.seed, 0, int)
             self.evaluation.validate()

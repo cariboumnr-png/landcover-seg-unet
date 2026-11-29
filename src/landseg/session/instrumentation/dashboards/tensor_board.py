@@ -25,7 +25,7 @@
 import pathlib
 import typing
 # third-party imports
-import torch.utils.tensorboard as tensorboard
+import torch.utils.tensorboard.writer
 # local imports
 import landseg.session.instrumentation.dashboards.base as base
 
@@ -47,7 +47,8 @@ class TensorBoardTracker(base.BaseTracker):
                 Directory path for TensorBoard event files.
         '''
         super().__init__(uri, None)
-        self.writer = tensorboard.SummaryWriter(log_dir=self.uri)
+        self.writer = torch.utils.tensorboard.writer.SummaryWriter(log_dir=str(uri))
+        self._closed = False
 
     def log_scalar(self, key: str, value: float, step: int):
         '''
@@ -119,6 +120,10 @@ class TensorBoardTracker(base.BaseTracker):
         '''Flush buffered TensorBoard events to disk.'''
         self.writer.flush()
 
-    def close(self):
+    def close(self, status: str | None = None):
         '''Close the underlying TensorBoard summary writer.'''
+        _ = status
+        if self._closed:
+            return
+        self._closed = True
         self.writer.close()

@@ -94,18 +94,23 @@ et de résultats (`results/`) correspondants.
 │   │       ├── catalog.json                     # Catalogue cumulatif et traçabilité
 │   │       └── schema.json                      # Schéma structurel et block_identity
 │   │
-│   └── prepared_data/                           # Produit par le pipeline 'data-prepare'
-│       ├── train_blocks/                        # Bloc de tableaux d'entraînement préparés
-│       ├── val_blocks/                          # Bloc de tableaux de validation préparés
-│       ├── test_blocks/                         # Bloc de tableaux de test préparés
-│       ├── block_splits_source.json
-│       ├── block_splits_summary.json
-│       ├── block_splits_prepared.json
-│       ├── label_stats.json
-│       ├── image_stats.json
-│       ├── schema.json
-│       ├── prep_report.json                     # Rapport de synthèse d'exécution de la préparation
-│       └── config.json                          # Enregistrement de configuration de la préparation
+│   ├── prepared_data/                           # Produit par le pipeline 'data-prepare'
+│   │   ├── train_blocks/                        # Bloc de tableaux d'entraînement préparés
+│   │   ├── val_blocks/                          # Bloc de tableaux de validation préparés
+│   │   ├── test_blocks/                         # Bloc de tableaux de test préparés
+│   │   ├── block_splits_source.json
+│   │   ├── block_splits_summary.json
+│   │   ├── block_splits_prepared.json
+│   │   ├── label_stats.json
+│   │   ├── image_stats.json
+│   │   ├── schema.json
+│   │   ├── prep_report.json                     # Rapport de synthèse d'exécution de la préparation
+│   │   └── config.json                          # Enregistrement de configuration de la préparation
+│   │
+│   └── catalog/                                 # Produit par le workflow 'study-baseline' (ADR-0071)
+│       ├── entries/
+│       │   └── <entry_id>.json                  # Entrée immuable BaselineCatalogEntry (`baseline_catalog_entry/v0.1.0`)
+│       └── index.json                           # Index récapitulatif reconstructible (`baseline_catalog_index/v0.1.0`)
 │
 ├── results/                                     # Produit par 'model-train' / 'model-evaluate'
 │   └── run_0001/                                # Répertoire de session sérialisé (alloué explicitement)
@@ -118,6 +123,7 @@ et de résultats (`results/`) correspondants.
 │       ├── previews/                            # Aperçus par tête `<head>_preview.png`
 │       ├── config.json                          # Configuration d'exécution entièrement résolue
 │       ├── evaluation.json                      # JSON de métriques d'évaluation (si session d'évaluation)
+│       ├── run_record.json                      # Provenance et statut terminal RunRecord (`run_record/v0.1.0`)
 │       ├── summary.json                         # JSON de métriques globales de la session
 │       └── step_results.json                    # JSON de suivi des pertes et métriques par étape
 │

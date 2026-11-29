@@ -85,9 +85,30 @@ def test_root_config_validate(tmp_path):
     root.data.world_grid.ref_fpath = str(ref_tif)
     root.data.world_grid.manual_specs.crs_string = 'EPSG:32617'
     root.data.harmonization.dataset_manifest = str(cfg_json)
+    root.session.seed = 42
     root.session.orchestration.single_phase.num_epochs = 10
 
     root.validate()
+
+
+def test_root_config_train_and_eval_seed_validation():
+    '''
+    Given: `RootConfig` configured for `model-train` or
+        `model-evaluate`.
+    When: Calling `validate()` with or without `session.seed`.
+    Then: Require `session.seed` for training and allow omission for
+        evaluation.
+    '''
+    train_root = root_mod.RootConfig(command='model-train')
+    train_root.session.orchestration.single_phase.num_epochs = 1
+    with pytest.raises(base.ConfigValidationError, match='session.seed'):
+        train_root.validate()
+
+    train_root.session.seed = 42
+    train_root.validate()
+
+    eval_root = root_mod.RootConfig(command='model-evaluate')
+    eval_root.validate()
 
 
 def test_ingestion_config_harmonization_run_validation():
@@ -120,3 +141,19 @@ def test_ingestion_config_harmonization_run_validation():
     cfg.harmonization_run = [1] # type: ignore
     with pytest.raises(base.ConfigValidationError):
         cfg.validate()
+
+
+def test_root_config_study_baseline_validation():
+    '''
+    Given: A `RootConfig` with command `'study-baseline'`.
+    When: Validating with defaults vs invalid baseline seeds.
+    Then: Accept baseline defaults without requiring `session.seed` and
+        reject invalid `study.baseline` settings.
+    '''
+    root = root_mod.RootConfig(command='study-baseline')
+    root.session.orchestration.single_phase.num_epochs = 2
+    root.validate()
+
+    root.study.baseline.seeds = []
+    with pytest.raises(base.ConfigValidationError):
+        root.validate()

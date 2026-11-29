@@ -69,5 +69,17 @@ sweep:
   storage: sqlite:///optuna.db
   preset_name: base
   direction: maximize
+  selection_metric: iou
   n_trials: 50
   seed: 42
+
+baseline:
+  name: baseline_default
+  seeds: [42, 43, 44]
+  selection_metric: iou
+  evaluation_metrics: [iou, gem]
+  representative_policy: median_seed
+  comparison_class: data_baseline
+  supersedes: null
+  catalog_dpath: null
+  allow_dirty: false

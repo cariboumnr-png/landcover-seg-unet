@@ -43,6 +43,15 @@ class CallbackDispatcher(contracts.SessionObserverLike):
         '''
         self.callbacks = cbs or []
 
+    @property
+    def tracker_run_id(self) -> str | None:
+        '''Return external tracker run ID from registered callbacks.'''
+        for cb in self.callbacks:
+            rid = getattr(cb, 'tracker_run_id', None)
+            if rid is not None:
+                return rid
+        return None
+
     def register(self, callback: base.BaseCallback):
         '''
         Attach a new callback dynamically.
@@ -225,10 +234,16 @@ class CallbackDispatcher(contracts.SessionObserverLike):
             cb.on_session_phase_end(phase, reason)
 
     # session end
-    def on_session_end(self) -> None:
-        '''Broadcast session termination to registered callbacks.'''
+    def on_session_end(self, status: str | None = None) -> None:
+        '''
+        Broadcast session termination to registered callbacks.
+
+        Args:
+            status:
+                Optional terminal run status string.
+        '''
         for cb in self.callbacks:
-            cb.on_session_end()
+            cb.on_session_end(status)
 
     # utilities
     def on_checkpointing(self, fp: pathlib.Path) -> None:

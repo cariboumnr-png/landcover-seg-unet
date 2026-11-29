@@ -114,18 +114,18 @@ class ContinuousRunner(base.BaseRunner):
                 One summary per completed epoch, ending with a terminal
                 summary where `is_run_end` is `True`.
         '''
-        # dispatch at phase begininng
-        self.dispatcher.on_session_phase_begin(self.phase)
-
-        # get phase events stream
-        events_stream = policy.PhasePolicy(
-            epoch_runner=self.epoch_runner,
-            phase_config=self.phase,
-            track_config=self.tracking,
-        ).run()
-
         # advance generator manually to capture yields and returns
-        try:
+        with self._lifecycle_guard():
+            # dispatch at phase beginning
+            self.dispatcher.on_session_phase_begin(self.phase)
+
+            # get phase events stream
+            events_stream = policy.PhasePolicy(
+                epoch_runner=self.epoch_runner,
+                phase_config=self.phase,
+                track_config=self.tracking,
+            ).run()
+
             while True:
 
                 try:
@@ -188,8 +188,6 @@ class ContinuousRunner(base.BaseRunner):
                         self._mark_phase_complete(phase_name)
                         self.dispatcher.on_session_phase_end(phase_name, reason)
                         return
-        finally:
-            self.dispatcher.on_session_end()
 
     def _get_step(self, reason: str | None = None) -> core.SessionStepSummary:
         '''Helper to generate a step dataclass from self trackers.'''

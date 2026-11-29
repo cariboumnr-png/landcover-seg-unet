@@ -332,11 +332,15 @@ def sync_optuna_study(
     checkpoints_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Rank top completed trials
+    is_minimize = (
+        getattr(_study, 'direction', None)
+        == optuna.study.StudyDirection.MINIMIZE
+    )
     ranked = study.rank_trials(
         study_name=study_name,
         storage=resolved_storage,
         top_k=top_k,
-        ascending=False,
+        ascending=is_minimize,
     )
 
     # 2. Export trial summary metadata JSON
@@ -344,18 +348,21 @@ def sync_optuna_study(
     best_params = {}
     best_trial_num = None
     best_run_folder = None
+    selection_metric = None
     try:
         best_trial = _study.best_trial
         best_value = float(best_trial.value) if best_trial.value is not None else None
         best_params = dict(best_trial.params)
         best_trial_num = int(best_trial.number)
         best_run_folder = best_trial.user_attrs.get('run_folder')
+        selection_metric = best_trial.user_attrs.get('selection_metric')
     except ValueError:
         pass
 
     summary_data = {
         'study_name': study_name,
         'storage': resolved_storage,
+        'selection_metric': selection_metric,
         'total_trials': len(_study.trials),
         'best_trial_number': best_trial_num,
         'best_value': best_value,

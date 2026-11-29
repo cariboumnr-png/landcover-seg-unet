@@ -30,6 +30,7 @@ Public APIs:
     - `ContinuousRunner`: Runner executing a single continuous phase.
     - `CurriculumRunner`: Runner executing sequential curriculum phases.
     - `OrchestrationConfigShape`: Protocol for orchestration configs.
+    - `RunRecord`: Reader, initializer, and finalizer for run records.
     - `build_runner`: Construct a concrete orchestration runner.
 '''
 
@@ -43,6 +44,7 @@ __all__ = [
     'ContinuousRunner',
     'CurriculumRunner',
     'OrchestrationConfigShape',
+    'RunRecord',
     'build_runner',
 ]
 
@@ -52,6 +54,7 @@ if typing.TYPE_CHECKING:
     from .builder import build_runner
     from .catalog import CheckpointCatalog
     from .protocols import OrchestrationConfigShape
+    from .run_record import RunRecord
     from .runner import (
         ContinuousRunner,
         CurriculumRunner,
@@ -62,6 +65,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.builder': ['build_runner'],
     '.catalog': ['CheckpointCatalog'],
     '.protocols': ['OrchestrationConfigShape'],
+    '.run_record': ['RunRecord'],
     '.runner': [
         'ContinuousRunner',
         'CurriculumRunner',

@@ -74,7 +74,8 @@ execution tiers (see
 | [`00_dataset_manifest.ipynb`](00_dataset_manifest.ipynb) | Raw data manifest construction | Fluent `DatasetManifestBuilder` API, fail-fast raster contract validation, single-document YAML/JSON export. |
 | [`00_raster_mosaic.ipynb`](00_raster_mosaic.ipynb) | Multi-tile / cross-UTM mosaicking | GDAL Virtual Raster (`.vrt`) assembly without pixel duplication, cross-projection warping into `EPSG:3161`. |
 | [`01_data_preparation.ipynb`](01_data_preparation.ipynb) | End-to-end data preparation | Spatial world grid generation, data harmonization ETL, multi-batch ingestion, feature channel selection, and splitting. |
-| [`02_model_train.ipynb`](02_model_train.ipynb) | Baseline model training | `TrainingSessionConfigurator`, in-cell telemetry, qualitative segmentation previews, interruption safety, and Unity Catalog model registration. |
+| [`02_model_train.ipynb`](02_model_train.ipynb) | Single-run model training | `TrainingSessionConfigurator`, explicit `seed`/`deterministic` controls, in-cell telemetry, qualitative segmentation previews, interruption safety, and `RunRecord` inspection. |
+| [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Reproducible multi-seed baselines | `StudyBaselineConfigurator`, multi-seed execution, strict held-out test evaluation, append-only `BaselineCatalog` archival, and governed Unity Catalog publication. |
 | [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Hyperparameter study sweeps | `StudySweepConfigurator` backed by Optuna, two-tiered storage (driver `/tmp/` vs Unity Catalog Volumes) to prevent distributed locking failures. |
 
 ---
@@ -111,9 +112,11 @@ flowchart LR
     T2["00_raster_mosaic<br><i>VRT Assembly</i>"]
     T3["01_data_ingestion<br><i>Tiling & Ingestion</i>"]
     T4["01_data_preparation<br><i>Schemes & Splits</i>"]
-    T5["02_model_train<br><i>Train & Register</i>"]
+    T5["02_model_train<br><i>Single-Seed Train</i>"]
+    T6["03_study_baseline<br><i>Baseline & Publish</i>"]
 
     T1 --> T2 --> T3 --> T4 --> T5
+    T4 --> T6
 ```
 
 Example Databricks Workflow task configuration snippet:
@@ -161,9 +164,26 @@ tasks:
     notebook_task:
       notebook_path: notebooks/02_model_train.ipynb
       base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01/results"
         batch_size: "16"
         patch_size: "128"
         max_epochs: "5"
+        seed: "42"
+        deterministic: "false"
+
+  - task_key: 03_study_baseline
+    depends_on:
+      - task_key: 01_data_preparation
+    notebook_task:
+      notebook_path: notebooks/03_study_baseline.ipynb
+      base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01"
+        baseline_name: "baseline_unet_v1"
+        seeds: "42,43,44"
+        deterministic: "false"
+        comparison_class: "data_baseline"
         register_model: "true"
         catalog: "main"
         schema: "landcover"

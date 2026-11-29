@@ -81,6 +81,7 @@ class BaseConfigurator:
             dt_cfg.ingestion.output_dpath = str(ps.data_ingestion.root)
             dt_cfg.preparation.output_dpath = str(ps.data_preparation.root)
             self.cfg.session.output_dpath = str(ps.session.root)
+            self.cfg.study.baseline.catalog_dpath = str(ps.catalog.root)
 
         if upstream_dpath is not None:
             self.set_upstream(self._require_dir(upstream_dpath))
@@ -101,10 +102,14 @@ class BaseConfigurator:
                 self.cfg.data.preparation.validate()
             case 'model-evaluate':
                 self.cfg.models.validate()
-                self.cfg.session.validate()
+                self.cfg.session.validate(mode='evaluate')
             case 'model-train' | 'diagnose-overfit':
                 self.cfg.models.validate()
                 self.cfg.session.validate()
+            case 'study-baseline':
+                self.cfg.models.validate()
+                self.cfg.session.validate(mode='baseline')
+                self.cfg.study.baseline.validate()
             case 'study-sweep':
                 self.cfg.models.validate()
                 self.cfg.session.validate()
@@ -168,6 +173,7 @@ class BaseConfigurator:
                 self.cfg.data.preparation.output_dpath = dpath_str
             case (
                 'model-train' |
+                'study-baseline' |
                 'study-sweep' |
                 'diagnose-overfit' |
                 'model-evaluate'
@@ -196,6 +202,7 @@ class BaseConfigurator:
                 self.cfg.data.ingestion.output_dpath = dpath_str
             case (
                 'model-train' |
+                'study-baseline' |
                 'study-sweep' |
                 'diagnose-overfit' |
                 'model-evaluate'
@@ -315,6 +322,28 @@ class BaseConfigurator:
         orchestration.curriculum.single.phases[0].active_heads = active_heads
         orchestration.monitor.patience = patience_epoch
         orchestration.monitor.track_heads = track_heads
+        return self
+
+    def set_seed(
+        self,
+        seed: int,
+        deterministic: bool = False,
+    ) -> typing.Self:
+        '''
+        Set random seed and deterministic execution mode for session.
+
+        Args:
+            seed:
+                Non-negative integer seed for runtime RNGs and loaders.
+            deterministic:
+                Whether to enable PyTorch deterministic algorithms.
+
+        Returns:
+            typing.Self:
+                Configurator instance for method chaining.
+        '''
+        self.cfg.session.seed = seed
+        self.cfg.session.deterministic = deterministic
         return self
 
     @staticmethod

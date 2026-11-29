@@ -27,6 +27,7 @@ import pathlib
 # third-party imports
 import pytest
 # local imports
+import landseg.adapters.api as api
 import landseg.runtime.interactive as interactive
 
 
@@ -343,3 +344,126 @@ def test_02_model_train_notebook_structure():
     # 4. Check no hardcoded workspace or volume paths in widget definitions
     assert '/Volumes/' not in widget_cell
     assert '/Workspace/' not in widget_cell
+
+    # 5. Check explicit seed/deterministic configuration wiring
+    assert "widgets.int('seed'" in widget_cell
+    assert "widgets.boolean('deterministic'" in widget_cell
+    assert any('configurator.set_seed(' in s for s in cell_sources)
+
+
+def test_03_study_notebook_structures_and_configurator_smoke(
+    tmp_path: pathlib.Path,
+):
+    '''
+    Given: `03_study_baseline.ipynb` and `03_study_sweep.ipynb`.
+    When: Auditing structure and running configurator setup headlessly.
+    Then: Validate widget isolation, explicit seed fields, and valid
+        `running_root_config` assembly across all configurator paths.
+    '''
+    nb_sweep = json.loads(
+        pathlib.Path('notebooks/03_study_sweep.ipynb').read_text(
+            encoding='utf-8'
+        )
+    )
+    nb_sweep_src = '\n'.join(
+        ''.join(c.get('source', [])) for c in nb_sweep['cells']
+    )
+    assert "widgets.int('seed'" in nb_sweep_src
+    assert 'configurator.set_seed(' in nb_sweep_src
+
+    nb_base = json.loads(
+        pathlib.Path('notebooks/03_study_baseline.ipynb').read_text(
+            encoding='utf-8'
+        )
+    )
+    nb_base_sources = [''.join(c.get('source', [])) for c in nb_base['cells']]
+    w_cell = next(
+        s for s in nb_base_sources
+        if 'widgets.text' in s and "'output_root'" in s
+    )
+    v_cell = next(
+        s
+        for s in nb_base_sources
+        if 'runtime.require_widget' in s and "'output_root'" in s
+    )
+    r_cell = next(
+        s for s in nb_base_sources if 'runtime.safe_training_session' in s
+    )
+    assert "default=''" in w_cell
+    assert "widgets.boolean('allow_dirty', default=True" in w_cell
+    assert '/Volumes/' not in w_cell
+    assert '/Workspace/' not in w_cell
+    assert (
+        nb_base_sources.index(w_cell)
+        < nb_base_sources.index(v_cell)
+        < nb_base_sources.index(r_cell)
+    )
+
+    prep_dir = tmp_path / 'prepared_data'
+    results_dir = tmp_path / 'results'
+    catalog_dir = tmp_path / 'catalog'
+    prep_dir.mkdir()
+    results_dir.mkdir()
+    catalog_dir.mkdir()
+
+    train_cfg = (
+        api.TrainingSessionConfigurator(
+            upstream_dpath=prep_dir,
+            output_dpath=results_dir,
+        )
+        .set_data_loading(batch_size=2, patch_size=16)
+        .set_model(body='unet', bottleneck='conv', base_channel=4)
+        .set_runtime(
+            max_epochs=1,
+            active_heads=None,
+            patience_epoch=None,
+            track_heads=None,
+        )
+        .set_seed(42, deterministic=True)
+        .running_root_config
+    )
+    assert train_cfg.session.seed == 42
+    assert train_cfg.session.deterministic is True
+
+    sweep_cfg = (
+        api.StudySweepConfigurator(
+            upstream_dpath=prep_dir,
+            output_dpath=results_dir,
+            seed=77,
+            deterministic=True,
+        )
+        .set_data_loading(batch_size=2, patch_size=16)
+        .set_runtime(
+            max_epochs=1,
+            active_heads=None,
+            patience_epoch=None,
+            track_heads=None,
+        )
+        .set_sweep('smoke_sweep', 'base', n_trials=2)
+        .set_seed(77, deterministic=True)
+        .running_root_config
+    )
+    assert sweep_cfg.session.seed == 77
+    assert sweep_cfg.study.sweep.seed == 77
+
+    base_cfg = (
+        api.StudyBaselineConfigurator(
+            upstream_dpath=prep_dir,
+            output_dpath=results_dir,
+            catalog_dpath=catalog_dir,
+            deterministic=True,
+        )
+        .set_baseline('smoke_v1', seeds=[42, 43, 44])
+        .set_session_mode('continuous')
+        .set_data_loading(batch_size=2, patch_size=16)
+        .set_model(body='unet', bottleneck='conv', base_channel=4)
+        .set_runtime(
+            max_epochs=1,
+            active_heads=None,
+            patience_epoch=None,
+            track_heads=None,
+        )
+        .running_root_config
+    )
+    assert base_cfg.study.baseline.seeds == [42, 43, 44]
+    assert base_cfg.session.deterministic is True

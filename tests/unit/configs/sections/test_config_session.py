@@ -36,14 +36,18 @@ import landseg.configs.schema.session.orchestration as orchestration_sec
 def test_session_config_defaults_and_validation():
     '''
     Given: Default `SessionConfig` instance in continuous mode.
-    When: Setting single phase epochs and calling `validate()`.
+    When: Setting single phase epochs and `seed` and calling
+        `validate()`.
     Then: Validate default data loader and learning rate settings.
     '''
     session = session_mod.SessionConfig()
+    session.seed = 42
     session.orchestration.single_phase.num_epochs = 10
     session.validate()
 
     assert session.mode == 'continuous'
+    assert session.seed == 42
+    assert session.deterministic is False
     assert session.dataloader.patch_size == 128
     assert session.dataloader.batch_size == 16
     assert session.engine_optim.lr == 1e-4
@@ -55,7 +59,7 @@ def test_session_config_curriculum_mode_validation():
     When: `SessionConfig.validate()` runs before/after schema setup.
     Then: Enforce early stop flags and require non-single schemas.
     '''
-    session = session_mod.SessionConfig(mode='curriculum')
+    session = session_mod.SessionConfig(mode='curriculum', seed=42)
     # post_init should set allow_early_stop to False for curriculum
     assert session.orchestration.monitor.allow_early_stop is False
 
@@ -75,9 +79,45 @@ def test_session_config_invalid_mode():
     When: `SessionConfig.validate()` is executed.
     Then: Raise a ValueError indicating invalid execution mode.
     '''
-    session = session_mod.SessionConfig(mode='invalid_mode')
+    session = session_mod.SessionConfig(mode='invalid_mode', seed=42)
     with pytest.raises(ValueError, match='Invalid mode: invalid_mode'):
         session.validate()
+
+
+@pytest.mark.parametrize('bad_seed', [-1, True, False, '42', 1.5])
+def test_session_config_seed_validation_rules(bad_seed):
+    '''
+    Given: A `SessionConfig` with missing or invalid `seed` values.
+    When: Validating in `'train'` and `'evaluate'` modes.
+    Then: Require non-negative int seed in `'train'`, allow `None` in
+        `'evaluate'`, and reject invalid seed or deterministic types.
+    '''
+    missing = session_mod.SessionConfig()
+    missing.orchestration.single_phase.num_epochs = 1
+    with pytest.raises(base.ConfigValidationError, match='session.seed'):
+        missing.validate(mode='train')
+
+    invalid_train = session_mod.SessionConfig(seed=bad_seed)
+    invalid_train.orchestration.single_phase.num_epochs = 1
+    with pytest.raises(base.ConfigValidationError):
+        invalid_train.validate(mode='train')
+
+    bad_det = session_mod.SessionConfig(
+        seed=0,
+        deterministic='yes',  # type: ignore[arg-type]
+    )
+    bad_det.orchestration.single_phase.num_epochs = 1
+    with pytest.raises(base.ConfigValidationError):
+        bad_det.validate(mode='train')
+
+    # evaluation allows seed=None, accepts valid int, rejects invalid
+    eval_none = session_mod.SessionConfig(seed=None)
+    eval_none.validate(mode='evaluate')
+    eval_ok = session_mod.SessionConfig(seed=7)
+    eval_ok.validate(mode='evaluate')
+    eval_bad = session_mod.SessionConfig(seed=bad_seed)
+    with pytest.raises(base.ConfigValidationError):
+        eval_bad.validate(mode='evaluate')
 
 
 def test_session_subsections_validation():

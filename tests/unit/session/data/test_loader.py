@@ -23,6 +23,9 @@
 
 # pylint: disable=protected-access
 
+# standard imports
+import pickle
+# third-party imports
 import pytest
 import torch
 # local imports
@@ -288,3 +291,47 @@ def test_build_dataloaders_test_only_mode(dataspecs, session_config):
     assert loaders.meta.preview_context.patch_per_dim == 2
     assert loaders.meta.preview_context.block_columns == 1
     assert loaders.meta.preview_context.patch_grid_shape == (2, 2)
+
+
+def test_build_dataloaders_seeded_generator_and_workers(
+    dataspecs,
+    session_config,
+):
+    '''
+    Given: Dataset specs and explicit DataLoader seeds.
+    When: Building dataloaders with identical and distinct seeds.
+    Then: Attach seeded generator and picklable worker init, yielding
+        repeatable batch sequences per seed.
+    '''
+    cfg = session_config.dataloader
+    cfg.batch_size = 1
+    loaders_a = builder.build_dataloaders(dataspecs, cfg, seed=42)
+    loaders_b = builder.build_dataloaders(dataspecs, cfg, seed=42)
+    loaders_c = builder.build_dataloaders(dataspecs, cfg, seed=1)
+
+    assert loaders_a.train is not None
+    assert loaders_b.train is not None
+    assert loaders_c.train is not None
+    assert loaders_a.val is not None
+    assert loaders_a.train.generator is not None
+    assert loaders_a.val.generator is None
+    assert loaders_a.train.worker_init_fn is not None
+
+    restored_fn = pickle.loads(pickle.dumps(loaders_a.train.worker_init_fn))
+    restored_fn(0)
+
+    torch.manual_seed(0)
+    batches_a = [(x.clone(), y.clone()) for x, y, _ in loaders_a.train]
+    torch.manual_seed(0)
+    batches_b = [(x.clone(), y.clone()) for x, y, _ in loaders_b.train]
+    torch.manual_seed(0)
+    batches_c = [(x.clone(), y.clone()) for x, y, _ in loaders_c.train]
+
+    assert len(batches_a) == len(batches_b) == 4
+    for (xa, ya), (xb, yb) in zip(batches_a, batches_b):
+        assert torch.equal(xa, xb)
+        assert torch.equal(ya, yb)
+    assert any(
+        not torch.equal(xa, xc)
+        for (xa, _), (xc, _) in zip(batches_a, batches_c)
+    )

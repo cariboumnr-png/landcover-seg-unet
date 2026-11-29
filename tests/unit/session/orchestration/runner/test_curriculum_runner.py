@@ -88,6 +88,8 @@ def test_curriculum_runner_run_generator(
     assert steps[1].global_epoch == 2
     assert steps[1].is_run_end is True
     assert on_end.call_count == 1
+    assert runner.terminal_status == 'COMPLETED'
+    assert on_end.call_args.kwargs.get('status') == 'COMPLETED'
 
     cat_fp = mock_runner_config.artifacts_paths.checkpoint_catalog
     assert cat_fp.is_file()
@@ -106,10 +108,9 @@ def test_curriculum_runner_execute(
     '''
     Given: CurriculumRunner with curriculum phases.
     When: Calling `execute()`.
-    Then: Persist step results JSON and return final target metric.
+    Then: Persist step results envelope and return final target metric.
     '''
     mocker.patch('landseg.artifacts.save_checkpoint', autospec=True)
-    mocker.patch('landseg.artifacts.Controller.persist', autospec=True)
 
     phases = [orch_sec.PhaseConfig(name='phase_1', num_epochs=1)]
 
@@ -123,3 +124,9 @@ def test_curriculum_runner_execute(
     metric = runner.execute()
 
     assert isinstance(metric, float)
+    step_payload = artifacts.Controller[dict](
+        mock_runner_config.artifacts_paths.step_results
+    ).fetch()
+    assert step_payload['schema_id'] == 'step_results/v0.1.0'
+    assert step_payload['status'] == 'COMPLETED'
+    assert len(step_payload['steps']) == 1

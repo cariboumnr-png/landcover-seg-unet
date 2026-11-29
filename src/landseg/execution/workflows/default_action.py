@@ -61,6 +61,7 @@ def execute_default_action(config: configs.RootConfig) -> None:
             model-train       Train a model
             model-evaluate    Evaluate a checkpoint
             diagnose-overfit  Run overfit diagnostics
+            study-baseline    Run reproducible multi-seed baselines
             study-sweep       Run Optuna studies
             study-analysis    Analyze study results
             preflight         Run readiness validation

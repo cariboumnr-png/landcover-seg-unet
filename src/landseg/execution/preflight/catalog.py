@@ -212,6 +212,24 @@ SUITES: dict[str, tuple[ProbeSpec, ...]] = {
         _spec('model_body', checks.model.model_body),
         ProbeSpec(pid='hardware', run=checks.hardware.hardware_info),
     ),
+
+    'study-baseline': (
+        _dir('checkpoint_dir', 'session.root'),
+        _dir('catalog_dir', 'catalog.root'),
+        _upstream_report(
+            'upstream_data_prepare',
+            'data_preparation.report',
+            'data-prepare',
+        ),
+        _spec('model_body', checks.model.model_body),
+        _spec(
+            'prepared_blocks_state',
+            lambda ctx: checks.ledger.prepared_blocks_state(
+                ctx, desire_existing=True
+            ),
+        ),
+        ProbeSpec(pid='hardware', run=checks.hardware.hardware_info),
+    ),
 }
 
 SUPPORTED_TARGETS: tuple[str, ...] = tuple(SUITES.keys())

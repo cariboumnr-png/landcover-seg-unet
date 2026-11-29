@@ -32,6 +32,7 @@ Public APIs:
     - `get_git_commit`: Retrieve git commit SHA of active repository.
     - `get_runtime_version`: Probe Databricks runtime version.
     - `is_databricks`: Probe whether runtime is inside Databricks.
+    - `is_git_dirty`: Probe whether active git tree has changes.
     - `is_notebook`: Probe whether code executes in notebook shell.
 '''
 
@@ -173,3 +174,69 @@ def get_git_commit() -> str:
         pass
 
     return 'unknown'
+
+
+def is_git_dirty() -> bool | None:
+    '''
+    Probe whether the active git working tree has uncommitted changes.
+
+    Executes `git status --porcelain` in the current working directory
+    while ignoring changes to Jupyter notebooks (`*.ipynb` and files
+    under `notebooks/`), which frequently mutate metadata or outputs
+    when executed across compute environments. Returns `None` when not
+    running inside a git repository or when `git` is unavailable (for
+    example, on an installed wheel).
+
+    Returns:
+        bool | None:
+            `True` if uncommitted non-notebook changes exist, `False`
+            if clean (or only notebooks changed), or `None` if git
+            status cannot be determined.
+    '''
+    try:
+        res = subprocess.run(
+            ['git', 'status', '--porcelain'],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=3,
+        )
+        if res.returncode == 0:
+            return _has_non_notebook_changes(res.stdout)
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    return None
+
+
+# ----- private helpers
+def _has_non_notebook_changes(porcelain_output: str) -> bool:
+    '''Return True when porcelain output lists non-notebook paths.'''
+    for line in porcelain_output.splitlines():
+        if not line.strip():
+            continue
+        raw_path = (
+            line[3:]
+            if len(line) > 3 and line[2] == ' '
+            else line.strip()
+        )
+        parts = (
+            raw_path.split(' -> ')
+            if ' -> ' in raw_path
+            else [raw_path]
+        )
+        if any(not _is_ignored_notebook_path(part) for part in parts):
+            return True
+    return False
+
+
+def _is_ignored_notebook_path(path_str: str) -> bool:
+    '''Return True if `path_str` is a notebook or under `notebooks/`.'''
+    norm = path_str.strip().strip('"').replace('\\', '/')
+    return (
+        norm == 'notebooks'
+        or norm.startswith('notebooks/')
+        or norm.endswith('.ipynb')
+        or '.ipynb_checkpoints/' in norm
+        or norm.endswith('.ipynb_checkpoints')
+    )

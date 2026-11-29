@@ -30,6 +30,9 @@ models:
 # Training Session Execution
 # -----------------------------------------------------------------------------
 session:
+  # Random seed for Python, NumPy, PyTorch, and DataLoader workers
+  seed: 42
+
   # Destination directory for training results and session artifacts
   output_dpath: ./experiment/results
 
