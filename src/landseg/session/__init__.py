@@ -35,8 +35,10 @@ Public APIs:
     - `SessionConfigShape`: Configuration protocol for session assembly.
     - `SessionLogger`: Session-scoped structured logger.
     - `build_session_runner`: Build a configured session runner variant.
+    - `compute_data_identity`: SHA-256 digests of prepared artifacts.
     - `run_preview_inference`: Execute stitched preview inference.
     - `select_representative_block`: Select a diverse fallback block.
+    - `strip_seed_from_config`: Deep-copy config without `session.seed`.
 '''
 
 # standard imports
@@ -54,8 +56,10 @@ __all__ = [
     'SessionConfigShape',
     'SessionLogger',
     'build_session_runner',
+    'compute_data_identity',
     'run_preview_inference',
     'select_representative_block',
+    'strip_seed_from_config',
 ]
 
 
@@ -73,6 +77,8 @@ if typing.TYPE_CHECKING:
         ContinuousRunner,
         CurriculumRunner,
         RunRecord,
+        compute_data_identity,
+        strip_seed_from_config,
     )
     from .preview import (
         run_preview_inference,
@@ -93,6 +99,8 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'ContinuousRunner',
         'CurriculumRunner',
         'RunRecord',
+        'compute_data_identity',
+        'strip_seed_from_config',
     ],
     '.preview': [
         'run_preview_inference',
