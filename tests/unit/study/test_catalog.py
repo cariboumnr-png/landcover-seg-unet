@@ -75,6 +75,8 @@ def test_catalog_append_aggregates_metrics_and_rebuilds_index(tmp_path):
     assert entry.representative_run['checkpoint'] == (
         'checkpoints/single_epoch_best.pt'
     )
+    assert entry.representative_run['duration_sec'] == pytest.approx(12.5)
+    assert all(r['duration_sec'] == pytest.approx(12.5) for r in entry.runs)
 
     assert entry.metrics_summary['iou']['n'] == 3
     assert entry.metrics_summary['iou']['mean'] == pytest.approx(0.80)
@@ -280,6 +282,16 @@ def test_representative_selection_is_isolated_from_test_metrics(
             not hasattr(c, 'evaluation_metrics') for c in batch
         )
 
+    min_picked = real_selector(
+        [
+            catalog_mod.SelectionCandidate(42, 'r1', 0.45, track_mode='min'),
+            catalog_mod.SelectionCandidate(43, 'r2', 0.18, track_mode='min'),
+            catalog_mod.SelectionCandidate(44, 'r3', 0.31, track_mode='min'),
+        ],
+        'best_seed',
+    )
+    assert min_picked.seed == 43
+
 
 # ----- private helpers
 def _make_completed_run(
@@ -339,6 +351,7 @@ def _make_completed_run(
             final_checkpoint=ckpt if create_ckpt else None,
             selection_metric_value=val_metric,
             tracker_run_id=f'mlflow-{seed}',
+            duration_sec=12.5,
             completed_at='2026-01-01T00:05:00',
         )
     else:

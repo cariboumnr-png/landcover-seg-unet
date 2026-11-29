@@ -34,6 +34,7 @@ analysis layer defined in ADR-0026.
 '''
 
 # standard imports
+import contextlib
 import copy
 import pathlib
 import typing
@@ -104,6 +105,7 @@ def make_objective(
         # drive the runner and persist JSON with truthful terminal status
         stream = run()
         trial_status = 'FAILED'
+        caught_exc: BaseException | None = None
         try:
             for step in stream:
                 value = step.val_metrics_value
@@ -118,14 +120,18 @@ def make_objective(
             trial_status = 'PRUNED'
             raise
 
-        except KeyboardInterrupt:
+        except KeyboardInterrupt as exc:
             trial_status = 'INTERRUPTED'
+            caught_exc = exc
+            raise
+
+        except Exception as exc:
+            trial_status = 'FAILED'
+            caught_exc = exc
             raise
 
         finally:
-            close_fn = getattr(stream, 'close', None)
-            if callable(close_fn):
-                close_fn()
+            _finalize_trial_stream(stream, caught_exc)
             steps_ctrl.persist({
                 'schema_id': 'step_results/v0.1.0',
                 'trial_number': trial.number,
@@ -149,3 +155,23 @@ def make_objective(
         return float(final_metric)
 
     return objective
+
+
+# ----- private helpers
+def _finalize_trial_stream(
+    stream: StepGenerator,
+    caught_exc: BaseException | None,
+) -> None:
+    '''Propagate outer fault or close suspended trial generator cleanly.'''
+    if (
+        caught_exc is not None
+        and getattr(stream, 'gi_frame', None) is not None
+    ):
+        throw_fn = getattr(stream, 'throw', None)
+        if callable(throw_fn):
+            with contextlib.suppress(type(caught_exc)):
+                throw_fn(caught_exc)
+            return
+    close_fn = getattr(stream, 'close', None)
+    if callable(close_fn):
+        close_fn()

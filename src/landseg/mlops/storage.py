@@ -332,11 +332,15 @@ def sync_optuna_study(
     checkpoints_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Rank top completed trials
+    is_minimize = (
+        getattr(_study, 'direction', None)
+        == optuna.study.StudyDirection.MINIMIZE
+    )
     ranked = study.rank_trials(
         study_name=study_name,
         storage=resolved_storage,
         top_k=top_k,
-        ascending=False,
+        ascending=is_minimize,
     )
 
     # 2. Export trial summary metadata JSON

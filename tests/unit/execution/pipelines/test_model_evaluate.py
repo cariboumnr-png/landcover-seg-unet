@@ -323,6 +323,33 @@ def test_evaluate_build_context_empty_split_raises(tmp_path, mocker, dataspecs):
         pipeline._build_context()
 
 
+def test_compute_target_metrics_derives_gem_for_single_head():
+    '''
+    Given: Single-head `SessionStepResults` with a confusion matrix and
+        no `mtl_metrics`.
+    When: Calling `_compute_target_metrics`.
+    Then: Populate both `'iou'` and exact-pixel-match `'gem'` targets.
+    '''
+    val = eval_pipeline.core.ValStepResults(
+        head_metrics={
+            'landcover': eval_pipeline.core.AccumulatedMetrics(
+                cmatrix=[[8, 2], [1, 9]],
+                mean=0.72,
+            )
+        },
+        mtl_metrics={},
+    )
+    step = eval_pipeline.core.SessionStepResults(validation=val)
+    targets = eval_pipeline._compute_target_metrics(  # pylint: disable=protected-access
+        step,
+        mtl_metrics={},
+        monitor_metric='iou',
+        track_heads=None,
+    )
+    assert targets['iou'] == pytest.approx(0.72)
+    assert targets['gem'] == pytest.approx(17.0 / 20.0)
+
+
 # ----- private helpers
 def _create_saved_test_checkpoint(tmp_path) -> tuple[typing.Any, typing.Any]:
     '''Persist a deterministic linear model checkpoint for eval tests.'''

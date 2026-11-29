@@ -41,6 +41,7 @@ import copy
 import datetime
 import json
 import pathlib
+import time
 import typing
 # local imports
 import landseg
@@ -90,6 +91,7 @@ class RunRecord:
         *,
         run: artifacts.SessionPaths,
         payload: dict[str, typing.Any],
+        started_perf: float | None = None,
     ) -> None:
         '''
         Initialize an in-memory wrapper around a `run_record` payload.
@@ -99,11 +101,15 @@ class RunRecord:
                 Bound `SessionPaths` instance for the target session.
             payload:
                 Loaded or newly initialized run record dictionary.
+            started_perf:
+                Optional monotonic `time.perf_counter()` start value
+                used to compute wall-clock `duration_sec` on finalize.
         '''
         self._run = run
         self._run_folder = run.effective_run_folder
         self._fpath = run.run_record
         self._payload = copy.deepcopy(payload)
+        self._started_perf = started_perf
 
     @staticmethod
     def build_identity(  # pylint: disable=too-many-arguments
@@ -211,6 +217,7 @@ class RunRecord:
             'selection_metric_name': selection_metric_name,
             'selection_metric_value': None,
             'tracker_run_id': tracker_run_id,
+            'duration_sec': None,
             'completed_at': None,
         }
         ctrl = artifacts.Controller[dict[str, typing.Any]](
@@ -218,7 +225,11 @@ class RunRecord:
             schema_id=SCHEMA_ID,
         )
         ctrl.persist(payload)
-        return cls(run=run, payload=payload)
+        return cls(
+            run=run,
+            payload=payload,
+            started_perf=time.perf_counter(),
+        )
 
     @classmethod
     def from_run(cls, run: artifacts.SessionPaths) -> 'RunRecord':
@@ -253,6 +264,7 @@ class RunRecord:
         selection_metric_name: str | None = None,
         selection_metric_value: float | None = None,
         tracker_run_id: str | None = None,
+        duration_sec: float | None = None,
         completed_at: str | None = None,
     ) -> dict[str, typing.Any]:
         '''
@@ -274,6 +286,8 @@ class RunRecord:
                 Tracked scalar value for the final checkpoint, if any.
             tracker_run_id:
                 Optional experiment tracker run identifier.
+            duration_sec:
+                Optional wall-clock duration override in seconds.
             completed_at:
                 Optional ISO-8601 completion timestamp override.
 
@@ -301,6 +315,13 @@ class RunRecord:
         _validate_payload(existing, self._fpath)
         identity_before = json.dumps(existing['identity'], sort_keys=True)
 
+        resolved_duration = duration_sec
+        if resolved_duration is None and self._started_perf is not None:
+            resolved_duration = max(
+                0.0,
+                round(time.perf_counter() - self._started_perf, 6),
+            )
+
         existing['status'] = status
         existing['final_checkpoint'] = catalog.to_rel_posix(
             final_checkpoint,
@@ -313,6 +334,7 @@ class RunRecord:
         )
         if tracker_run_id is not None:
             existing['tracker_run_id'] = tracker_run_id
+        existing['duration_sec'] = catalog.sanitize_float(resolved_duration)
         existing['completed_at'] = completed_at or _now_iso()
 
         identity_after = json.dumps(existing['identity'], sort_keys=True)
@@ -401,6 +423,11 @@ class RunRecord:
         '''Return run completion timestamp string, if finalized.'''
         ts = self._payload.get('completed_at')
         return str(ts) if isinstance(ts, str) else None
+
+    @property
+    def duration_sec(self) -> float | None:
+        '''Return recorded wall-clock run duration in seconds, if any.'''
+        return catalog.sanitize_float(self._payload.get('duration_sec'))
 
 
 # ----- public functions

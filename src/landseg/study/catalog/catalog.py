@@ -48,6 +48,7 @@ class SelectionCandidate:
     seed: int
     run_id: str
     selection_metric_value: float
+    track_mode: str = 'max'
 
 
 # ----- public classes
@@ -132,6 +133,7 @@ class BaselineCatalog:
                 seed=seed,
                 run_id=rec.run.run_id,
                 selection_metric_value=val_score,
+                track_mode=_extract_track_mode(rec),
             )
             for seed, rec, val_score, _ in records
         ]
@@ -156,6 +158,7 @@ class BaselineCatalog:
                 selection_metric_value=val_score,
                 evaluation_metrics=eval_scores,
                 tracker_run_id=rec.tracker_run_id,
+                duration_sec=rec.duration_sec,
             )
             seed_runs.append(seed_run)
             if seed == chosen.seed and rec.run.run_id == chosen.run_id:
@@ -166,6 +169,7 @@ class BaselineCatalog:
                     'selection_metric_value': seed_run.selection_metric_value,
                     'checkpoint': seed_run.checkpoint,
                     'tracker_run_id': seed_run.tracker_run_id,
+                    'duration_sec': seed_run.duration_sec,
                 }
 
         metrics_summary = _summarize_metrics(seed_runs, evaluation_metrics)
@@ -321,9 +325,15 @@ def select_representative(
 
     match policy:
         case 'best_seed':
+            minimize = candidates[0].track_mode == 'min'
             return min(
                 candidates,
-                key=lambda item: (-item.selection_metric_value, item.seed),
+                key=lambda item: (
+                    item.selection_metric_value
+                    if minimize
+                    else -item.selection_metric_value,
+                    item.seed,
+                ),
             )
         case 'median_seed':
             med = statistics.median(
@@ -341,6 +351,21 @@ def select_representative(
 
 
 # ----- private helpers
+def _extract_track_mode(rec: session.RunRecord) -> str:
+    '''Read monitor `track_mode` (`'max'` or `'min'`) from RunRecord.'''
+    cfg = rec.identity.get('config')
+    if isinstance(cfg, dict):
+        mode = (
+            cfg.get('session', {})
+            .get('orchestration', {})
+            .get('monitor', {})
+            .get('track_mode')
+        )
+        if mode in ('min', 'max'):
+            return str(mode)
+    return 'max'
+
+
 def _to_rel_posix(target: pathlib.Path, base: pathlib.Path) -> str:
     '''Express `target` relative to `base` in POSIX format when possible.'''
     try:

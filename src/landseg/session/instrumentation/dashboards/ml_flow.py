@@ -77,12 +77,8 @@ class MLFlowTracker(base.BaseTracker):
         ):
             mlflow.set_experiment('Default')
         active = mlflow.active_run()
-        if active is not None:
-            self._run = active
-            self._owns_run = False
-        else:
-            self._run = mlflow.start_run()
-            self._owns_run = True
+        self._run = mlflow.start_run(nested=active is not None)
+        self._owns_run = True
 
     @property
     def run_id(self) -> str | None:

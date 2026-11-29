@@ -225,12 +225,36 @@ def _compute_target_metrics(
     monitor_metric: str,
     track_heads: dict[str, float] | None,
 ) -> dict[str, float]:
-    '''Compute IoU and optional GEM target metrics on real step results.'''
+    '''Compute IoU and GEM target metrics on real step results.'''
     if not isinstance(results, core.SessionStepResults):
         return {}
     results.track('iou', track_heads)
     targets: dict[str, float] = {'iou': float(results.target_metrics)}
     if 'gem' in mtl_metrics:
         targets['gem'] = float(mtl_metrics['gem'])
+    else:
+        single_gem = _single_head_exact_match(results.validation)
+        if single_gem is not None:
+            targets['gem'] = single_gem
     results.track(monitor_metric, track_heads)
     return targets
+
+
+def _single_head_exact_match(validation: typing.Any) -> float | None:
+    '''Compute exact pixel match from a single head confusion matrix.'''
+    head_metrics = getattr(validation, 'head_metrics', None)
+    if not isinstance(head_metrics, dict) or len(head_metrics) != 1:
+        return None
+    only_head = next(iter(head_metrics.values()))
+    cmatrix = getattr(only_head, 'cmatrix', None)
+    if not isinstance(cmatrix, list) or not cmatrix:
+        return None
+    total = sum(int(cell) for row in cmatrix for cell in row)
+    if total <= 0:
+        return None
+    hits = sum(
+        int(cmatrix[idx][idx])
+        for idx in range(len(cmatrix))
+        if idx < len(cmatrix[idx])
+    )
+    return float(hits) / float(total)

@@ -114,18 +114,18 @@ class ContinuousRunner(base.BaseRunner):
                 One summary per completed epoch, ending with a terminal
                 summary where `is_run_end` is `True`.
         '''
-        # dispatch at phase begininng
-        self.dispatcher.on_session_phase_begin(self.phase)
-
-        # get phase events stream
-        events_stream = policy.PhasePolicy(
-            epoch_runner=self.epoch_runner,
-            phase_config=self.phase,
-            track_config=self.tracking,
-        ).run()
-
         # advance generator manually to capture yields and returns
         with self._lifecycle_guard():
+            # dispatch at phase beginning
+            self.dispatcher.on_session_phase_begin(self.phase)
+
+            # get phase events stream
+            events_stream = policy.PhasePolicy(
+                epoch_runner=self.epoch_runner,
+                phase_config=self.phase,
+                track_config=self.tracking,
+            ).run()
+
             while True:
 
                 try:

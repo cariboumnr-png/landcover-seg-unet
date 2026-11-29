@@ -41,6 +41,7 @@ import landseg.mlops as mlops
 import landseg.mlops.registry as registry_mod
 import landseg.models as models
 import landseg.session as session
+import landseg.session.instrumentation.dashboards.ml_flow as ml_flow_mod
 import landseg.study as study
 
 
@@ -219,6 +220,77 @@ def test_register_local_sqlite_binds_run_id_and_model_version_tags(
         fetched.tags['catalog_entry_fingerprint']
         == artifacts.compute_fingerprint(setup['entry'].as_dict)
     )
+
+
+def test_mlflow_nested_runs_and_publication_under_active_parent_run(
+    tmp_path: pathlib.Path,
+):
+    '''
+    Given: An active parent MLflow run (simulating Databricks Notebook
+        context) across two `MLFlowTracker` sessions.
+    When: Logging conflicting per-seed params, closing each tracker, and
+        publishing one seed via `register_unity_catalog_model`.
+    Then: Isolate each seed in its own nested MLflow run with truthful
+        `terminal_status` and resume the representative child run
+        cleanly while the parent run stays active.
+    '''
+    db_fpath = tmp_path / 'nested_registry.db'
+    tracking_uri = f'sqlite:///{db_fpath.as_posix()}'
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
+    exp_name = 'nested_parent_pub'
+    if mlflow.get_experiment_by_name(exp_name) is None:
+        mlflow.create_experiment(
+            exp_name,
+            artifact_location=(tmp_path / 'nested_mlruns').as_uri(),
+        )
+    mlflow.set_experiment(exp_name)
+
+    with mlflow.start_run() as parent_run:
+        tracker_a = ml_flow_mod.MLFlowTracker(
+            tracking_uri,
+            artifact_path=exp_name,
+        )
+        run_id_a = tracker_a.run_id
+        tracker_a.log_params('seed', 42)
+        tracker_a.close('COMPLETED')
+
+        tracker_b = ml_flow_mod.MLFlowTracker(
+            tracking_uri,
+            artifact_path=exp_name,
+        )
+        run_id_b = tracker_b.run_id
+        tracker_b.log_params('seed', 43)
+        tracker_b.close('COMPLETED')
+
+        assert run_id_a is not None and run_id_b is not None
+        assert run_id_a != parent_run.info.run_id
+        assert run_id_b != parent_run.info.run_id
+        assert run_id_a != run_id_b
+        assert mlflow.get_run(run_id_b).data.tags['terminal_status'] == (
+            'COMPLETED'
+        )
+
+        setup = _create_catalog_fixture(
+            tmp_path,
+            entry_id='entry_nested_v1',
+            tracker_run_id=run_id_b,
+        )
+        mv = mlops.register_unity_catalog_model(
+            exp_root=setup['exp_root'],
+            entry_id='entry_nested_v1',
+            tracking_uri=tracking_uri,
+        )
+        active_now = mlflow.active_run()
+        assert active_now is not None
+        assert active_now.info.run_id == parent_run.info.run_id
+
+    client = mlflow.MlflowClient(
+        tracking_uri=tracking_uri,
+        registry_uri=tracking_uri,
+    )
+    fetched = client.get_model_version(mv.name, mv.version)
+    assert fetched.run_id == run_id_b
 
 
 # ----- private helpers

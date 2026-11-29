@@ -93,7 +93,7 @@ def register_unity_catalog_model(
             Immutable catalog entry identifier to publish.
         catalog_dpath:
             Optional explicit catalog directory overriding
-            `<exp_root>/catalog`.
+            `<exp_root>/artifacts/catalog`.
         dataspecs:
             Optional prebuilt `DataSpecs` overriding on-disk schema
             lookup during `model_meta` construction.
@@ -363,18 +363,7 @@ def _log_pyfunc_to_training_run(  # pylint: disable=too-many-arguments
     governance_tags: dict[str, str],
 ) -> str:
     '''Resume training run in MLflow and log bundled Pyfunc model.'''
-    active = mlflow.active_run()
-    if active is not None and active.info.run_id != tracker_run_id:
-        raise ValueError(
-            f'Another MLflow run ({active.info.run_id}) is currently active; '
-            f'cannot resume training run {tracker_run_id}.'
-        )
-
-    run_ctx = (
-        contextlib.nullcontext(active)
-        if active is not None
-        else mlflow.start_run(run_id=tracker_run_id)
-    )
+    run_ctx = _open_training_run_context(tracker_run_id)
     with tempfile.TemporaryDirectory() as tmp_dpath:
         meta_fpath = pathlib.Path(tmp_dpath) / 'model_meta.json'
         meta_fpath.write_text(json.dumps(model_meta), encoding='utf-8')
@@ -391,3 +380,22 @@ def _log_pyfunc_to_training_run(  # pylint: disable=too-many-arguments
                 input_example=input_example,
             )
     return str(model_info.model_uri)
+
+
+def _open_training_run_context(tracker_run_id: str) -> typing.Any:
+    '''Return context manager bound to `tracker_run_id` or raise error.'''
+    active = mlflow.active_run()
+    if active is None:
+        return mlflow.start_run(run_id=tracker_run_id)
+    if active.info.run_id == tracker_run_id:
+        return contextlib.nullcontext(active)
+
+    target_run = mlflow.get_run(tracker_run_id)
+    parent_id = target_run.data.tags.get('mlflow.parentRunId')
+    if parent_id == active.info.run_id:
+        return mlflow.start_run(run_id=tracker_run_id, nested=True)
+
+    raise ValueError(
+        f'Another MLflow run ({active.info.run_id}) is currently active; '
+        f'cannot resume training run {tracker_run_id}.'
+    )

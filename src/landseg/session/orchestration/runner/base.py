@@ -274,7 +274,11 @@ class BaseRunner(abc.ABC):
         status: run_record.TerminalStatusLiteral = 'FAILED'
         try:
             yield
-            status = 'COMPLETED'
+            status = (
+                'COMPLETED'
+                if self._current_epoch >= 0
+                else 'FAILED'
+            )
         except GeneratorExit:
             status = 'PRUNED'
             raise

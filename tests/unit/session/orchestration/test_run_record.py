@@ -68,6 +68,7 @@ def test_run_record_start_and_finalize_preserves_identity(tmp_path):
     assert raw_start['schema_id'] == 'run_record/v0.1.0'
     assert raw_start['status'] == 'RUNNING'
     assert raw_start['final_checkpoint'] is None
+    assert raw_start['duration_sec'] is None
     assert raw_start['completed_at'] is None
     assert rec.data_identity == {
         'prepared_splits_sha256': artifacts.Controller.get_sha256(
@@ -107,6 +108,7 @@ def test_run_record_start_and_finalize_preserves_identity(tmp_path):
     assert loaded.selection_metric_name == 'miou'
     assert loaded.selection_metric_value == pytest.approx(0.875)
     assert loaded.tracker_run_id == 'mlflow-run-99'
+    assert loaded.duration_sec is not None and loaded.duration_sec >= 0.0
     assert loaded.started_at == '2026-01-01T00:00:00'
     assert loaded.completed_at == '2026-01-01T00:05:00'
 

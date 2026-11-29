@@ -79,6 +79,7 @@ class CatalogSeedRun:
     selection_metric_value: float
     evaluation_metrics: dict[str, float]
     tracker_run_id: str | None = None
+    duration_sec: float | None = None
 
     @property
     def as_dict(self) -> dict[str, typing.Any]:
@@ -95,6 +96,7 @@ class CatalogSeedRun:
                 str(k): float(v) for k, v in self.evaluation_metrics.items()
             },
             'tracker_run_id': self.tracker_run_id,
+            'duration_sec': self.duration_sec,
         }
 
 

@@ -43,6 +43,13 @@ COMPARISON_CLASSES: tuple[str, ...] = (
 )
 
 
+# ----- private constants
+_SUPPORTED_METRICS: tuple[str, ...] = (
+    'iou',
+    'gem',
+)
+
+
 # ----- public dataclasses
 @dataclasses.dataclass
 class StudyBaselineConfig(base.BaseConfigSection):
@@ -64,6 +71,11 @@ class StudyBaselineConfig(base.BaseConfigSection):
         _require_non_blank_str(self.name, 'name')
         self._validate_seeds()
         _require_non_blank_str(self.selection_metric, 'selection_metric')
+        self.val.require_value_from(
+            self.selection_metric,
+            _SUPPORTED_METRICS,
+            str,
+        )
         self._validate_evaluation_metrics()
         self.val.require_value_from(
             self.representative_policy,
@@ -114,6 +126,7 @@ class StudyBaselineConfig(base.BaseConfigSection):
         seen: set[str] = set()
         for metric in self.evaluation_metrics:
             cleaned = _require_non_blank_str(metric, 'evaluation_metrics')
+            self.val.require_value_from(cleaned, _SUPPORTED_METRICS, str)
             if cleaned in seen:
                 raise base.ConfigValidationError(
                     f'Duplicate metric {cleaned!r} in evaluation_metrics'
