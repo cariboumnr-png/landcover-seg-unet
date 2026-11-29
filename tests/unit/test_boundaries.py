@@ -64,7 +64,7 @@ def test_no_glob_in_visual_mlops_or_model_train_notebook():
         *sorted((_SRC_ROOT / 'visual').rglob('*.py')),
         *sorted((_SRC_ROOT / 'mlops').rglob('*.py')),
         _NOTEBOOKS_ROOT / '02_model_train.ipynb',
-        _NOTEBOOKS_ROOT / '04_baseline_study.ipynb',
+        _NOTEBOOKS_ROOT / '03_study_baseline.ipynb',
     ]
     hits = [
         str(p)
@@ -157,13 +157,13 @@ def test_study_does_not_import_mlops():
     assert not violations
 
 
-def test_baseline_notebook_import_boundaries_and_structure():
+def test_study_baseline_notebook_import_boundaries_and_structure():
     '''
-    Given: `notebooks/04_baseline_study.ipynb` JSON document.
+    Given: `notebooks/03_study_baseline.ipynb` JSON document.
     When: Parsing code cells via AST for `landseg` imports.
     Then: Restrict `landseg` imports to allowed top-level facades.
     '''
-    nb_fpath = _NOTEBOOKS_ROOT / '04_baseline_study.ipynb'
+    nb_fpath = _NOTEBOOKS_ROOT / '03_study_baseline.ipynb'
     assert nb_fpath.is_file()
     nb = json.loads(nb_fpath.read_text(encoding='utf-8'))
     assert nb['nbformat'] == 4

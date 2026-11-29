@@ -351,48 +351,52 @@ def test_02_model_train_notebook_structure():
     assert any('configurator.set_seed(' in s for s in cell_sources)
 
 
-def test_03_and_04_notebook_structures_and_configurator_smoke(
+def test_03_study_notebook_structures_and_configurator_smoke(
     tmp_path: pathlib.Path,
 ):
     '''
-    Given: `03_study_sweep.ipynb` and `04_baseline_study.ipynb`.
+    Given: `03_study_baseline.ipynb` and `03_study_sweep.ipynb`.
     When: Auditing structure and running configurator setup headlessly.
     Then: Validate widget isolation, explicit seed fields, and valid
         `running_root_config` assembly across all configurator paths.
     '''
-    nb03 = json.loads(
+    nb_sweep = json.loads(
         pathlib.Path('notebooks/03_study_sweep.ipynb').read_text(
             encoding='utf-8'
         )
     )
-    nb03_src = '\n'.join(''.join(c.get('source', [])) for c in nb03['cells'])
-    assert "widgets.int('seed'" in nb03_src
-    assert 'configurator.set_seed(' in nb03_src
+    nb_sweep_src = '\n'.join(
+        ''.join(c.get('source', [])) for c in nb_sweep['cells']
+    )
+    assert "widgets.int('seed'" in nb_sweep_src
+    assert 'configurator.set_seed(' in nb_sweep_src
 
-    nb04 = json.loads(
-        pathlib.Path('notebooks/04_baseline_study.ipynb').read_text(
+    nb_base = json.loads(
+        pathlib.Path('notebooks/03_study_baseline.ipynb').read_text(
             encoding='utf-8'
         )
     )
-    nb04_sources = [''.join(c.get('source', [])) for c in nb04['cells']]
+    nb_base_sources = [''.join(c.get('source', [])) for c in nb_base['cells']]
     w_cell = next(
-        s for s in nb04_sources if 'widgets.text' in s and "'output_root'" in s
+        s for s in nb_base_sources
+        if 'widgets.text' in s and "'output_root'" in s
     )
     v_cell = next(
         s
-        for s in nb04_sources
+        for s in nb_base_sources
         if 'runtime.require_widget' in s and "'output_root'" in s
     )
     r_cell = next(
-        s for s in nb04_sources if 'runtime.safe_training_session' in s
+        s for s in nb_base_sources if 'runtime.safe_training_session' in s
     )
     assert "default=''" in w_cell
+    assert "widgets.boolean('allow_dirty', default=True" in w_cell
     assert '/Volumes/' not in w_cell
     assert '/Workspace/' not in w_cell
     assert (
-        nb04_sources.index(w_cell)
-        < nb04_sources.index(v_cell)
-        < nb04_sources.index(r_cell)
+        nb_base_sources.index(w_cell)
+        < nb_base_sources.index(v_cell)
+        < nb_base_sources.index(r_cell)
     )
 
     prep_dir = tmp_path / 'prepared_data'

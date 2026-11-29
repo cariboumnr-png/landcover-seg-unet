@@ -167,6 +167,20 @@ def test_get_dbutils_none_when_unavailable():
     [
         (0, '', False),
         (0, '   \n', False),
+        (0, ' M notebooks/03_study_baseline.ipynb\n', False),
+        (0, '?? notebooks/scratch_notes.md\n', False),
+        (0, ' M sandbox_check.ipynb\n', False),
+        (
+            0,
+            'R  notebooks/old_study_baseline.ipynb -> '
+            'notebooks/03_study_baseline.ipynb\n',
+            False,
+        ),
+        (
+            0,
+            ' M notebooks/03_study_baseline.ipynb\n M src/file.py\n',
+            True,
+        ),
         (0, ' M src/file.py\n', True),
         (128, '', None),
     ],
@@ -178,9 +192,10 @@ def test_is_git_dirty_parses_subprocess_result(
     expected: bool | None,
 ):
     '''
-    Given: Subprocess output for clean, dirty, or error git status.
+    Given: Subprocess output for clean, notebook-only, dirty, or error
+        git status.
     When: Calling `is_git_dirty`.
-    Then: Return `False`, `True`, or `None` respectively.
+    Then: Ignore notebook changes and return `False`, `True`, or `None`.
     '''
     monkeypatch.setattr(
         subprocess,

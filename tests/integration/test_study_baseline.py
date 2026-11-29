@@ -40,7 +40,7 @@ import landseg.study as study
 
 
 # ----- multi-seed baseline integration tests
-def test_baseline_study_e2e_idempotency_and_partial_resume(
+def test_study_baseline_e2e_idempotency_and_partial_resume(
     tmp_path: pathlib.Path,
     dummy_data_paths: typing.Any,
 ):
