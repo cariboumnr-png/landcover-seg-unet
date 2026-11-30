@@ -38,6 +38,24 @@ class SweepPaths:
     def __post_init__(self) -> None:
         object.__setattr__(self, 'root', pathlib.Path(self.root))
 
+    @classmethod
+    def from_artifacts_dir(
+        cls,
+        artifacts_dpath: str | pathlib.Path,
+    ) -> typing.Self:
+        '''
+        Construct `SweepPaths` beneath a shared `artifacts/` directory.
+
+        Args:
+            artifacts_dpath:
+                Parent artifacts directory path.
+
+        Returns:
+            typing.Self:
+                `SweepPaths` rooted at `<artifacts_dpath>/sweeps`.
+        '''
+        return cls(pathlib.Path(artifacts_dpath) / 'sweeps')
+
     def study_dir(self, study_name: str) -> pathlib.Path:
         '''
         Return directory storing artifacts for `study_name`.

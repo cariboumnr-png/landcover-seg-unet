@@ -29,10 +29,12 @@ ETL run ledgers for pending batches and run history.
 Every check returns a `ProbeResult` and performs no side effects.
 
 Public APIs:
+    - `baseline_anchor_ready`: Verify sweep baseline catalog anchor.
     - `pending_harmonization`: Detect already-harmonized input dataset.
     - `pending_ingestion`: Detect harmonization batches awaiting ingest.
     - `required_artifacts`: Verify required artifact files exist.
     - `run_history`: Summarize a run manifest's status counts.
+    - `sweep_source_ready`: Verify promotion source sweep summary.
     - `upstream_manifest`: Verify an upstream runs manifest has runs.
     - `upstream_report`: Verify an upstream target report succeeded.
 '''
@@ -43,6 +45,7 @@ import pathlib
 import landseg.artifacts as artifacts
 import landseg.execution.preflight.context as context
 import landseg.execution.preflight.schema as schema
+import landseg.session as session
 
 
 # ----- constants
@@ -474,4 +477,227 @@ def pending_ingestion(
         category=_CATEGORY,
         status=status,
         message='Harmonization ledger up to date; nothing to ingest',
+    )
+
+
+def baseline_anchor_ready(
+    ctx: context.InspectionContext,
+    pid: str = 'baseline_anchor',
+) -> schema.ProbeResult:
+    '''
+    Verify an optional `baseline_entry_id` anchor for `study-sweep`.
+
+    Args:
+        ctx:
+            Pre-resolved inspection context.
+        pid:
+            Probe identifier for the returned result.
+
+    Returns:
+        schema.ProbeResult:
+            Lineage probe verifying catalog entry existence and dataset
+            digest compatibility (`AC-8`).
+    '''
+    entry_id = ctx.config.study.sweep.baseline_entry_id
+    if entry_id is None:
+        return schema.ProbeResult(
+            pid=pid,
+            category=_CATEGORY,
+            status=schema.ProbeStatus.PASS,
+            message='No baseline anchor configured (standalone sweep).',
+        )
+
+    try:
+        entry_fp = ctx.paths.catalog.entry_fpath(entry_id)
+    except (ValueError, artifacts.ArtifactError) as err:
+        return _fail_lineage(pid, f'Invalid baseline anchor path: {err}')
+
+    if not entry_fp.is_file():
+        return _fail_lineage(
+            pid,
+            f'Baseline catalog entry {entry_id!r} not found at: {entry_fp}',
+            entry_id=entry_id,
+            entry_fpath=str(entry_fp),
+        )
+
+    try:
+        entry_data = artifacts.Controller[dict](entry_fp).fetch()
+    except artifacts.ArtifactError as err:
+        return _fail_lineage(
+            pid,
+            f'Baseline catalog entry {entry_id!r} unreadable: {err}',
+            entry_id=entry_id,
+        )
+
+    return _verify_anchor_payload(ctx, pid=pid, entry_id=entry_id, data=entry_data)
+
+
+def sweep_source_ready(
+    ctx: context.InspectionContext,
+    pid: str = 'sweep_source',
+) -> schema.ProbeResult:
+    '''
+    Verify an optional `source_sweep_study` summary for `study-baseline`.
+
+    Args:
+        ctx:
+            Pre-resolved inspection context.
+        pid:
+            Probe identifier for the returned result.
+
+    Returns:
+        schema.ProbeResult:
+            Lineage probe verifying `SweepSummary` presence and
+            completed trial availability (`AC-8`).
+    '''
+    study_name = ctx.config.study.baseline.source_sweep_study
+    if study_name is None:
+        return schema.ProbeResult(
+            pid=pid,
+            category=_CATEGORY,
+            status=schema.ProbeStatus.PASS,
+            message='No source sweep configured (standalone baseline).',
+        )
+
+    try:
+        summary_fp = ctx.paths.sweeps.summary(study_name)
+    except (ValueError, artifacts.ArtifactError) as err:
+        return _fail_lineage(pid, f'Invalid source sweep path: {err}')
+
+    if not summary_fp.is_file():
+        return _fail_lineage(
+            pid,
+            f'Source sweep summary for {study_name!r} not found at: '
+            f'{summary_fp}',
+            study_name=study_name,
+            summary_fpath=str(summary_fp),
+        )
+
+    try:
+        summary_data = artifacts.Controller[dict](
+            summary_fp,
+            schema_id='sweep_summary/v0.1.0',
+        ).fetch()
+    except artifacts.ArtifactError as err:
+        return _fail_lineage(
+            pid,
+            f'Source sweep summary {study_name!r} unreadable: {err}',
+            study_name=study_name,
+        )
+
+    return _verify_sweep_source_payload(
+        ctx,
+        pid=pid,
+        study_name=study_name,
+        data=summary_data,
+    )
+
+
+# ----- private helpers
+def _fail_lineage(
+    pid: str,
+    message: str,
+    **details: object,
+) -> schema.ProbeResult:
+    '''Build a failing `LINEAGE` probe result.'''
+    return schema.ProbeResult(
+        pid=pid,
+        category=_CATEGORY,
+        status=schema.ProbeStatus.FAIL,
+        message=message,
+        details=dict(details),
+    )
+
+
+def _verify_anchor_payload(
+    ctx: context.InspectionContext,
+    *,
+    pid: str,
+    entry_id: str,
+    data: dict | None,
+) -> schema.ProbeResult:
+    '''Verify anchor metric and prepared dataset digests when present.'''
+    if not isinstance(data, dict):
+        return _fail_lineage(pid, f'Invalid anchor payload for {entry_id!r}')
+
+    sweep_cfg = ctx.config.study.sweep
+    if (
+        not sweep_cfg.inherit_baseline
+        and data.get('selection_metric') != sweep_cfg.selection_metric
+    ):
+        return _fail_lineage(
+            pid,
+            f'Sweep selection_metric {sweep_cfg.selection_metric!r} does not '
+            f'match anchor {entry_id!r} ({data.get("selection_metric")!r})',
+        )
+
+    try:
+        prep_paths = ctx.paths.data_preparation
+    except ValueError:
+        prep_paths = None
+
+    if (
+        prep_paths is not None
+        and prep_paths.splits_prepared_blocks.is_file()
+        and prep_paths.schema.is_file()
+    ):
+        active_id = session.compute_data_identity(prep_paths)
+        if active_id != data.get('data_identity'):
+            return _fail_lineage(
+                pid,
+                f'Prepared dataset digests differ from anchor {entry_id!r}',
+                entry_id=entry_id,
+            )
+
+    return schema.ProbeResult(
+        pid=pid,
+        category=_CATEGORY,
+        status=schema.ProbeStatus.PASS,
+        message=f'Baseline anchor "{entry_id}" verified.',
+        details={'entry_id': entry_id},
+    )
+
+
+def _verify_sweep_source_payload(
+    ctx: context.InspectionContext,
+    *,
+    pid: str,
+    study_name: str,
+    data: dict | None,
+) -> schema.ProbeResult:
+    '''Verify completed trial availability on `SweepSummary` payload.'''
+    if not isinstance(data, dict):
+        return _fail_lineage(pid, f'Invalid sweep summary for {study_name!r}')
+
+    ranked = data.get('ranked_trials')
+    if not isinstance(ranked, list) or not ranked:
+        return _fail_lineage(
+            pid,
+            f'Source sweep {study_name!r} has zero completed trials to promote',
+            study_name=study_name,
+        )
+
+    req_trial = ctx.config.study.baseline.source_trial_number
+    if req_trial is not None and not any(
+        int(item.get('trial_number', -1)) == req_trial
+        for item in ranked
+        if isinstance(item, dict)
+    ):
+        return _fail_lineage(
+            pid,
+            f'Source trial {req_trial} not found among completed trials in '
+            f'{study_name!r}',
+            study_name=study_name,
+            trial_number=req_trial,
+        )
+
+    return schema.ProbeResult(
+        pid=pid,
+        category=_CATEGORY,
+        status=schema.ProbeStatus.PASS,
+        message=(
+            f'Source sweep "{study_name}" verified '
+            f'({len(ranked)} completed trial(s)).'
+        ),
+        details={'study_name': study_name, 'completed_trials': len(ranked)},
     )

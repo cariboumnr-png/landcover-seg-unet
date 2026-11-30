@@ -32,6 +32,7 @@ Public APIs:
     - `BaselineCatalog`: Append-only baseline model catalog manager.
     - `BaselineCatalogEntry`: Immutable catalog entry container.
     - `SweepSummary`: Immutable study sweep summary container.
+    - `analyze_study`: Load study from storage and persist summary.
     - `apply_trial_params`: Replay preset parameters via `FixedTrial`.
     - `build_sweep_summary`: Assemble validated `SweepSummary` envelope.
     - `compare_entries`: Held-out test-split comparison across entries.
@@ -56,6 +57,7 @@ __all__ = [
     'BaselineCatalog',
     'BaselineCatalogEntry',
     'SweepSummary',
+    'analyze_study',
     'apply_trial_params',
     'build_sweep_summary',
     'compare_entries',
@@ -75,6 +77,7 @@ if typing.TYPE_CHECKING:
     from .analysis import (
         SWEEP_SUMMARY_SCHEMA_ID,
         SweepSummary,
+        analyze_study,
         build_sweep_summary,
         load_sweep_summary,
         persist_sweep_artifacts,
@@ -102,6 +105,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.analysis': [
         'SWEEP_SUMMARY_SCHEMA_ID',
         'SweepSummary',
+        'analyze_study',
         'build_sweep_summary',
         'load_sweep_summary',
         'persist_sweep_artifacts',

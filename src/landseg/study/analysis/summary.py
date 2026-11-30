@@ -25,6 +25,7 @@ Versioned `SweepSummary` envelope builder, reader, and persistence.
 Public APIs:
     - `SWEEP_SUMMARY_SCHEMA_ID`: Schema identifier for sweep summaries.
     - `SweepSummary`: Immutable study sweep summary container.
+    - `analyze_study`: Load study from storage and persist summary.
     - `build_sweep_summary`: Assemble validated `SweepSummary` envelope.
     - `load_sweep_summary`: Read and validate persisted `SweepSummary`.
     - `persist_sweep_artifacts`: Persist summary JSON and trials CSV.
@@ -349,6 +350,42 @@ def load_sweep_summary(
         schema_id=SWEEP_SUMMARY_SCHEMA_ID,
     ).fetch()
     return SweepSummary.from_dict(payload)
+
+
+def analyze_study(
+    config: configs.RootConfig,
+    *,
+    sweep_paths: artifacts.SweepPaths,
+    top_k: int | None = None,
+) -> SweepSummary:
+    '''
+    Load an Optuna study from storage, summarize, and persist artifacts.
+
+    Args:
+        config:
+            Root configuration specifying `study.sweep` settings.
+        sweep_paths:
+            Canonical `artifacts.SweepPaths` destination handle.
+        top_k:
+            Optional maximum number of ranked trials to retain.
+
+    Returns:
+        SweepSummary:
+            Persisted and validated `SweepSummary` instance.
+    '''
+    sweep_cfg = config.study.sweep
+    loaded = optuna.load_study(
+        study_name=sweep_cfg.study_name,
+        storage=sweep_cfg.storage,
+    )
+    summary = build_sweep_summary(
+        loaded,
+        config,
+        sweeps_root=sweep_paths.root,
+        top_k=top_k,
+    )
+    persist_sweep_artifacts(summary, loaded, sweep_paths)
+    return summary
 
 
 # ----- private helpers

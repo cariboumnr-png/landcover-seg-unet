@@ -28,6 +28,7 @@ utilities via lazy resolution.
 Public APIs:
     - `SWEEP_SUMMARY_SCHEMA_ID`: Schema identifier for sweep summaries.
     - `SweepSummary`: Immutable study sweep summary container.
+    - `analyze_study`: Load study from storage and persist summary.
     - `build_sweep_summary`: Assemble validated `SweepSummary` envelope.
     - `load_sweep_summary`: Read and validate persisted `SweepSummary`.
     - `persist_sweep_artifacts`: Persist summary JSON and trials CSV.
@@ -43,6 +44,7 @@ import landseg._lazy as _lazy
 __all__ = [
     'SWEEP_SUMMARY_SCHEMA_ID',
     'SweepSummary',
+    'analyze_study',
     'build_sweep_summary',
     'load_sweep_summary',
     'persist_sweep_artifacts',
@@ -56,6 +58,7 @@ if typing.TYPE_CHECKING:
     from .summary import (
         SWEEP_SUMMARY_SCHEMA_ID,
         SweepSummary,
+        analyze_study,
         build_sweep_summary,
         load_sweep_summary,
         persist_sweep_artifacts,
@@ -70,6 +73,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.summary': [
         'SWEEP_SUMMARY_SCHEMA_ID',
         'SweepSummary',
+        'analyze_study',
         'build_sweep_summary',
         'load_sweep_summary',
         'persist_sweep_artifacts',
