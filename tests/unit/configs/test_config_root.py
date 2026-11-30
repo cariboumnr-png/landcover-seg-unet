@@ -198,5 +198,5 @@ def test_root_config_from_dict_preserves_nested_dataclasses_and_tuples():
     assert rebuilt.study.sweep.baseline_entry_id == 'entry_001'
     rebuilt.validate()
 
-    with pytest.raises(base.ConfigValidationError, match='mapping'):
+    with pytest.raises(base.ConfigValidationError, match='Mapping'):
         root_mod.RootConfig().update_from_dict(['not-a-dict'])  # type: ignore

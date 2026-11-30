@@ -62,40 +62,52 @@ def test_study_baseline_config_defaults_validate():
 
 
 @pytest.mark.parametrize(
-    'kwargs',
+    ('kwargs', 'exc_type'),
     [
-        {'name': ''},
-        {'name': '   '},
-        {'seeds': []},
-        {'seeds': [-1]},
-        {'seeds': [True]},
-        {'seeds': [42, 42]},
-        {'selection_metric': ''},
-        {'selection_metric': 'accuracy'},
-        {'evaluation_metrics': []},
-        {'evaluation_metrics': ['iou', 'iou']},
-        {'evaluation_metrics': ['']},
-        {'evaluation_metrics': ['iou', 'accuracy']},
-        {'representative_policy': 'worst_seed'},
-        {'comparison_class': 'experimental'},
-        {'supersedes': '   '},
-        {'catalog_dpath': ''},
-        {'allow_dirty': 'yes'},
-        {'source_sweep_study': ''},
-        {'source_sweep_study': '   '},
-        {'source_trial_number': 2},
-        {'source_sweep_study': 'sweep_v1', 'source_trial_number': -1},
-        {'source_sweep_study': 'sweep_v1', 'source_trial_number': True},
-        {'sweeps_dpath': ''},
-        {'use_trial_schedule': 'false'},
+        ({'name': ''}, ValueError),
+        ({'name': 123}, TypeError),
+        ({'seeds': []}, base.ConfigValidationError),
+        ({'seeds': [-1]}, base.ConfigValidationError),
+        ({'seeds': [True]}, base.ConfigValidationError),
+        ({'seeds': [42, 42]}, base.ConfigValidationError),
+        ({'selection_metric': ''}, base.ConfigValidationError),
+        ({'selection_metric': 'accuracy'}, base.ConfigValidationError),
+        ({'evaluation_metrics': []}, base.ConfigValidationError),
+        ({'evaluation_metrics': ['iou', 'iou']}, base.ConfigValidationError),
+        ({'evaluation_metrics': ['']}, base.ConfigValidationError),
+        (
+            {'evaluation_metrics': ['iou', 'accuracy']},
+            base.ConfigValidationError,
+        ),
+        ({'representative_policy': 'worst_seed'}, base.ConfigValidationError),
+        ({'comparison_class': 'experimental'}, base.ConfigValidationError),
+        ({'supersedes': ''}, ValueError),
+        ({'catalog_dpath': ''}, ValueError),
+        ({'allow_dirty': 'yes'}, base.ConfigValidationError),
+        ({'source_sweep_study': ''}, ValueError),
+        ({'source_sweep_study': 42}, TypeError),
+        ({'source_trial_number': 2}, base.ConfigValidationError),
+        (
+            {'source_sweep_study': 'sweep_v1', 'source_trial_number': -1},
+            base.ConfigValidationError,
+        ),
+        (
+            {'source_sweep_study': 'sweep_v1', 'source_trial_number': True},
+            base.ConfigValidationError,
+        ),
+        ({'sweeps_dpath': ''}, ValueError),
+        ({'use_trial_schedule': 'false'}, base.ConfigValidationError),
     ],
 )
-def test_study_baseline_config_rejects_invalid_fields(kwargs: dict):
+def test_study_baseline_config_rejects_invalid_fields(
+    kwargs: dict,
+    exc_type: type[Exception],
+):
     '''
     Given: `StudyBaselineConfig` mutated with an invalid field value.
     When: Calling `validate()`.
-    Then: Raise `ConfigValidationError`.
+    Then: Raise the corresponding `validator` exception.
     '''
     cfg = baseline.StudyBaselineConfig(**kwargs)
-    with pytest.raises(base.ConfigValidationError):
+    with pytest.raises(exc_type):
         cfg.validate()

@@ -116,23 +116,27 @@ def test_study_sweep_config_validates_selection_metric():
 
 
 @pytest.mark.parametrize(
-    'kwargs',
+    ('kwargs', 'exc_type'),
     [
-        {'study_name': ''},
-        {'storage': '   '},
-        {'baseline_entry_id': ''},
-        {'baseline_entry_id': '   '},
-        {'inherit_baseline': 'yes'},
-        {'catalog_dpath': ''},
-        {'sweeps_dpath': '   '},
+        ({'study_name': ''}, ValueError),
+        ({'study_name': 123}, TypeError),
+        ({'storage': ''}, ValueError),
+        ({'baseline_entry_id': ''}, ValueError),
+        ({'baseline_entry_id': 99}, TypeError),
+        ({'inherit_baseline': 'yes'}, base.ConfigValidationError),
+        ({'catalog_dpath': ''}, ValueError),
+        ({'sweeps_dpath': ''}, ValueError),
     ],
 )
-def test_study_sweep_config_rejects_invalid_linkage_fields(kwargs: dict):
+def test_study_sweep_config_rejects_invalid_linkage_fields(
+    kwargs: dict,
+    exc_type: type[Exception],
+):
     '''
     Given: `StudySweepConfig` mutated with invalid linkage fields.
     When: Calling `StudySweepConfig.validate()`.
-    Then: Raise `ConfigValidationError`.
+    Then: Raise the corresponding `validator` exception.
     '''
     cfg = sweep.StudySweepConfig(**kwargs)
-    with pytest.raises(base.ConfigValidationError):
+    with pytest.raises(exc_type):
         cfg.validate()

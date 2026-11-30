@@ -46,45 +46,25 @@ class StudySweepConfig(base.BaseConfigSection):  # pylint: disable=too-many-inst
 
     def validate(self) -> None:
         '''Validate sweep identity, direction, preset, and linkage.'''
-        _require_non_blank_str(self.study_name, 'study_name')
-        _require_non_blank_str(self.storage, 'storage')
+        self.val.require_string(self.study_name)
+        self.val.require_string(self.storage)
         self.val.require_value_from(self.preset_name, c.SWEEP_PRESETS, str)
         self.val.require_value_from(
             self.direction,
             ['minimize', 'maximize'],
             str,
         )
-        cleaned_metric = _require_non_blank_str(
-            self.selection_metric,
-            'selection_metric',
-        )
         self.val.require_value_from(
-            cleaned_metric,
+            self.selection_metric,
             c.SUPPORTED_STUDY_METRICS,
             str,
         )
         self.val.require_numeric_min(self.n_trials, 1, int)
         self.val.require_numeric_min(self.seed, 0, int)
+        self.val.require_types(self.inherit_baseline, bool)
         if self.baseline_entry_id is not None:
-            _require_non_blank_str(
-                self.baseline_entry_id,
-                'baseline_entry_id',
-            )
-        if not isinstance(self.inherit_baseline, bool):
-            raise base.ConfigValidationError(
-                'study.sweep.inherit_baseline must be a boolean'
-            )
+            self.val.require_string(self.baseline_entry_id)
         if self.catalog_dpath is not None:
-            _require_non_blank_str(self.catalog_dpath, 'catalog_dpath')
+            self.val.require_string(self.catalog_dpath)
         if self.sweeps_dpath is not None:
-            _require_non_blank_str(self.sweeps_dpath, 'sweeps_dpath')
-
-
-# ----- private helpers
-def _require_non_blank_str(value: object, field_name: str) -> str:
-    '''Validate a non-empty non-whitespace string config field.'''
-    if not isinstance(value, str) or not value.strip():
-        raise base.ConfigValidationError(
-            f'study.sweep.{field_name} must be a non-empty string'
-        )
-    return value
+            self.val.require_string(self.sweeps_dpath)

@@ -64,10 +64,7 @@ class BaseConfigSection:
             ConfigValidationError:
                 If `mapping` is not a mapping instance.
         '''
-        if not isinstance(mapping, collections.abc.Mapping):
-            raise ConfigValidationError(
-                'Configuration update payload must be a mapping'
-            )
+        self.val.require_types(mapping, collections.abc.Mapping)
         _apply_mapping_to_dataclass(self, mapping)
         return self
 
