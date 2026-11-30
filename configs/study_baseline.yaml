@@ -1,8 +1,8 @@
 # =============================================================================
 # Baseline Study & Model Catalog Recipe
 # -----------------------------------------------------------------------------
-# Executes a fixed multi-seed training + test evaluation baseline specification
-# and appends a reproducible entry to the model catalog.
+# Executes a fixed (or sweep-promoted) multi-seed training + test evaluation
+# baseline specification and appends an immutable entry to the model catalog.
 # =============================================================================
 
 data:
@@ -13,7 +13,7 @@ data:
     output_dpath: ./experiment/artifacts/prepared_data
 
 # -----------------------------------------------------------------------------
-# Fixed Model Architecture
+# Fixed Model Architecture (Overridden When Promoting From `source_sweep_study`)
 # -----------------------------------------------------------------------------
 models:
   model_body: unetppp
@@ -40,7 +40,7 @@ session:
             active_heads: null
 
 # -----------------------------------------------------------------------------
-# Baseline Specification & Catalog Output
+# Baseline Specification, Optional Sweep Promotion, & Catalog Output
 # -----------------------------------------------------------------------------
 study:
   baseline:
@@ -53,3 +53,7 @@ study:
     supersedes: null
     catalog_dpath: ./experiment/artifacts/catalog
     allow_dirty: false
+    source_sweep_study: null
+    source_trial_number: null
+    sweeps_dpath: ./experiment/artifacts/sweeps
+    use_trial_schedule: false

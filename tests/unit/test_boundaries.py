@@ -56,7 +56,7 @@ def test_visual_does_not_import_artifacts():
 
 def test_no_glob_in_visual_mlops_or_model_train_notebook():
     '''
-    Given: `visual`, `mlops`, and training/baseline notebooks.
+    Given: `visual`, `mlops`, and training/study notebooks.
     When: Scanning source text for `glob(`.
     Then: Zero ad-hoc globbing remains in any of those targets.
     '''
@@ -65,6 +65,7 @@ def test_no_glob_in_visual_mlops_or_model_train_notebook():
         *sorted((_SRC_ROOT / 'mlops').rglob('*.py')),
         _NOTEBOOKS_ROOT / '02_model_train.ipynb',
         _NOTEBOOKS_ROOT / '03_study_baseline.ipynb',
+        _NOTEBOOKS_ROOT / '03_study_sweep.ipynb',
     ]
     hits = [
         str(p)
@@ -214,7 +215,23 @@ def test_study_baseline_notebook_import_boundaries_and_structure():
     When: Parsing code cells via AST for `landseg` imports.
     Then: Restrict `landseg` imports to allowed top-level facades.
     '''
-    nb_fpath = _NOTEBOOKS_ROOT / '03_study_baseline.ipynb'
+    _assert_notebook_landseg_imports(
+        _NOTEBOOKS_ROOT / '03_study_baseline.ipynb'
+    )
+
+
+def test_study_sweep_notebook_import_boundaries_and_structure():
+    '''
+    Given: `notebooks/03_study_sweep.ipynb` JSON document.
+    When: Parsing code cells via AST for `landseg` imports.
+    Then: Restrict `landseg` imports to allowed top-level facades.
+    '''
+    _assert_notebook_landseg_imports(_NOTEBOOKS_ROOT / '03_study_sweep.ipynb')
+
+
+# ----- private helpers
+def _assert_notebook_landseg_imports(nb_fpath: pathlib.Path) -> None:
+    '''Assert notebook code cells parse and import only top facades.'''
     assert nb_fpath.is_file()
     nb = json.loads(nb_fpath.read_text(encoding='utf-8'))
     assert nb['nbformat'] == 4
