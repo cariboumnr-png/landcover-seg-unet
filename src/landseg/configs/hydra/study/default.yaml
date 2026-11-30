@@ -72,6 +72,10 @@ sweep:
   selection_metric: iou
   n_trials: 50
   seed: 42
+  baseline_entry_id: null
+  inherit_baseline: true
+  catalog_dpath: null
+  sweeps_dpath: null
 
 baseline:
   name: baseline_default
@@ -83,3 +87,7 @@ baseline:
   supersedes: null
   catalog_dpath: null
   allow_dirty: false
+  source_sweep_study: null
+  source_trial_number: null
+  sweeps_dpath: null
+  use_trial_schedule: false

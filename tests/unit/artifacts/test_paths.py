@@ -766,3 +766,54 @@ def test_catalog_paths_layout_and_validation(tmp_path):
     cfg.study.baseline.catalog_dpath = str(custom_cat)
     cfg.execution.exp_root = str(exp)
     assert paths_mod.ArtifactPaths.from_config(cfg).catalog.root == custom_cat
+
+
+# ----- `SweepPaths` tests
+def test_sweep_paths_layout_and_fallbacks(tmp_path):
+    '''
+    Given: An experiment root or decoupled sweep/baseline path overrides.
+    When: Resolving `ArtifactPaths.sweeps` and `ArtifactPaths.catalog`.
+    Then: Build canonical sweep summary and CSV paths, validate names,
+        and honor cross-section path fallbacks.
+    '''
+    exp = tmp_path / 'exp'
+    art = paths_mod.ArtifactPaths.from_exp_root(exp)
+    swp = art.sweeps
+    assert isinstance(swp, paths_mod.SweepPaths)
+    assert swp.root == exp / 'artifacts' / 'sweeps'
+    assert swp.study_dir('s1') == swp.root / 's1'
+    assert swp.summary('s1') == swp.root / 's1' / 'sweep_summary.json'
+    assert swp.trials_table('s1') == swp.root / 's1' / 'trials.csv'
+
+    with pytest.raises(ctrl_mod.ArtifactError, match='Sweep root'):
+        swp.validate()
+
+    swp.init_folders()
+    assert art.validate(stages=['sweeps']) is art
+    created = swp.init_study_dir('s1')
+    assert created.is_dir()
+
+    for bad_name in ('', '   ', '_hidden', '../up', 'a/b', 'a\\b'):
+        with pytest.raises(
+            ctrl_mod.ArtifactError,
+            match='Invalid sweep study',
+        ):
+            swp.summary(bad_name)
+
+    # Decoupled sweep config resolves both `sweeps` and `catalog`
+    sweep_cfg = configs_mod.RootConfig()
+    custom_swp = tmp_path / 'custom_sweeps'
+    custom_cat = tmp_path / 'custom_cat_from_sweep'
+    sweep_cfg.study.sweep.sweeps_dpath = str(custom_swp)
+    sweep_cfg.study.sweep.catalog_dpath = str(custom_cat)
+    resolved_sweep_art = paths_mod.ArtifactPaths.from_config(sweep_cfg)
+    assert resolved_sweep_art.sweeps.root == custom_swp
+    assert resolved_sweep_art.catalog.root == custom_cat
+
+    # Decoupled baseline promotion config resolves `sweeps` fallback
+    base_cfg = configs_mod.RootConfig()
+    promo_swp = tmp_path / 'promo_sweeps'
+    base_cfg.study.baseline.sweeps_dpath = str(promo_swp)
+    assert paths_mod.ArtifactPaths.from_config(base_cfg).sweeps.root == (
+        promo_swp
+    )

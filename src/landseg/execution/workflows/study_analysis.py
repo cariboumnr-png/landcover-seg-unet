@@ -22,49 +22,57 @@
 '''
 Study-level trial analysis workflow.
 
-Performs lightweight, post hoc analysis over completed sweep trials.
-Operates strictly on persisted Optuna study metadata and materializes
-simple ranked summaries for downstream inspection.
+Loads an Optuna study from storage, ranks completed trials according to
+optimization direction, and persists a canonical `SweepSummary`
+(`sweep_summary/v0.1.0`) under `ArtifactPaths.sweeps` (`AC-1`, `AC-6`).
+
+Public APIs:
+    - `execute_study_analysis`: Analyze study and persist `SweepSummary`.
 '''
 
 # standard imports
 import pathlib
+import typing
 # local imports
 import landseg.artifacts as artifacts
 import landseg.configs as configs
 import landseg.study as study
 
 
-def execute_study_analysis(config: configs.RootConfig):
+# ----- public functions
+def execute_study_analysis(
+    config: configs.RootConfig,
+) -> dict[str, typing.Any]:
     '''
-    Analyze and rank completed sweep trials.
-
-    Loads an existing Optuna study using the configured study name and
-    storage backend, ranks completed trials by their objective values,
-    and persists a ranked JSON summary artifact.
+    Analyze completed sweep trials and persist canonical `SweepSummary`.
 
     Args:
         config:
-            Root execution configuration containing study settings.
+            Root execution configuration containing `study.sweep`
+            settings.
+
+    Returns:
+        dict[str, typing.Any]:
+            Serialized `SweepSummary` envelope dictionary.
     '''
-    # load and rank
-    sweep_config = config.study.sweep
-    ranked = study.rank_trials(
-        sweep_config.study_name,
-        sweep_config.storage,
-        top_k=5,
-        ascending=False
-    )
+    sweep_paths = _resolve_analysis_sweep_paths(config)
+    summary = study.analyze_study(config, sweep_paths=sweep_paths)
+    return summary.as_dict
 
-    # persist artifacts beside the configured session output
-    if config.session.output_dpath:
-        analysis_dpath = pathlib.Path(config.session.output_dpath) / 'analysis'
-    elif config.execution.exp_root:
-        analysis_dpath = pathlib.Path(config.execution.exp_root) / 'analysis'
-    else:
-        analysis_dpath = pathlib.Path('./analysis')
-    analysis_json = analysis_dpath / f'{sweep_config.study_name}.json'
-    ctrl = artifacts.Controller[list[dict]](analysis_json)
-    ctrl.persist(ranked)
 
-    print(ranked)
+# ----- private helpers
+def _resolve_analysis_sweep_paths(
+    config: configs.RootConfig,
+) -> artifacts.SweepPaths:
+    '''Resolve canonical `SweepPaths` for post-hoc study analysis.'''
+    art = artifacts.ArtifactPaths.from_config(config)
+    try:
+        return art.sweeps
+    except ValueError:
+        if config.session.output_dpath:
+            return artifacts.SweepPaths.from_artifacts_dir(
+                config.session.output_dpath
+            )
+        return artifacts.SweepPaths.from_artifacts_dir(
+            pathlib.Path('./artifacts')
+        )

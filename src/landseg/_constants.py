@@ -69,6 +69,18 @@ E2E_RECIPES = [
 
 RECIPES = SECTION_RECIPES + E2E_RECIPES
 
+SUPPORTED_STUDY_METRICS: tuple[str, ...] = (
+    'iou',
+    'gem',
+)
+
+COMPARISON_CLASSES: tuple[str, ...] = (
+    'data_baseline',
+    'framework_regression',
+    'architecture_experiment',
+    'tuning_experiment',
+)
+
 SWEEP_PRESETS: tuple[str, ...] = (
     'base',
     'optimizer',

@@ -21,6 +21,8 @@
 
 '''Unit tests for standalone pre-flight execution validation module.'''
 
+# pylint: disable=too-many-lines
+
 # standard imports
 import pathlib
 import types
@@ -605,7 +607,7 @@ def test_probe_canonical_ordering(monkeypatch):
     ctx = context.InspectionContext.from_config(cfg)
     targets = (
         'world-grid', 'data-harmonize', 'data-ingest', 'data-prepare',
-        'model-train', 'study-baseline',
+        'model-train', 'study-baseline', 'study-sweep',
     )
     pid_map = {'hardware': 'cuda_device'}
     for target in targets:
@@ -847,6 +849,7 @@ def test_run_preflight_dispatch_all_targets(tmp_path):
     assert 'data-ingest' in targets
     assert 'diagnose-overfit' in targets
     assert 'study-baseline' in targets
+    assert 'study-sweep' in targets
 
 
 def test_run_preflight_strict_mode_failure(tmp_path):
@@ -994,3 +997,87 @@ def test_probe_raster_alignment_skip_pass_and_fail(monkeypatch, tmp_path):
     fail_res = checks.contracts.raster_alignment(ctx)
     assert fail_res.status == schema.ProbeStatus.FAIL
     assert 'CRS mismatch' in fail_res.message
+
+
+def test_preflight_study_sweep_and_promotion_lineage_probes(
+    monkeypatch,
+    tmp_path,
+):
+    '''
+    Given: Configured `study-sweep` and promoted `study-baseline`
+        contexts with missing vs valid anchor and sweep summary files.
+    When: Inspecting targets via `preflight.inspect_target`.
+    Then: Support `'study-sweep'` (`READY` when valid) and flag missing
+        anchors or missing/empty source sweep summaries (AC-8).
+    '''
+    monkeypatch.setattr('torch.cuda.is_available', lambda: False)
+    monkeypatch.setattr(
+        'landseg.execution.preflight.checks.hardware._detect_host_gpu',
+        lambda: None,
+    )
+    exp_root = tmp_path / 'exp'
+    art = artifacts.ArtifactPaths.from_exp_root(exp_root)
+    art.session.root.mkdir(parents=True, exist_ok=True)
+    art.catalog.init_folders()
+    art.sweeps.init_folders()
+    prep = art.data_preparation
+    prep.root.mkdir(parents=True, exist_ok=True)
+    artifacts.Controller[dict](prep.report).persist({'status': 'SUCCESS'})
+    artifacts.Controller[dict](prep.splits_prepared_blocks).persist({
+        'train': ['b0'],
+        'val': ['b1'],
+        'test': ['b2'],
+    })
+    artifacts.Controller[dict](prep.schema).persist({'schema_id': 's1'})
+
+    # Standalone `study-sweep` reaches READY (previously BLOCKED unsupported)
+    sweep_cfg = configs.RootConfig(command='study-sweep')
+    sweep_cfg.execution.exp_root = str(exp_root)
+    sweep_cfg.session.engine.engine_exec.use_amp = False
+    sweep_ctx = context.InspectionContext.from_config(sweep_cfg)
+    ready_res = preflight.inspect_target('study-sweep', sweep_ctx)
+    assert ready_res.status == 'READY'
+
+    # Missing baseline anchor fails `baseline_anchor` probe
+    sweep_cfg.study.sweep.baseline_entry_id = 'missing_entry'
+    missing_anchor_res = preflight.inspect_target(
+        'study-sweep',
+        context.InspectionContext.from_config(sweep_cfg),
+    )
+    assert missing_anchor_res.status == 'BLOCKED'
+    assert any(
+        p.pid == 'baseline_anchor' and p.status == schema.ProbeStatus.FAIL
+        for p in missing_anchor_res.probes
+    )
+
+    # Missing promotion source sweep fails `sweep_source` probe
+    base_cfg = configs.RootConfig(command='study-baseline')
+    base_cfg.execution.exp_root = str(exp_root)
+    base_cfg.session.engine.engine_exec.use_amp = False
+    base_cfg.study.baseline.source_sweep_study = 'missing_sweep'
+    missing_src_res = preflight.inspect_target(
+        'study-baseline',
+        context.InspectionContext.from_config(base_cfg),
+    )
+    assert missing_src_res.status == 'BLOCKED'
+    assert any(
+        p.pid == 'sweep_source' and p.status == schema.ProbeStatus.FAIL
+        for p in missing_src_res.probes
+    )
+
+    # Valid `sweep_summary/v0.1.0` with completed trial turns READY
+    summary_fp = art.sweeps.summary('valid_sweep')
+    artifacts.Controller[dict](
+        summary_fp,
+        schema_id='sweep_summary/v0.1.0',
+    ).persist({
+        'schema_id': 'sweep_summary/v0.1.0',
+        'study_name': 'valid_sweep',
+        'ranked_trials': [{'trial_number': 0, 'value': 0.8}],
+    })
+    base_cfg.study.baseline.source_sweep_study = 'valid_sweep'
+    valid_src_res = preflight.inspect_target(
+        'study-baseline',
+        context.InspectionContext.from_config(base_cfg),
+    )
+    assert valid_src_res.status == 'READY'

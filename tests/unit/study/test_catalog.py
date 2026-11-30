@@ -68,7 +68,12 @@ def test_catalog_append_aggregates_metrics_and_rebuilds_index(tmp_path):
     )
 
     assert isinstance(entry, study.BaselineCatalogEntry)
-    assert entry.schema_id == 'baseline_catalog_entry/v0.1.0'
+    assert entry.schema_id == 'baseline_catalog_entry/v0.2.0'
+    assert entry.resolved_config == {
+        'models': {'ch': 8},
+        'session': {'device': 'cpu'},
+    }
+    assert entry.source_sweep is None
     assert entry.representative_run['seed'] == 43
     assert entry.representative_run['run_id'] == 'run_0002'
     assert entry.representative_run['run_folder'] == '../../results/run_0002'
@@ -291,6 +296,159 @@ def test_representative_selection_is_isolated_from_test_metrics(
         'best_seed',
     )
     assert min_picked.seed == 43
+
+
+def test_catalog_legacy_v0_1_0_compat_and_config_resolution(tmp_path):
+    '''
+    Given: A persisted v0.1.0 catalog entry without `resolved_config`
+        and a v0.2.0 entry with `resolved_config` and `source_sweep`.
+    When: Loading entries via `BaselineCatalog.get` and resolving base
+        configurations via `resolve_entry_config`.
+    Then: Accept both schema versions and fall back to representative
+        `RunRecord` on v0.1.0 entries (AC-7).
+    '''
+    exp_root = tmp_path / 'exp'
+    cat_paths = artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
+    cat = study.BaselineCatalog(cat_paths)
+
+    r42 = _make_completed_run(exp_root / 'results', seed=42, val_metric=0.68)
+    v2_entry = cat.append(
+        entry_id='promoted_v2',
+        baseline_name='unet_tuned',
+        spec_fingerprint='fp_v2',
+        comparison_class='tuning_experiment',
+        representative_policy='median_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(r42, {'iou': 0.71})],
+        source_sweep={'study_name': 's1', 'trial_number': 3},
+    )
+    assert cat.resolve_entry_config(v2_entry) == {
+        'models': {'ch': 8},
+        'session': {'device': 'cpu'},
+    }
+    assert v2_entry.source_sweep == {'study_name': 's1', 'trial_number': 3}
+
+    # Persist synthetic v0.1.0 payload lacking `resolved_config`/`source_sweep`
+    legacy_payload = v2_entry.as_dict
+    legacy_payload['schema_id'] = 'baseline_catalog_entry/v0.1.0'
+    legacy_payload['entry_id'] = 'legacy_v1'
+    legacy_payload.pop('resolved_config', None)
+    legacy_payload.pop('source_sweep', None)
+    legacy_fp = cat_paths.entry_fpath('legacy_v1')
+    artifacts.Controller[dict](
+        legacy_fp,
+        schema_id='baseline_catalog_entry/v0.1.0',
+    ).persist(legacy_payload)
+
+    loaded_legacy = cat.get('legacy_v1')
+    assert loaded_legacy.schema_id == 'baseline_catalog_entry/v0.1.0'
+    assert loaded_legacy.resolved_config is None
+    assert loaded_legacy.source_sweep is None
+    assert cat.resolve_entry_config(loaded_legacy) == {
+        'models': {'ch': 8},
+        'session': {'device': 'cpu'},
+    }
+
+
+def test_summarize_validation_and_compare_entries(tmp_path):
+    '''
+    Given: Reference and candidate catalog entries on matching vs
+        mismatched datasets.
+    When: Calling `summarize_entry_validation` and `compare_entries`.
+    Then: Summarize validation stats without test metrics (AC-4) and
+        compute directional held-out test deltas and errors (AC-6).
+    '''
+    exp_root = tmp_path / 'exp'
+    cat = study.BaselineCatalog(
+        artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
+    )
+    b42 = _make_completed_run(exp_root / 'results', seed=42, val_metric=0.60)
+    b43 = _make_completed_run(exp_root / 'results', seed=43, val_metric=0.70)
+    ref_entry = cat.append(
+        entry_id='ref_01',
+        baseline_name='base',
+        spec_fingerprint='fp_ref',
+        comparison_class='data_baseline',
+        representative_policy='median_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou', 'gem'],
+        seed_evaluations=[
+            (b42, {'iou': 0.50, 'gem': 0.40}),
+            (b43, {'iou': 0.60, 'gem': 0.50}),
+        ],
+    )
+
+    val_summary = study.summarize_entry_validation(ref_entry)
+    assert val_summary['metric'] == 'iou'
+    assert val_summary['mean'] == pytest.approx(0.65)
+    assert val_summary['n'] == 2
+    assert val_summary['representative_seed'] == 42
+    assert val_summary['representative_value'] == pytest.approx(0.60)
+    assert 'gem' not in val_summary
+
+    c42 = _make_completed_run(
+        exp_root / 'results',
+        seed=42,
+        val_metric=0.75,
+        config_override={'session': {'seed': 42}, 'models': {'ch': 16}},
+    )
+    c43 = _make_completed_run(
+        exp_root / 'results',
+        seed=43,
+        val_metric=0.81,
+        config_override={'session': {'seed': 43}, 'models': {'ch': 16}},
+    )
+    cand_entry = cat.append(
+        entry_id='cand_01',
+        baseline_name='tuned',
+        spec_fingerprint='fp_cand',
+        comparison_class='tuning_experiment',
+        representative_policy='median_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou', 'gem'],
+        seed_evaluations=[
+            (c42, {'iou': 0.62, 'gem': 0.38}),
+            (c43, {'iou': 0.68, 'gem': 0.42}),
+        ],
+        supersedes='ref_01',
+    )
+
+    cmp_max = study.compare_entries(cand_entry, ref_entry, track_mode='max')
+    assert cmp_max['metrics']['iou']['mean_delta'] == pytest.approx(0.10)
+    assert cmp_max['metrics']['iou']['improved'] is True
+    assert cmp_max['metrics']['iou']['per_seed_deltas'] == {
+        42: pytest.approx(0.12),
+        43: pytest.approx(0.08),
+    }
+    assert cmp_max['metrics']['gem']['mean_delta'] == pytest.approx(-0.05)
+    assert cmp_max['metrics']['gem']['improved'] is False
+
+    cmp_min = study.compare_entries(cand_entry, ref_entry, track_mode='min')
+    assert cmp_min['metrics']['gem']['improved'] is True
+    assert cmp_min['metrics']['iou']['improved'] is False
+
+    d42 = _make_completed_run(
+        exp_root / 'results',
+        seed=42,
+        val_metric=0.80,
+        data_identity={
+            'prepared_splits_sha256': 'other_splits',
+            'prepared_schema_sha256': 'schema_hash_1',
+        },
+    )
+    other_data_entry = cat.append(
+        entry_id='other_data',
+        baseline_name='other',
+        spec_fingerprint='fp_other',
+        comparison_class='data_baseline',
+        representative_policy='median_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(d42, {'iou': 0.80})],
+    )
+    with pytest.raises(artifacts.ArtifactError, match='data_identity'):
+        study.compare_entries(other_data_entry, ref_entry)
 
 
 # ----- private helpers

@@ -1,10 +1,16 @@
 # =============================================================================
 # Post-Sweep Study Analysis Recipe
 # -----------------------------------------------------------------------------
-# Inspects and ranks completed Optuna study sweep trials from the storage DB.
+# Inspects and ranks completed Optuna study sweep trials from storage and
+# persists a canonical `SweepSummary` envelope under `sweeps_dpath`.
 # =============================================================================
 
 study:
   sweep:
     study_name: landseg_sweep
     storage: sqlite:///./experiment/results/optuna.db
+    direction: maximize
+    selection_metric: iou
+    baseline_entry_id: null
+    catalog_dpath: ./experiment/artifacts/catalog
+    sweeps_dpath: ./experiment/artifacts/sweeps

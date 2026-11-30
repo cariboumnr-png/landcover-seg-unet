@@ -381,9 +381,7 @@ def require_numeric_range(
 
 
 # strings
-def require_string(
-    value: object,
-) -> str:
+def require_string(value: object) -> str:
     '''
     Require a non-empty string value.
 
@@ -446,9 +444,7 @@ def require_value_from(
 
 
 # mappings
-def require_mapping(
-    value: object,
-) -> dict:
+def require_mapping(value: object) -> dict:
     '''
     Require a non-empty mapping and return a shallow dictionary copy.
 
@@ -473,9 +469,7 @@ def require_mapping(
     return dict(value)
 
 
-def require_mapping_str_v(
-    value: object,
-) -> dict[typing.Any, str]:
+def require_mapping_str_v(value: object) -> dict[typing.Any, str]:
     '''
     Require a non-empty mapping whose values are non-empty strings.
 

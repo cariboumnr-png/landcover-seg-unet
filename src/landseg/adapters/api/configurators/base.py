@@ -82,6 +82,9 @@ class BaseConfigurator:
             dt_cfg.preparation.output_dpath = str(ps.data_preparation.root)
             self.cfg.session.output_dpath = str(ps.session.root)
             self.cfg.study.baseline.catalog_dpath = str(ps.catalog.root)
+            self.cfg.study.baseline.sweeps_dpath = str(ps.sweeps.root)
+            self.cfg.study.sweep.catalog_dpath = str(ps.catalog.root)
+            self.cfg.study.sweep.sweeps_dpath = str(ps.sweeps.root)
 
         if upstream_dpath is not None:
             self.set_upstream(self._require_dir(upstream_dpath))
@@ -115,8 +118,6 @@ class BaseConfigurator:
                 self.cfg.session.validate()
                 self.cfg.study.validate()
             case 'study-analysis':
-                self.cfg.models.validate()
-                self.cfg.session.validate()
                 self.cfg.study.sweep.validate()
         return self.cfg
 

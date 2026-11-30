@@ -32,6 +32,8 @@ Public APIs:
     - `OrchestrationConfigShape`: Protocol for orchestration configs.
     - `RunRecord`: Reader, initializer, and finalizer for run records.
     - `build_runner`: Construct a concrete orchestration runner.
+    - `compute_data_identity`: SHA-256 digests of prepared artifacts.
+    - `strip_seed_from_config`: Deep-copy config without `session.seed`.
 '''
 
 # standard imports
@@ -46,6 +48,8 @@ __all__ = [
     'OrchestrationConfigShape',
     'RunRecord',
     'build_runner',
+    'compute_data_identity',
+    'strip_seed_from_config',
 ]
 
 
@@ -54,7 +58,11 @@ if typing.TYPE_CHECKING:
     from .builder import build_runner
     from .catalog import CheckpointCatalog
     from .protocols import OrchestrationConfigShape
-    from .run_record import RunRecord
+    from .run_record import (
+        RunRecord,
+        compute_data_identity,
+        strip_seed_from_config,
+    )
     from .runner import (
         ContinuousRunner,
         CurriculumRunner,
@@ -65,7 +73,11 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.builder': ['build_runner'],
     '.catalog': ['CheckpointCatalog'],
     '.protocols': ['OrchestrationConfigShape'],
-    '.run_record': ['RunRecord'],
+    '.run_record': [
+        'RunRecord',
+        'compute_data_identity',
+        'strip_seed_from_config',
+    ],
     '.runner': [
         'ContinuousRunner',
         'CurriculumRunner',

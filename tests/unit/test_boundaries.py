@@ -56,7 +56,7 @@ def test_visual_does_not_import_artifacts():
 
 def test_no_glob_in_visual_mlops_or_model_train_notebook():
     '''
-    Given: `visual`, `mlops`, and training/baseline notebooks.
+    Given: `visual`, `mlops`, and training/study notebooks.
     When: Scanning source text for `glob(`.
     Then: Zero ad-hoc globbing remains in any of those targets.
     '''
@@ -65,6 +65,7 @@ def test_no_glob_in_visual_mlops_or_model_train_notebook():
         *sorted((_SRC_ROOT / 'mlops').rglob('*.py')),
         _NOTEBOOKS_ROOT / '02_model_train.ipynb',
         _NOTEBOOKS_ROOT / '03_study_baseline.ipynb',
+        _NOTEBOOKS_ROOT / '03_study_sweep.ipynb',
     ]
     hits = [
         str(p)
@@ -136,6 +137,57 @@ def test_catalog_filenames_confined_to_artifacts():
     assert not violations
 
 
+def test_sweep_filenames_confined_to_artifacts():
+    '''
+    Given: All source files under `src/landseg/`.
+    When: Inspecting AST string constants for `'sweep_summary.json'`
+        and `'trials.csv'`.
+    Then: Sweep artifact filenames appear only inside `artifacts`
+        (AC-1).
+    '''
+    allowed_root = _SRC_ROOT / 'artifacts'
+    restricted = {'sweep_summary.json', 'trials.csv'}
+    violations: list[str] = []
+    for py_fpath in sorted(_SRC_ROOT.rglob('*.py')):
+        if py_fpath.is_relative_to(allowed_root):
+            continue
+        tree = ast.parse(py_fpath.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and node.value in restricted
+            ):
+                violations.append(f'{py_fpath}: {node.value!r}')
+    assert not violations
+
+
+def test_configs_and_adapters_do_not_import_study_or_optuna():
+    '''
+    Given: All Python modules inside `configs/` and `adapters/`.
+    When: Inspecting AST import nodes.
+    Then: Zero imports reference `landseg.study` or `optuna` (AC-10).
+    '''
+    targets = [
+        *sorted((_SRC_ROOT / 'configs').rglob('*.py')),
+        *sorted((_SRC_ROOT / 'adapters').rglob('*.py')),
+    ]
+    forbidden = ('landseg.study', 'optuna')
+    violations: list[str] = []
+    for py_fpath in targets:
+        tree = ast.parse(py_fpath.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith(forbidden):
+                        violations.append(f'{py_fpath}: {alias.name}')
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ''
+                if mod.startswith(forbidden):
+                    violations.append(f'{py_fpath}: from {mod}')
+    assert not violations
+
+
 def test_study_does_not_import_mlops():
     '''
     Given: All Python modules inside `src/landseg/study/`.
@@ -163,7 +215,23 @@ def test_study_baseline_notebook_import_boundaries_and_structure():
     When: Parsing code cells via AST for `landseg` imports.
     Then: Restrict `landseg` imports to allowed top-level facades.
     '''
-    nb_fpath = _NOTEBOOKS_ROOT / '03_study_baseline.ipynb'
+    _assert_notebook_landseg_imports(
+        _NOTEBOOKS_ROOT / '03_study_baseline.ipynb'
+    )
+
+
+def test_study_sweep_notebook_import_boundaries_and_structure():
+    '''
+    Given: `notebooks/03_study_sweep.ipynb` JSON document.
+    When: Parsing code cells via AST for `landseg` imports.
+    Then: Restrict `landseg` imports to allowed top-level facades.
+    '''
+    _assert_notebook_landseg_imports(_NOTEBOOKS_ROOT / '03_study_sweep.ipynb')
+
+
+# ----- private helpers
+def _assert_notebook_landseg_imports(nb_fpath: pathlib.Path) -> None:
+    '''Assert notebook code cells parse and import only top facades.'''
     assert nb_fpath.is_file()
     nb = json.loads(nb_fpath.read_text(encoding='utf-8'))
     assert nb['nbformat'] == 4

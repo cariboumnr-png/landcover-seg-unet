@@ -38,8 +38,7 @@ class EvaluationConfig(base.BaseConfigSection):
     @property
     def valid_split(self) -> typing.Literal['val', 'test']:
         '''Return validated evaluation split identifier.'''
-        if self.split not in ('val', 'test'):
-            raise base.ConfigValidationError(f'Invalid split: {self.split}')
+        self.validate()
         return typing.cast(typing.Literal['val', 'test'], self.split)
 
     def validate(self) -> None:

@@ -89,8 +89,9 @@ Dernière mise à jour : 2026-10-24
                   +--> [diagnose_overfit]      (diagnostic de surapprentissage)
                   +--> [e2e_intake]            (ingestion continue : harmonisation + ingestion)
                   +--> [e2e_experiment]        (cycle complet : grille -> entraînement)
-                  +--> [study_sweep]           (essais d'optimisation Optuna)
-                  +--> [study_analysis]        (rapports d'étude et métriques)
+                  +--> [study_baseline]        (référence multi-graines, promotion et catalogue)
+                  +--> [study_sweep]           (sweeps d'optimisation Optuna ancrés)
+                  +--> [study_analysis]        (enveloppes SweepSummary et métriques)
                   `--> [default]               (audit d'aptitude avant vol)
 ```
 ---
@@ -148,9 +149,10 @@ Dernière mise à jour : 2026-10-24
     1 répertoire de run $\rightarrow$ 1 rapport).
   - **Workflows composites** (`execution.workflows`) : procédures fonctionnelles
     légères coordonnant des boucles multi-runs (`batch_ingest`), l'ingestion
-    continue (`e2e_intake`), les cycles complets (`e2e_experiment`), les sweeps
-    d'optimisation (`study_sweep`), les diagnostics (`diagnose_overfit`) ou les
-    analyses (`study_analysis`).
+    continue (`e2e_intake`), les cycles complets (`e2e_experiment`), les études
+    de référence et la promotion de candidats (`study_baseline`), les sweeps
+    d'optimisation ancrés (`study_sweep`), les diagnostics (`diagnose_overfit`)
+    ou les analyses (`study_analysis`).
 
 - La configuration est pilotée par des recettes modulaires par tâche dans
   `configs/*.yaml`, se résolvant directement dans les schémas Hydra structurés.

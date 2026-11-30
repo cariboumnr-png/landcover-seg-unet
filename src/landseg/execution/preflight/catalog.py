@@ -221,6 +221,26 @@ SUITES: dict[str, tuple[ProbeSpec, ...]] = {
             'data_preparation.report',
             'data-prepare',
         ),
+        _spec('sweep_source', checks.lineage.sweep_source_ready),
+        _spec('model_body', checks.model.model_body),
+        _spec(
+            'prepared_blocks_state',
+            lambda ctx: checks.ledger.prepared_blocks_state(
+                ctx, desire_existing=True
+            ),
+        ),
+        ProbeSpec(pid='hardware', run=checks.hardware.hardware_info),
+    ),
+
+    'study-sweep': (
+        _dir('checkpoint_dir', 'session.root'),
+        _dir('sweeps_dir', 'sweeps.root'),
+        _upstream_report(
+            'upstream_data_prepare',
+            'data_preparation.report',
+            'data-prepare',
+        ),
+        _spec('baseline_anchor', checks.lineage.baseline_anchor_ready),
         _spec('model_body', checks.model.model_body),
         _spec(
             'prepared_blocks_state',

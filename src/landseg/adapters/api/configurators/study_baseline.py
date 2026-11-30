@@ -31,13 +31,14 @@ import landseg.adapters.api.configurators as configurators
 class StudyBaselineConfigurator(configurators.BaseConfigurator):
     '''Configure a reproducible multi-seed baseline study session.'''
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         *,
         upstream_dpath: str | pathlib.Path | None = None,
         output_dpath: str | pathlib.Path | None = None,
         experiment_root: str | pathlib.Path | None = None,
         catalog_dpath: str | pathlib.Path | None = None,
+        sweeps_dpath: str | pathlib.Path | None = None,
         deterministic: bool = False,
     ):
         '''
@@ -53,6 +54,9 @@ class StudyBaselineConfigurator(configurators.BaseConfigurator):
                 Optional experiment root directory for unified mode.
             catalog_dpath:
                 Optional catalog storage directory override.
+            sweeps_dpath:
+                Optional sweep summary directory override for candidate
+                promotion.
             deterministic:
                 Whether to enable PyTorch deterministic algorithms.
         '''
@@ -64,6 +68,8 @@ class StudyBaselineConfigurator(configurators.BaseConfigurator):
         )
         if catalog_dpath is not None:
             self.set_catalog_dir(catalog_dpath)
+        if sweeps_dpath is not None:
+            self.set_sweeps_dir(sweeps_dpath)
         self.cfg.session.deterministic = deterministic
 
     def set_baseline(  # pylint: disable=too-many-arguments
@@ -128,6 +134,50 @@ class StudyBaselineConfigurator(configurators.BaseConfigurator):
     ) -> typing.Self:
         '''Set baseline catalog storage directory path.'''
         self.cfg.study.baseline.catalog_dpath = str(catalog_dpath)
+        return self
+
+    def set_sweeps_dir(
+        self,
+        sweeps_dpath: str | pathlib.Path,
+    ) -> typing.Self:
+        '''Set sweep summary storage directory path for promotion.'''
+        self.cfg.study.baseline.sweeps_dpath = str(sweeps_dpath)
+        return self
+
+    def set_sweep_source(
+        self,
+        study_name: str | None,
+        *,
+        trial_number: int | None = None,
+        sweeps_dpath: str | pathlib.Path | None = None,
+        use_trial_schedule: bool = False,
+    ) -> typing.Self:
+        '''
+        Configure candidate promotion from a persisted sweep summary.
+
+        Args:
+            study_name:
+                Completed sweep study name under `sweeps_dpath`, or
+                `None` to clear promotion settings.
+            trial_number:
+                Optional completed trial number to promote (`None`
+                promotes rank-1 `best_trial`).
+            sweeps_dpath:
+                Optional sweep summary directory override.
+            use_trial_schedule:
+                Whether to adopt the sweep trial's training epoch
+                schedule instead of the baseline confirmation schedule.
+
+        Returns:
+            typing.Self:
+                Configurator instance for method chaining.
+        '''
+        baseline = self.cfg.study.baseline
+        baseline.source_sweep_study = study_name
+        baseline.source_trial_number = trial_number
+        baseline.use_trial_schedule = bool(use_trial_schedule)
+        if sweeps_dpath is not None:
+            self.set_sweeps_dir(sweeps_dpath)
         return self
 
     def set_session_mode(

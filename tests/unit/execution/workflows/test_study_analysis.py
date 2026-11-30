@@ -22,53 +22,60 @@
 '''Unit tests for study analysis workflow.'''
 
 # standard imports
-import json
-import os
 import typing
 # third-party imports
 import omegaconf
+import optuna
+import pytest
 # local imports
+import landseg.artifacts as artifacts
 import landseg.configs as configs
 import landseg.execution.workflows.study_analysis as analysis_pipeline
+import landseg.study as study
 
 
-# ----- `execute_study_analysis` workflow test
-def test_analyze_pipeline(tmp_path, monkeypatch):
+# ----- `execute_study_analysis` workflow tests
+def test_analyze_pipeline_persists_canonical_sweep_summary_and_honors_direction(
+    tmp_path,
+):
     '''
-    Given: A RootConfig instance with study_sweep settings.
+    Given: A `minimize` Optuna study persisted in SQLite storage.
     When: `execute_study_analysis` is called.
-    Then: Rank completed trials and persist analysis JSON artifact.
+    Then: Rank lowest value first, write `SweepSummary` exclusively
+        under `ArtifactPaths.sweeps`, and create no legacy `analysis/`
+        folder (AC-1, AC-6).
     '''
-    mock_ranked = [{'trial_id': 1, 'value': 0.95, 'params': {'lr': 0.001}}]
+    exp_root = tmp_path / 'exp'
+    db_fp = tmp_path / 'analysis_test.db'
+    storage_uri = f'sqlite:///{db_fp.as_posix()}'
 
-    def mock_rank_trials(
-        study_name: str,
-        storage: str,
-        top_k: int = 5,
-        ascending: bool = False,
-    ):
-        _ = study_name, storage, top_k, ascending
-        return mock_ranked
-
-    monkeypatch.setattr(
-        analysis_pipeline.study, 'rank_trials', mock_rank_trials
+    opt_study = optuna.create_study(
+        study_name='min_analysis',
+        storage=storage_uri,
+        direction='minimize',
     )
+    opt_study.optimize(lambda t: [0.55, 0.14, 0.32][t.number], n_trials=3)
 
-    exp_root = str(tmp_path / 'exp')
     schema = omegaconf.OmegaConf.structured(configs.RootConfig)
-    schema.execution.exp_root = exp_root
-    schema.study.sweep.study_name = 'test_study'
-    schema.study.sweep.storage = 'sqlite:///test.db'
-
+    schema.command = 'study-analysis'
+    schema.execution.exp_root = str(exp_root)
+    schema.study.sweep.study_name = 'min_analysis'
+    schema.study.sweep.storage = storage_uri
+    schema.study.sweep.direction = 'minimize'
     config = typing.cast(
         configs.RootConfig,
-        omegaconf.OmegaConf.to_object(schema)
+        omegaconf.OmegaConf.to_object(schema),
     )
 
-    analysis_pipeline.execute_study_analysis(config)
+    result = analysis_pipeline.execute_study_analysis(config)
+    assert result['schema_id'] == 'sweep_summary/v0.1.0'
+    assert result['direction'] == 'minimize'
+    assert result['best_trial']['value'] == pytest.approx(0.14)
+    assert [r['value'] for r in result['ranked_trials']] == [0.14, 0.32, 0.55]
 
-    analysis_fpath = f'{exp_root}/analysis/test_study.json'
-    assert os.path.exists(analysis_fpath)
-    with open(analysis_fpath, 'r', encoding='utf-8') as f:
-        saved_data = json.load(f)
-    assert saved_data == mock_ranked
+    assert not (exp_root / 'analysis').exists()
+    loaded = study.load_sweep_summary(
+        artifacts.ArtifactPaths.from_exp_root(exp_root).sweeps,
+        'min_analysis',
+    )
+    assert loaded.as_dict == result

@@ -28,8 +28,9 @@ import landseg._constants as c
 import landseg.configs.schema.base as base
 
 
+# ----- public dataclasses
 @dataclasses.dataclass
-class StudySweepConfig(base.BaseConfigSection):
+class StudySweepConfig(base.BaseConfigSection):  # pylint: disable=too-many-instance-attributes
     '''Study sweep hyperparameter optimization configuration.'''
     study_name: str = 'study_test'
     storage: str = 'sqlite:///optuna.db'
@@ -38,9 +39,13 @@ class StudySweepConfig(base.BaseConfigSection):
     selection_metric: str = 'iou'
     n_trials: int = 50
     seed: int = 42
+    baseline_entry_id: str | None = None
+    inherit_baseline: bool = True
+    catalog_dpath: str | None = None
+    sweeps_dpath: str | None = None
 
     def validate(self) -> None:
-        '''Validate sweep identity, direction, preset, and bounds.'''
+        '''Validate sweep identity, direction, preset, and linkage.'''
         self.val.require_string(self.study_name)
         self.val.require_string(self.storage)
         self.val.require_value_from(self.preset_name, c.SWEEP_PRESETS, str)
@@ -49,15 +54,17 @@ class StudySweepConfig(base.BaseConfigSection):
             ['minimize', 'maximize'],
             str,
         )
-        try:
-            cleaned = self.val.require_string(self.selection_metric).strip()
-        except (TypeError, ValueError) as err:
-            raise base.ConfigValidationError(
-                'study.sweep.selection_metric must be a non-empty string'
-            ) from err
-        if not cleaned:
-            raise base.ConfigValidationError(
-                'study.sweep.selection_metric must be a non-empty string'
-            )
+        self.val.require_value_from(
+            self.selection_metric,
+            c.SUPPORTED_STUDY_METRICS,
+            str,
+        )
         self.val.require_numeric_min(self.n_trials, 1, int)
         self.val.require_numeric_min(self.seed, 0, int)
+        self.val.require_types(self.inherit_baseline, bool)
+        if self.baseline_entry_id is not None:
+            self.val.require_string(self.baseline_entry_id)
+        if self.catalog_dpath is not None:
+            self.val.require_string(self.catalog_dpath)
+        if self.sweeps_dpath is not None:
+            self.val.require_string(self.sweeps_dpath)

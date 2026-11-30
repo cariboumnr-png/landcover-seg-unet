@@ -29,6 +29,7 @@ Public APIs:
 '''
 
 # standard imports
+import copy
 import dataclasses
 import math
 import os
@@ -84,6 +85,7 @@ class BaselineCatalog:
             tuple[artifacts.SessionPaths, dict[str, float]]
         ],
         supersedes: str | None = None,
+        source_sweep: dict[str, typing.Any] | None = None,
         created_at: str | None = None,
     ) -> schema.BaselineCatalogEntry:
         '''
@@ -96,6 +98,34 @@ class BaselineCatalog:
           `config_fingerprint_no_seed`, and matching `data_identity`
           across all runs in the entry.
         - Selects the representative run purely from validation metrics.
+
+        Args:
+            entry_id:
+                Immutable catalog entry identifier.
+            baseline_name:
+                Logical baseline model or family name.
+            spec_fingerprint:
+                Deterministic baseline spec fingerprint.
+            comparison_class:
+                Comparison classification (`'data_baseline'`,
+                `'framework_regression'`, `'architecture_experiment'`,
+                or `'tuning_experiment'`).
+            representative_policy:
+                Representative seed selection policy (`'median_seed'`
+                or `'best_seed'`).
+            selection_metric:
+                Validation metric name used for checkpoint selection.
+            evaluation_metrics:
+                Held-out test metric names to summarize across seeds.
+            seed_evaluations:
+                Sequence of `(SessionPaths, eval_metrics)` pairs.
+            supersedes:
+                Optional prior catalog entry identifier superseded.
+            source_sweep:
+                Optional sweep provenance metadata when promoted from
+                a hyperparameter sweep trial.
+            created_at:
+                Optional ISO-8601 creation timestamp override.
 
         Returns:
             schema.BaselineCatalogEntry:
@@ -139,41 +169,20 @@ class BaselineCatalog:
         ]
         chosen = select_representative(candidates, representative_policy)
 
-        seed_runs: list[schema.CatalogSeedRun] = []
-        representative_dict: dict[str, typing.Any] = {}
-        for seed, rec, val_score, eval_scores in records:
-            run_folder_rel = _to_rel_posix(
-                rec.run.effective_run_folder,
-                self._paths.root,
-            )
-            ckpt_rel = rec.final_checkpoint_rel
-            assert ckpt_rel is not None
-            seed_run = schema.CatalogSeedRun(
-                seed=seed,
-                run_id=rec.run.run_id,
-                run_folder=run_folder_rel,
-                status=rec.status,
-                config_fingerprint=rec.config_fingerprint,
-                checkpoint=ckpt_rel,
-                selection_metric_value=val_score,
-                evaluation_metrics=eval_scores,
-                tracker_run_id=rec.tracker_run_id,
-                duration_sec=rec.duration_sec,
-            )
-            seed_runs.append(seed_run)
-            if seed == chosen.seed and rec.run.run_id == chosen.run_id:
-                representative_dict = {
-                    'run_id': seed_run.run_id,
-                    'run_folder': seed_run.run_folder,
-                    'seed': seed_run.seed,
-                    'selection_metric_value': seed_run.selection_metric_value,
-                    'checkpoint': seed_run.checkpoint,
-                    'tracker_run_id': seed_run.tracker_run_id,
-                    'duration_sec': seed_run.duration_sec,
-                }
+        seed_runs, representative_dict = _build_seed_runs(
+            records,
+            chosen=chosen,
+            catalog_root=self._paths.root,
+        )
 
         metrics_summary = _summarize_metrics(seed_runs, evaluation_metrics)
         first_rec = records[0][1]
+        raw_cfg = first_rec.identity.get('config')
+        resolved_cfg = (
+            session.strip_seed_from_config(dict(raw_cfg))
+            if isinstance(raw_cfg, dict)
+            else None
+        )
         entry = schema.BaselineCatalogEntry(
             entry_id=entry_id,
             baseline_name=baseline_name,
@@ -189,6 +198,12 @@ class BaselineCatalog:
             representative_run=representative_dict,
             runs=[sr.as_dict for sr in seed_runs],
             metrics_summary=metrics_summary,
+            resolved_config=resolved_cfg,
+            source_sweep=(
+                copy.deepcopy(source_sweep)
+                if source_sweep is not None
+                else None
+            ),
             created_at=created_at or schema.now_iso(),
         )
 
@@ -211,7 +226,7 @@ class BaselineCatalog:
 
         Returns:
             schema.BaselineCatalogEntry:
-                Validated entry record.
+                Validated entry record (`v0.1.0` or `v0.2.0`).
 
         Raises:
             artifacts.ArtifactError:
@@ -224,7 +239,6 @@ class BaselineCatalog:
             )
         payload = artifacts.Controller[dict[str, typing.Any]](
             entry_fp,
-            schema_id=schema.ENTRY_SCHEMA_ID,
         ).fetch()
         return schema.BaselineCatalogEntry.from_dict(payload)
 
@@ -234,10 +248,56 @@ class BaselineCatalog:
         for entry_fp in self._paths.list_entries():
             payload = artifacts.Controller[dict[str, typing.Any]](
                 entry_fp,
-                schema_id=schema.ENTRY_SCHEMA_ID,
             ).fetch()
             loaded.append(schema.BaselineCatalogEntry.from_dict(payload))
         return sorted(loaded, key=lambda item: (item.created_at, item.entry_id))
+
+    def resolve_entry_config(
+        self,
+        entry: schema.BaselineCatalogEntry,
+    ) -> dict[str, typing.Any]:
+        '''
+        Return the seedless resolved configuration for `entry`.
+
+        Uses `entry.resolved_config` directly on `v0.2.0+` entries and
+        falls back to the representative `RunRecord` on `v0.1.0` entries.
+
+        Args:
+            entry:
+                Loaded `BaselineCatalogEntry` instance.
+
+        Returns:
+            dict[str, typing.Any]:
+                Deep-copied seedless resolved `RootConfig` dictionary.
+
+        Raises:
+            artifacts.ArtifactError:
+                If neither `resolved_config` nor a readable
+                representative `RunRecord` is available.
+        '''
+        if isinstance(entry.resolved_config, dict):
+            return copy.deepcopy(entry.resolved_config)
+
+        run_rel = entry.representative_run.get('run_folder')
+        if not isinstance(run_rel, str) or not run_rel.strip():
+            raise artifacts.ArtifactError(
+                f'Catalog entry {entry.entry_id!r} lacks resolved_config and '
+                'representative run_folder'
+            )
+        run_folder = (self._paths.root / run_rel).resolve()
+        if not run_folder.is_dir():
+            raise artifacts.ArtifactError(
+                f'Representative run folder missing for entry '
+                f'{entry.entry_id!r}: {run_folder}'
+            )
+        run_paths = artifacts.SessionPaths.from_run_folder(run_folder)
+        rec = session.RunRecord.from_run(run_paths)
+        raw_cfg = rec.identity.get('config')
+        if not isinstance(raw_cfg, dict):
+            raise artifacts.ArtifactError(
+                f'RunRecord in {run_folder} lacks a valid config dictionary'
+            )
+        return session.strip_seed_from_config(dict(raw_cfg))
 
     def rebuild_index(self) -> dict[str, typing.Any]:
         '''
@@ -351,6 +411,50 @@ def select_representative(
 
 
 # ----- private helpers
+def _build_seed_runs(
+    records: typing.Sequence[
+        tuple[int, session.RunRecord, float, dict[str, float]]
+    ],
+    *,
+    chosen: SelectionCandidate,
+    catalog_root: pathlib.Path,
+) -> tuple[list[schema.CatalogSeedRun], dict[str, typing.Any]]:
+    '''Convert validated run records into `CatalogSeedRun` items.'''
+    seed_runs: list[schema.CatalogSeedRun] = []
+    representative_dict: dict[str, typing.Any] = {}
+    for seed, rec, val_score, eval_scores in records:
+        run_folder_rel = _to_rel_posix(
+            rec.run.effective_run_folder,
+            catalog_root,
+        )
+        ckpt_rel = rec.final_checkpoint_rel
+        assert ckpt_rel is not None
+        seed_run = schema.CatalogSeedRun(
+            seed=seed,
+            run_id=rec.run.run_id,
+            run_folder=run_folder_rel,
+            status=rec.status,
+            config_fingerprint=rec.config_fingerprint,
+            checkpoint=ckpt_rel,
+            selection_metric_value=val_score,
+            evaluation_metrics=eval_scores,
+            tracker_run_id=rec.tracker_run_id,
+            duration_sec=rec.duration_sec,
+        )
+        seed_runs.append(seed_run)
+        if seed == chosen.seed and rec.run.run_id == chosen.run_id:
+            representative_dict = {
+                'run_id': seed_run.run_id,
+                'run_folder': seed_run.run_folder,
+                'seed': seed_run.seed,
+                'selection_metric_value': seed_run.selection_metric_value,
+                'checkpoint': seed_run.checkpoint,
+                'tracker_run_id': seed_run.tracker_run_id,
+                'duration_sec': seed_run.duration_sec,
+            }
+    return seed_runs, representative_dict
+
+
 def _extract_track_mode(rec: session.RunRecord) -> str:
     '''Read monitor `track_mode` (`'max'` or `'min'`) from RunRecord.'''
     cfg = rec.identity.get('config')
@@ -440,24 +544,36 @@ def _load_and_validate_group(
                 f'Run {run_paths.run_id!r} missing final checkpoint file'
             )
 
-        cleaned_eval: dict[str, float] = {}
-        for metric_name in evaluation_metrics:
-            if metric_name not in raw_eval:
-                raise artifacts.ArtifactError(
-                    f'Run {run_paths.run_id!r} missing evaluation metric '
-                    f'{metric_name!r}'
-                )
-            score = float(raw_eval[metric_name])
-            if not math.isfinite(score):
-                raise artifacts.ArtifactError(
-                    f'Run {run_paths.run_id!r} has non-finite metric '
-                    f'{metric_name!r}: {score!r}'
-                )
-            cleaned_eval[metric_name] = score
-
+        cleaned_eval = _validate_eval_metrics(
+            run_paths.run_id,
+            raw_eval,
+            evaluation_metrics,
+        )
         records.append((seed, rec, float(val_score), cleaned_eval))
 
     return records
+
+
+def _validate_eval_metrics(
+    run_id: str | None,
+    raw_eval: dict[str, float],
+    evaluation_metrics: typing.Sequence[str],
+) -> dict[str, float]:
+    '''Validate requested finite evaluation metrics on a seed run.'''
+    cleaned_eval: dict[str, float] = {}
+    for metric_name in evaluation_metrics:
+        if metric_name not in raw_eval:
+            raise artifacts.ArtifactError(
+                f'Run {run_id!r} missing evaluation metric {metric_name!r}'
+            )
+        score = float(raw_eval[metric_name])
+        if not math.isfinite(score):
+            raise artifacts.ArtifactError(
+                f'Run {run_id!r} has non-finite metric '
+                f'{metric_name!r}: {score!r}'
+            )
+        cleaned_eval[metric_name] = score
+    return cleaned_eval
 
 
 def _summarize_metrics(

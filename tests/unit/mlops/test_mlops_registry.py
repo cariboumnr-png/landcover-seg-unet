@@ -293,6 +293,101 @@ def test_mlflow_nested_runs_and_publication_under_active_parent_run(
     assert fetched.run_id == run_id_b
 
 
+def test_register_forwards_sweep_lineage_tags_and_gates_regression(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: An anchor catalog entry (`iou=0.71`) and two promoted entries
+        (`regressed` with `iou=0.65` vs `improved` with `iou=0.79`)
+        carrying `supersedes` and `source_sweep` metadata.
+    When: Calling `register_unity_catalog_model` with
+        `require_improvement=True`.
+    Then: Skip the regressed entry with `'SKIPPED_NO_IMPROVEMENT'` and
+        publish the improved entry with `supersedes_entry_id` and
+        `source_sweep_*` governance tags (AC-9).
+    '''
+    setup = _create_catalog_fixture(
+        tmp_path,
+        entry_id='anchor_e0',
+        tracker_run_id='run-e0',
+    )
+    exp_root = setup['exp_root']
+    art_paths = artifacts.ArtifactPaths.from_exp_root(exp_root)
+    cat_mgr = study.BaselineCatalog(art_paths.catalog)
+
+    reg_run, _, _ = _create_completed_run(
+        exp_root=exp_root,
+        art_paths=art_paths,
+        tracker_run_id='run-regressed',
+    )
+    cat_mgr.append(
+        entry_id='cand_regressed',
+        baseline_name='tuned_reg',
+        spec_fingerprint='fp_reg',
+        comparison_class='tuning_experiment',
+        representative_policy='best_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(reg_run, {'iou': 0.65})],
+        supersedes='anchor_e0',
+        source_sweep={
+            'study_name': 'quick_s1',
+            'preset_name': 'quick',
+            'trial_number': 4,
+            'sweep_summary_fingerprint': 'swp_fp_1',
+        },
+    )
+
+    imp_run, _, _ = _create_completed_run(
+        exp_root=exp_root,
+        art_paths=art_paths,
+        tracker_run_id='run-improved',
+    )
+    cat_mgr.append(
+        entry_id='cand_improved',
+        baseline_name='tuned_imp',
+        spec_fingerprint='fp_imp',
+        comparison_class='tuning_experiment',
+        representative_policy='best_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(imp_run, {'iou': 0.79})],
+        supersedes='anchor_e0',
+        source_sweep={
+            'study_name': 'quick_s1',
+            'preset_name': 'quick',
+            'trial_number': 7,
+            'sweep_summary_fingerprint': 'swp_fp_1',
+        },
+    )
+
+    calls: dict[str, typing.Any] = {}
+    _install_mock_mlflow(monkeypatch, calls)
+
+    skipped = mlops.register_unity_catalog_model(
+        exp_root=exp_root,
+        entry_id='cand_regressed',
+        require_improvement=True,
+    )
+    assert skipped == 'SKIPPED_NO_IMPROVEMENT'
+    assert 'register_tags' not in calls
+
+    published = mlops.register_unity_catalog_model(
+        exp_root=exp_root,
+        entry_id='cand_improved',
+        require_improvement=True,
+    )
+    assert published.version == '1'
+    reg_tags = calls['register_tags']
+    assert reg_tags['comparison_class'] == 'tuning_experiment'
+    assert reg_tags['supersedes_entry_id'] == 'anchor_e0'
+    assert reg_tags['source_sweep_study'] == 'quick_s1'
+    assert reg_tags['source_sweep_preset'] == 'quick'
+    assert reg_tags['source_trial_number'] == '7'
+    assert reg_tags['sweep_summary_fingerprint'] == 'swp_fp_1'
+
+
 # ----- private helpers
 def _install_mock_mlflow(
     monkeypatch: pytest.MonkeyPatch,

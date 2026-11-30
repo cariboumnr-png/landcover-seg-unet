@@ -37,18 +37,16 @@ Public APIs:
 '''
 
 # standard imports
-import json
 import os
 import pathlib
-import shutil
 import typing
 # third-party imports
 import optuna
 import pandas
 # local imports
 import landseg.artifacts as artifacts
+import landseg.configs as configs
 import landseg.runtime as runtime
-import landseg.session as session
 import landseg.study as study
 
 
@@ -278,23 +276,23 @@ def resolve_optuna_storage(
     return fallback
 
 
-def sync_optuna_study(
+def sync_optuna_study(  # pylint: disable=too-many-arguments
     study_name: str,
     exp_root: str | pathlib.Path | None = None,
     *,
     output_dpath: str | pathlib.Path | None = None,
+    sweeps_dpath: str | pathlib.Path | None = None,
+    config: configs.RootConfig | None = None,
     storage: str | None = None,
-    top_k: int = 5,
+    top_k: int | None = None,
     dbutils: typing.Any = None,
 ) -> dict[str, typing.Any]:
     '''
     Synchronize Optuna sweep study artifacts to persistent storage.
 
-    When running on Databricks, Optuna SQLite trial databases reside on
-    driver-local scratch storage (`/tmp/optuna.db`) to avoid FUSE POSIX
-    locking failures on UC Volumes. This utility persists the final
-    study trials dataframe, summary metrics, and best trial checkpoints
-    to the persistent experiment root volume tier.
+    Persists a canonical `SweepSummary` (`sweep_summary/v0.1.0`) and
+    `trials.csv` through `artifacts.SweepPaths` without writing
+    uncataloged single-trial checkpoints (`AC-1`).
 
     Args:
         study_name:
@@ -302,125 +300,64 @@ def sync_optuna_study(
         exp_root:
             Optional persistent experiment root directory.
         output_dpath:
-            Optional explicit persistent output destination directory.
+            Optional parent artifacts destination directory.
+        sweeps_dpath:
+            Optional explicit `SweepPaths` root directory override.
+        config:
+            Optional sweep `RootConfig` providing base config and anchor
+            context.
         storage:
             Optional Optuna storage connection URI.
         top_k:
-            Number of top trials to rank in summary.
+            Optional limit on ranked trials (`None` retains all
+            completed trials).
         dbutils:
             Optional explicit `dbutils` handle.
 
     Returns:
         dict[str, typing.Any]:
             Summary dictionary recording persisted artifact paths and
-            metrics.
+            best-trial metrics.
     '''
-    if output_dpath is not None:
-        target_dest = pathlib.Path(output_dpath)
-    else:
-        resolved_root = resolve_exp_root(exp_root, dbutils=dbutils)
-        target_dest = resolved_root / 'artifacts'
-    resolved_storage = resolve_optuna_storage(storage, dbutils=dbutils)
-
-    # Load Optuna study from scratch or remote storage
-    _study = optuna.load_study(study_name=study_name, storage=resolved_storage)
-
-    # Prepare persistent volume destination
-    sweeps_dir = target_dest / 'sweeps' / study_name
-    sweeps_dir.mkdir(parents=True, exist_ok=True)
-    checkpoints_dir = target_dest / 'checkpoints'
-    checkpoints_dir.mkdir(parents=True, exist_ok=True)
-
-    # 1. Rank top completed trials
-    is_minimize = (
-        getattr(_study, 'direction', None)
-        == optuna.study.StudyDirection.MINIMIZE
+    sweep_paths, resolved_root = _resolve_sync_sweep_paths(
+        exp_root=exp_root,
+        output_dpath=output_dpath,
+        sweeps_dpath=sweeps_dpath,
+        config=config,
+        dbutils=dbutils,
     )
-    ranked = study.rank_trials(
+    resolved_storage = resolve_optuna_storage(storage, dbutils=dbutils)
+    loaded_study = optuna.load_study(
         study_name=study_name,
         storage=resolved_storage,
+    )
+    effective_cfg = _build_sync_config(
+        study_name=study_name,
+        resolved_storage=resolved_storage,
+        loaded_study=loaded_study,
+        config=config,
+        resolved_root=resolved_root,
+    )
+
+    summary = study.build_sweep_summary(
+        loaded_study,
+        effective_cfg,
+        sweeps_root=sweep_paths.root,
         top_k=top_k,
-        ascending=is_minimize,
     )
-
-    # 2. Export trial summary metadata JSON
-    best_value = None
-    best_params = {}
-    best_trial_num = None
-    best_run_folder = None
-    selection_metric = None
-    try:
-        best_trial = _study.best_trial
-        best_value = float(best_trial.value) if best_trial.value is not None else None
-        best_params = dict(best_trial.params)
-        best_trial_num = int(best_trial.number)
-        best_run_folder = best_trial.user_attrs.get('run_folder')
-        selection_metric = best_trial.user_attrs.get('selection_metric')
-    except ValueError:
-        pass
-
-    summary_data = {
-        'study_name': study_name,
-        'storage': resolved_storage,
-        'selection_metric': selection_metric,
-        'total_trials': len(_study.trials),
-        'best_trial_number': best_trial_num,
-        'best_value': best_value,
-        'best_params': best_params,
-        'top_trials': ranked,
-    }
-
-    summary_file = sweeps_dir / f'{study_name}_summary.json'
-    with open(summary_file, 'w', encoding='utf-8') as f:
-        json.dump(summary_data, f, indent=2)
-
-    # 3. Export complete trials dataframe (CSV / Parquet)
-    trials_csv = sweeps_dir / f'{study_name}_trials.csv'
-    try:
-        df = _study.trials_dataframe()
-        df.to_csv(trials_csv, index=False)
-    except Exception:  # pylint: disable=broad-exception-caught
-        trials_csv = None
-
-    # 4. Resolve and sync best trial checkpoint to persistent volume
-    best_ckpt_dest = None
-    if isinstance(best_run_folder, str) and best_run_folder:
-        run_dpath = pathlib.Path(best_run_folder)
-        if run_dpath.is_dir():
-            trial_run = artifacts.SessionPaths.from_run_folder(run_dpath)
-            src_ckpt = session.CheckpointCatalog.from_run(trial_run).final
-            dest_ckpt = checkpoints_dir / f'{study_name}_best.pt'
-            try:
-                shutil.copy2(src_ckpt, dest_ckpt)
-                best_ckpt_dest = str(dest_ckpt)
-            except OSError:
-                best_ckpt_dest = str(src_ckpt)
-
-    print(
-        f'[SWEEP SYNC] Optuna study {study_name!r} successfully synchronized:\n'
-        f'- Total trials: {len(_study.trials)} | Best value: {best_value}\n'
-        f'- Summary persisted: {summary_file}\n'
-        f'- Trials table: {trials_csv}'
+    written = study.persist_sweep_artifacts(summary, loaded_study, sweep_paths)
+    return _format_sync_response(
+        summary,
+        resolved_storage=resolved_storage,
+        written=written,
     )
-    if best_ckpt_dest:
-        print(f'- Best trial checkpoint: {best_ckpt_dest}')
-
-    return {
-        'study_name': study_name,
-        'storage': resolved_storage,
-        'total_trials': len(_study.trials),
-        'best_value': best_value,
-        'best_params': best_params,
-        'summary_file': str(summary_file),
-        'trials_csv': str(trials_csv) if trials_csv else None,
-        'best_checkpoint': best_ckpt_dest,
-    }
 
 
 def load_study_trials(
     exp_root: str | pathlib.Path | None = None,
     study_name: str = 'study_base_test',
     *,
+    sweeps_dpath: str | pathlib.Path | None = None,
     dbutils: typing.Any = None,
 ) -> typing.Any:
     '''
@@ -431,30 +368,125 @@ def load_study_trials(
             Optional experiment root directory.
         study_name:
             Identifier of the study to load.
+        sweeps_dpath:
+            Optional explicit `SweepPaths` directory override.
         dbutils:
             Optional explicit `dbutils` handle.
 
     Returns:
         typing.Any:
-            Loaded `pandas.DataFrame` trials table or parsed summary
-            dictionary.
+            Loaded `pandas.DataFrame` trials table or parsed
+            `SweepSummary` dictionary.
 
     Raises:
         FileNotFoundError:
             If neither study trials CSV nor summary JSON exists.
     '''
-    resolved_root = resolve_exp_root(exp_root, dbutils=dbutils)
-    sweeps_dir = resolved_root / 'artifacts' / 'sweeps' / study_name
-    csv_path = sweeps_dir / f'{study_name}_trials.csv'
-    json_path = sweeps_dir / f'{study_name}_summary.json'
+    sweep_paths = (
+        artifacts.SweepPaths(pathlib.Path(sweeps_dpath))
+        if sweeps_dpath is not None
+        else artifacts.ArtifactPaths.from_exp_root(
+            resolve_exp_root(exp_root, dbutils=dbutils)
+        ).sweeps
+    )
+    csv_path = sweep_paths.trials_table(study_name)
+    json_path = sweep_paths.summary(study_name)
 
     if csv_path.is_file():
         return pandas.read_csv(csv_path)
 
     if json_path.is_file():
-        with open(json_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
+        return study.load_sweep_summary(sweep_paths, study_name).as_dict
 
     raise FileNotFoundError(
-        f'No persisted study records found for {study_name!r} under {sweeps_dir}'
+        f'No persisted study records found for {study_name!r} under '
+        f'{sweep_paths.study_dir(study_name)}'
     )
+
+
+# ----- private helpers
+def _resolve_sync_sweep_paths(
+    *,
+    exp_root: str | pathlib.Path | None,
+    output_dpath: str | pathlib.Path | None,
+    sweeps_dpath: str | pathlib.Path | None,
+    config: configs.RootConfig | None,
+    dbutils: typing.Any,
+) -> tuple[artifacts.SweepPaths, pathlib.Path | None]:
+    '''Resolve destination `SweepPaths` and optional `exp_root`.'''
+    if sweeps_dpath is not None:
+        return artifacts.SweepPaths(pathlib.Path(sweeps_dpath)), None
+    if output_dpath is not None:
+        return artifacts.SweepPaths.from_artifacts_dir(output_dpath), None
+    if config is not None:
+        try:
+            return artifacts.ArtifactPaths.from_config(config).sweeps, None
+        except ValueError:
+            pass
+    resolved_root = resolve_exp_root(exp_root, dbutils=dbutils)
+    return (
+        artifacts.ArtifactPaths.from_exp_root(resolved_root).sweeps,
+        resolved_root,
+    )
+
+
+def _build_sync_config(
+    *,
+    study_name: str,
+    resolved_storage: str,
+    loaded_study: optuna.Study,
+    config: configs.RootConfig | None,
+    resolved_root: pathlib.Path | None,
+) -> configs.RootConfig:
+    '''Prepare a `RootConfig` aligned with `loaded_study` attributes.'''
+    if config is not None:
+        return config
+    cfg = configs.RootConfig(command='study-sweep')
+    if resolved_root is not None:
+        cfg.execution.exp_root = str(resolved_root)
+    cfg.study.sweep.study_name = study_name
+    cfg.study.sweep.storage = resolved_storage
+    attrs = loaded_study.user_attrs
+    if isinstance(attrs.get('preset_name'), str):
+        cfg.study.sweep.preset_name = str(attrs['preset_name'])
+    if isinstance(attrs.get('selection_metric'), str):
+        cfg.study.sweep.selection_metric = str(attrs['selection_metric'])
+    if attrs.get('direction') in ('minimize', 'maximize'):
+        cfg.study.sweep.direction = str(attrs['direction'])
+    if isinstance(attrs.get('baseline_entry_id'), str):
+        cfg.study.sweep.baseline_entry_id = str(attrs['baseline_entry_id'])
+    return cfg
+
+
+def _format_sync_response(
+    summary: study.SweepSummary,
+    *,
+    resolved_storage: str,
+    written: typing.Mapping[str, pathlib.Path | None],
+) -> dict[str, typing.Any]:
+    '''Print synchronization banner and return summary metadata.'''
+    summary_fp = written['summary']
+    trials_fp = written['trials_table']
+    best_trial = summary.best_trial
+    print(
+        f'[SWEEP SYNC] Optuna study {summary.study_name!r} synchronized:\n'
+        f'- Total trials: {summary.trial_counts["total"]} | '
+        f'Best value: {best_trial["value"] if best_trial else None}\n'
+        f'- Summary persisted: {summary_fp}\n'
+        f'- Trials table: {trials_fp}'
+    )
+    return {
+        'study_name': summary.study_name,
+        'storage': resolved_storage,
+        'total_trials': summary.trial_counts['total'],
+        'best_trial_number': (
+            best_trial['trial_number'] if best_trial is not None else None
+        ),
+        'best_value': best_trial['value'] if best_trial is not None else None,
+        'best_params': (
+            dict(best_trial['params']) if best_trial is not None else {}
+        ),
+        'baseline_anchor': summary.baseline_anchor,
+        'summary_file': str(summary_fp) if summary_fp is not None else None,
+        'trials_csv': str(trials_fp) if trials_fp is not None else None,
+    }

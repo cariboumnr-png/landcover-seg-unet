@@ -28,6 +28,7 @@ import sys
 import pytest
 # local imports
 import landseg.adapters.api.configurators as configurators
+import landseg.artifacts as artifacts
 import landseg.configs.schema.base as cfg_base
 
 
@@ -597,3 +598,92 @@ def test_study_baseline_configurator_does_not_import_optuna_or_study():
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_study_sweep_and_baseline_linkage_configurators(tmp_path):
+    '''
+    Given: A persisted catalog entry and `StudySweepConfigurator` /
+        `StudyBaselineConfigurator`.
+    When: Hydrating via `from_baseline_entry` (with fluent overrides)
+        and configuring promotion via `set_sweep_source`.
+    Then: Hydrate baseline sections without clobbering subsequent
+        `.set_*()` calls and validate promotion linkage (AC-2, AC-10).
+    '''
+    exp_root = tmp_path / 'exp_link'
+    art = artifacts.ArtifactPaths.from_exp_root(exp_root)
+    art.catalog.init_folders()
+    art.data_preparation.root.mkdir(parents=True, exist_ok=True)
+    art.session.root.mkdir(parents=True, exist_ok=True)
+
+    src_cfg = configurators.StudyBaselineConfigurator(
+        experiment_root=exp_root,
+    ).set_model(
+        body='unetpp',
+        bottleneck='conv',
+        base_channel=32,
+    ).set_data_loading(
+        batch_size=16,
+        patch_size=128,
+    ).set_runtime(
+        max_epochs=10,
+        active_heads=None,
+        patience_epoch=None,
+        track_heads=None,
+    ).running_root_config
+
+    artifacts.Controller[dict](
+        art.catalog.entry_fpath('entry_a1'),
+        schema_id='baseline_catalog_entry/v0.2.0',
+    ).persist({
+        'schema_id': 'baseline_catalog_entry/v0.2.0',
+        'entry_id': 'entry_a1',
+        'selection_metric': 'gem',
+        'representative_run': {'seed': 44},
+        'resolved_config': src_cfg.as_dict,
+    })
+
+    sweep_builder = configurators.StudySweepConfigurator.from_baseline_entry(
+        'entry_a1',
+        experiment_root=exp_root,
+        seed=7,
+    ).set_data_loading(
+        batch_size=32,
+        patch_size=128,
+    ).set_runtime(
+        max_epochs=3,
+        active_heads=None,
+        patience_epoch=None,
+        track_heads=None,
+    )
+    sweep_root = sweep_builder.running_root_config
+    assert sweep_root.study.sweep.baseline_entry_id == 'entry_a1'
+    assert sweep_root.study.sweep.inherit_baseline is False
+    assert sweep_root.study.sweep.seed == 7
+    assert sweep_root.study.sweep.selection_metric == 'gem'
+    assert sweep_root.models.model_body == 'unetpp'
+    assert sweep_root.models.unet_backbone_config.body.base_ch == 32
+    assert sweep_root.session.seed == 44
+    # Subsequent fluent override is preserved (not clobbered!)
+    assert sweep_root.session.dataloader.batch_size == 32
+    assert sweep_root.session.orchestration.single_phase.num_epochs == 3
+
+    promo_builder = configurators.StudyBaselineConfigurator(
+        experiment_root=exp_root,
+    ).set_baseline(
+        'unetpp_promoted',
+        comparison_class='tuning_experiment',
+    ).set_sweep_source(
+        'quick_s1',
+        trial_number=2,
+        use_trial_schedule=True,
+    ).set_runtime(
+        max_epochs=12,
+        active_heads=None,
+        patience_epoch=None,
+        track_heads=None,
+    )
+    promo_root = promo_builder.running_root_config
+    assert promo_root.study.baseline.comparison_class == 'tuning_experiment'
+    assert promo_root.study.baseline.source_sweep_study == 'quick_s1'
+    assert promo_root.study.baseline.source_trial_number == 2
+    assert promo_root.study.baseline.use_trial_schedule is True

@@ -25,6 +25,7 @@
 
 # standard imports
 import pathlib
+import shutil
 import types
 import typing
 # third-party imports
@@ -262,6 +263,132 @@ def test_extract_eval_metrics_validation():
         study_baseline._extract_eval_metrics(payload, ['iou', 'nonexistent'])
 
 
+# ----- candidate promotion tests (AC-3 / AC-5)
+def test_run_baseline_promotes_sweep_trial_without_live_optuna_db(
+    tmp_path,
+    monkeypatch,
+):
+    '''
+    Given: An anchor baseline (`anchor_01`, `num_epochs=1`), a 2-trial
+        sweep persisted to `SweepPaths`, and deleted `optuna.db` + trial
+        run folders.
+    When: Running `study.run_baseline` with `source_sweep_study` set.
+    Then: Reconstruct winning trial params via `SweepSummary`, preserve
+        confirmation epoch schedule (`num_epochs=8`), auto-link
+        `supersedes='anchor_01'`, and record `source_sweep` (AC-5).
+    '''
+    monkeypatch.setattr(baseline_runner.runtime, 'is_git_dirty', lambda: False)
+    anchor_cfg = _make_baseline_config(tmp_path, seeds=[42, 43])
+    anchor_entry = study.run_baseline(
+        anchor_cfg,
+        lambda c: _write_fake_completed_run(c, val_score=0.60),
+        lambda _cfg, _ckpt: {'iou': 0.58, 'gem': 0.52},
+        entry_id='anchor_01',
+    )
+
+    exp_root = tmp_path / 'exp'
+    db_fpath = tmp_path / 'ephemeral_optuna.db'
+    trial_scratch = tmp_path / 'trial_scratch_runs'
+    _persist_anchored_sweep_fixture(
+        exp_root=exp_root,
+        anchor_entry_id=anchor_entry.entry_id,
+        catalog_dpath=pathlib.Path(anchor_cfg.study.baseline.catalog_dpath or ''),
+        db_fpath=db_fpath,
+        trial_results_root=trial_scratch,
+    )
+
+    # Simulate ephemeral Databricks `/tmp/optuna.db` & scratch cleanup (AC-5)
+    db_fpath.unlink()
+    shutil.rmtree(trial_scratch)
+
+    promo_cfg = _make_baseline_config(tmp_path, seeds=[42, 43])
+    promo_cfg.models.model_body = 'unet'
+    promo_cfg.session.orchestration.single_phase.num_epochs = 8
+    promo_cfg.study.baseline.name = 'unet_promoted'
+    promo_cfg.study.baseline.comparison_class = 'tuning_experiment'
+    promo_cfg.study.baseline.source_sweep_study = 'sweep_promo'
+
+    seen_lrs: list[float] = []
+    seen_epochs: list[int] = []
+
+    def promo_runner(seed_cfg: configs.RootConfig) -> artifacts.SessionPaths:
+        seen_lrs.append(seed_cfg.session.engine_optim.lr)
+        seen_epochs.append(
+            seed_cfg.session.orchestration.single_phase.num_epochs
+        )
+        return _write_fake_completed_run(seed_cfg, val_score=0.78)
+
+    promoted_entry = study.run_baseline(
+        promo_cfg,
+        promo_runner,
+        lambda _cfg, _ckpt: {'iou': 0.72, 'gem': 0.66},
+        entry_id='promoted_01',
+    )
+    assert seen_epochs == [8, 8]
+    assert len(set(seen_lrs)) == 1
+    assert promoted_entry.supersedes == 'anchor_01'
+    assert promoted_entry.comparison_class == 'tuning_experiment'
+    assert promoted_entry.source_sweep is not None
+    assert promoted_entry.source_sweep['study_name'] == 'sweep_promo'
+    assert promoted_entry.source_sweep['anchor_entry_id'] == 'anchor_01'
+
+    # `use_trial_schedule=True` adopts trial's 2-epoch schedule & explicit trial #0
+    promo_cfg.study.baseline.use_trial_schedule = True
+    promo_cfg.study.baseline.source_trial_number = 0
+    hydrated, src_meta = study.resolve_promoted_baseline_config(promo_cfg)
+    assert hydrated.session.orchestration.single_phase.num_epochs == 2
+    assert src_meta is not None and src_meta['trial_number'] == 0
+
+
+def test_resolve_promoted_baseline_config_rejects_parity_violations(
+    tmp_path,
+    monkeypatch,
+):
+    '''
+    Given: A persisted `SweepSummary` under `exp_root`.
+    When: Promoting with nonexistent trial, mismatched metric, or mutated
+        prepared dataset splits.
+    Then: Fail fast with `ArtifactError` before training (AC-3).
+    '''
+    monkeypatch.setattr(baseline_runner.runtime, 'is_git_dirty', lambda: False)
+    anchor_cfg = _make_baseline_config(tmp_path, seeds=[42])
+    anchor_entry = study.run_baseline(
+        anchor_cfg,
+        lambda c: _write_fake_completed_run(c, val_score=0.60),
+        lambda _cfg, _ckpt: {'iou': 0.58, 'gem': 0.52},
+        entry_id='anchor_p',
+    )
+    _persist_anchored_sweep_fixture(
+        exp_root=tmp_path / 'exp',
+        anchor_entry_id=anchor_entry.entry_id,
+        catalog_dpath=pathlib.Path(anchor_cfg.study.baseline.catalog_dpath or ''),
+        db_fpath=tmp_path / 'p.db',
+        trial_results_root=tmp_path / 'p_runs',
+    )
+
+    bad_trial_cfg = _make_baseline_config(tmp_path, seeds=[42])
+    bad_trial_cfg.study.baseline.source_sweep_study = 'sweep_promo'
+    bad_trial_cfg.study.baseline.source_trial_number = 99
+    with pytest.raises(artifacts.ArtifactError, match='Completed trial 99'):
+        study.resolve_promoted_baseline_config(bad_trial_cfg)
+
+    bad_metric_cfg = _make_baseline_config(tmp_path, seeds=[42])
+    bad_metric_cfg.study.baseline.source_sweep_study = 'sweep_promo'
+    bad_metric_cfg.study.baseline.selection_metric = 'gem'
+    with pytest.raises(artifacts.ArtifactError, match='selection_metric'):
+        study.resolve_promoted_baseline_config(bad_metric_cfg)
+
+    splits_fp = (
+        tmp_path / 'exp' / 'artifacts' / 'prepared_data'
+        / 'block_splits_prepared.json'
+    )
+    artifacts.Controller[dict](splits_fp).persist({'train': ['changed']})
+    bad_data_cfg = _make_baseline_config(tmp_path, seeds=[42], reset_prep=False)
+    bad_data_cfg.study.baseline.source_sweep_study = 'sweep_promo'
+    with pytest.raises(artifacts.ArtifactError, match='data_identity'):
+        study.resolve_promoted_baseline_config(bad_data_cfg)
+
+
 # ----- private helpers
 def _make_baseline_config(
     tmp_path: pathlib.Path,
@@ -269,23 +396,25 @@ def _make_baseline_config(
     seeds: list[int] | None = None,
     allow_dirty: bool = True,
     mode: str = 'continuous',
+    reset_prep: bool = True,
 ) -> configs.RootConfig:
     '''Build a validated `study-baseline` RootConfig in `tmp_path`.'''
     exp_root = tmp_path / 'exp'
     prep_root = exp_root / 'artifacts' / 'prepared_data'
     prep_root.mkdir(parents=True, exist_ok=True)
-    artifacts.Controller[dict](prep_root / 'report.json').persist({
-        'status': 'SUCCESS'
-    })
-    splits_fp = prep_root / 'block_splits_prepared.json'
-    artifacts.Controller[dict](splits_fp).persist({
-        'train': ['b0'],
-        'val': ['b1'],
-        'test': ['b2'],
-    })
-    artifacts.Controller[dict](prep_root / 'schema.json').persist({
-        'schema_id': 'dataset_schema/v1',
-    })
+    if reset_prep:
+        artifacts.Controller[dict](prep_root / 'report.json').persist({
+            'status': 'SUCCESS'
+        })
+        splits_fp = prep_root / 'block_splits_prepared.json'
+        artifacts.Controller[dict](splits_fp).persist({
+            'train': ['b0'],
+            'val': ['b1'],
+            'test': ['b2'],
+        })
+        artifacts.Controller[dict](prep_root / 'schema.json').persist({
+            'schema_id': 'dataset_schema/v1',
+        })
 
     schema = omegaconf.OmegaConf.structured(configs.RootConfig)
     schema.command = 'study-baseline'
@@ -351,3 +480,75 @@ def _write_fake_completed_run(
         completed_at='2026-01-01T00:01:00',
     )
     return run_paths
+
+
+def _persist_anchored_sweep_fixture(
+    *,
+    exp_root: pathlib.Path,
+    anchor_entry_id: str,
+    catalog_dpath: pathlib.Path,
+    db_fpath: pathlib.Path,
+    trial_results_root: pathlib.Path,
+) -> study.SweepSummary:
+    '''Run a synthetic 2-trial anchored sweep and persist `SweepSummary`.'''
+    sweep_cfg = configs.RootConfig(command='study-sweep')
+    sweep_cfg.execution.exp_root = str(exp_root)
+    sweep_cfg.data.preparation.output_dpath = str(
+        exp_root / 'artifacts' / 'prepared_data'
+    )
+    sweep_cfg.session.output_dpath = str(trial_results_root)
+    sweep_cfg.session.orchestration.single_phase.num_epochs = 2
+    sweep_cfg.study.sweep.study_name = 'sweep_promo'
+    sweep_cfg.study.sweep.storage = f'sqlite:///{db_fpath.as_posix()}'
+    sweep_cfg.study.sweep.preset_name = 'base'
+    sweep_cfg.study.sweep.n_trials = 2
+    sweep_cfg.study.sweep.baseline_entry_id = anchor_entry_id
+    sweep_cfg.study.sweep.catalog_dpath = str(catalog_dpath)
+
+    scores = [0.64, 0.79]
+    idx = {'i': 0}
+
+    def builder(_trial_cfg: configs.RootConfig):
+        run = artifacts.SessionPaths.allocate_run(
+            trial_results_root
+        ).init_pipeline_folders()
+        score = scores[idx['i']]
+        idx['i'] += 1
+
+        def runner():
+            last_pt = run.last_checkpoint('s')
+            last_pt.write_bytes(b'last')
+            best_pt = run.best_checkpoint('s')
+            best_pt.write_bytes(b'best')
+            cat = session.CheckpointCatalog(run=run)
+            cat.record_save(
+                's',
+                last_fpath=last_pt,
+                epoch=1,
+                best_fpath=best_pt,
+                metric=score,
+            )
+            cat.mark_phase_completed('s')
+            cat.persist()
+            yield types.SimpleNamespace(
+                val_metrics_value=score,
+                epoch_in_phase=1,
+                as_dict={'epoch_in_phase': 1},
+            )
+
+        return run.step_results, runner
+
+    opt_study = study.run_sweep(builder, sweep_cfg)
+    art = artifacts.ArtifactPaths.from_config(sweep_cfg)
+    summary = study.build_sweep_summary(
+        opt_study,
+        sweep_cfg,
+        sweeps_root=art.sweeps.root,
+    )
+    study.persist_sweep_artifacts(summary, opt_study, art.sweeps)
+    backend = getattr(opt_study._storage, '_backend', opt_study._storage)
+    engine = getattr(backend, 'engine', None)
+    if engine is not None:
+        engine.dispose()
+    del opt_study
+    return summary

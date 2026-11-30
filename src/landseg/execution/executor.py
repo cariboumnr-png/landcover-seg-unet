@@ -74,7 +74,7 @@ def execute_command(root_config: configs.RootConfig) -> typing.Any:
             workflows.execute_e2e_experiment(root_config)
 
         case 'study-analysis':
-            workflows.execute_study_analysis(root_config)
+            results = workflows.execute_study_analysis(root_config)
 
         case 'study-baseline':
             results = workflows.execute_study_baseline(root_config)

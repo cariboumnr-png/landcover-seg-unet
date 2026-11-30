@@ -242,10 +242,10 @@ src/landseg/
 |   `-- preview.py                Inférence d'aperçu et sélection de bloc représentatif
 |
 |-- study/
-|   |-- analysis/                 Helpers d'analyse de trials/resultats
-|   |-- baseline/                 Exécution et reprise d'études de référence multi-graines
-|   |-- catalog/                  Catalogue en ajout seul de modèles de référence et sélection
-|   `-- sweep/                    Objectif Optuna, config et optimisation
+|   |-- analysis/                 Enveloppes SweepSummary et classement/analyse Pareto des essais
+|   |-- baseline/                 Exécution, reprise et promotion d'études de référence multi-graines
+|   |-- catalog/                  Catalogue en ajout seul (v0.2.0) et comparaison d'entrées
+|   `-- sweep/                    Sweeps Optuna ancrés sur référence, préréglages et rejeu FixedTrial
 |
 |-- testing/
 |   |-- fixtures/                 Fixtures simulées de rasters synthétiques et jeux de données

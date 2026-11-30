@@ -75,8 +75,8 @@ execution tiers (see
 | [`00_raster_mosaic.ipynb`](00_raster_mosaic.ipynb) | Multi-tile / cross-UTM mosaicking | GDAL Virtual Raster (`.vrt`) assembly without pixel duplication, cross-projection warping into `EPSG:3161`. |
 | [`01_data_preparation.ipynb`](01_data_preparation.ipynb) | End-to-end data preparation | Spatial world grid generation, data harmonization ETL, multi-batch ingestion, feature channel selection, and splitting. |
 | [`02_model_train.ipynb`](02_model_train.ipynb) | Single-run model training | `TrainingSessionConfigurator`, explicit `seed`/`deterministic` controls, in-cell telemetry, qualitative segmentation previews, interruption safety, and `RunRecord` inspection. |
-| [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Reproducible multi-seed baselines | `StudyBaselineConfigurator`, multi-seed execution, strict held-out test evaluation, append-only `BaselineCatalog` archival, and governed Unity Catalog publication. |
-| [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Hyperparameter study sweeps | `StudySweepConfigurator` backed by Optuna, two-tiered storage (driver `/tmp/` vs Unity Catalog Volumes) to prevent distributed locking failures. |
+| [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Reproducible multi-seed baselines & candidate promotion | `StudyBaselineConfigurator`, multi-seed execution, optional sweep candidate promotion (`source_sweep_study`), strict held-out test evaluation, append-only `BaselineCatalog` (`v0.2.0`) archival, and gated Unity Catalog publication. |
+| [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Baseline-anchored hyperparameter study sweeps | `StudySweepConfigurator` (`from_baseline_entry`) backed by Optuna, two-tiered storage (driver `/tmp/` vs Unity Catalog Volumes), and relocatable `SweepSummary` (`v0.1.0`) persistence. |
 
 ---
 
@@ -113,10 +113,12 @@ flowchart LR
     T3["01_data_ingestion<br><i>Tiling & Ingestion</i>"]
     T4["01_data_preparation<br><i>Schemes & Splits</i>"]
     T5["02_model_train<br><i>Single-Seed Train</i>"]
-    T6["03_study_baseline<br><i>Baseline & Publish</i>"]
+    T6["03a_study_baseline<br><i>Anchor Baseline</i>"]
+    T7["03b_study_sweep<br><i>Anchored Sweep</i>"]
+    T8["03c_study_baseline_promote<br><i>Promote & Publish</i>"]
 
     T1 --> T2 --> T3 --> T4 --> T5
-    T4 --> T6
+    T4 --> T6 --> T7 --> T8
 ```
 
 Example Databricks Workflow task configuration snippet:
@@ -172,7 +174,7 @@ tasks:
         seed: "42"
         deterministic: "false"
 
-  - task_key: 03_study_baseline
+  - task_key: 03a_study_baseline
     depends_on:
       - task_key: 01_data_preparation
     notebook_task:
@@ -185,6 +187,36 @@ tasks:
         deterministic: "false"
         comparison_class: "data_baseline"
         register_model: "true"
+        catalog: "main"
+        schema: "landcover"
+        model_name: "landseg_unet"
+
+  - task_key: 03b_study_sweep
+    depends_on:
+      - task_key: 03a_study_baseline
+    notebook_task:
+      notebook_path: notebooks/03_study_sweep.ipynb
+      base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01"
+        baseline_entry_id: "{{tasks.03a_study_baseline.values.entry_id}}"
+        max_epochs: "5"
+        seed: "42"
+
+  - task_key: 03c_study_baseline_promote
+    depends_on:
+      - task_key: 03b_study_sweep
+    notebook_task:
+      notebook_path: notebooks/03_study_baseline.ipynb
+      base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01"
+        baseline_name: "baseline_unet_tuned_v1"
+        seeds: "42,43,44"
+        comparison_class: "tuning_experiment"
+        source_sweep_study: "study_base_test"
+        register_model: "true"
+        require_improvement: "true"
         catalog: "main"
         schema: "landcover"
         model_name: "landseg_unet"

@@ -27,7 +27,9 @@ import pathlib
 import optuna
 import pytest
 # local imports
+import landseg.artifacts as artifacts
 import landseg.mlops as mlops
+import landseg.session as session
 
 
 # Helper fake classes for testing Databricks widgets
@@ -220,18 +222,19 @@ def test_sync_optuna_study_decoupled_output_dpath(tmp_path: pathlib.Path):
 
     assert summary['study_name'] == study_name
     assert (dest_dir / 'sweeps' / study_name).is_dir()
-    assert (dest_dir / 'checkpoints').is_dir()
+    assert not (dest_dir / 'checkpoints').exists()
 
 
-def test_sync_optuna_study_copies_best_trial_checkpoint(tmp_path: pathlib.Path):
+def test_sync_optuna_study_persists_canonical_summary_without_orphan_ckpt(
+    tmp_path: pathlib.Path,
+):
     '''
     Given: Optuna study trials with `run_folder` attrs and catalogs.
     When: Calling `sync_optuna_study`.
-    Then: Copy the best trial final checkpoint via `CheckpointCatalog`.
+    Then: Persist `sweep_summary/v0.1.0` via `SweepPaths` with
+        relocatable `run_folder`s and write no orphan `*_best.pt` copy
+        (AC-1).
     '''
-    import landseg.artifacts as artifacts
-    import landseg.session as session
-
     study_name = 'test_sweep_ckpt_sync'
     storage_uri = f'sqlite:///{tmp_path / "sweep.db"}'
     exp_root = tmp_path / 'exp'
@@ -241,6 +244,7 @@ def test_sync_optuna_study_copies_best_trial_checkpoint(tmp_path: pathlib.Path):
         storage=storage_uri,
         direction='maximize',
     )
+    study.set_user_attr('selection_metric', 'iou')
 
     scores = [0.55, 0.88]
 
@@ -274,11 +278,26 @@ def test_sync_optuna_study_copies_best_trial_checkpoint(tmp_path: pathlib.Path):
         exp_root=exp_root,
         storage=storage_uri,
     )
-    copied = pathlib.Path(summary['best_checkpoint'])
-    assert copied.is_file()
-    assert copied.read_bytes() == b'weights-0.88'
-    saved_summary = pathlib.Path(summary['summary_file']).read_text('utf-8')
+    assert 'best_checkpoint' not in summary
+    assert not (exp_root / 'artifacts' / 'checkpoints').exists()
+    summary_fp = pathlib.Path(summary['summary_file'])
+    assert summary_fp == (
+        artifacts.ArtifactPaths.from_exp_root(exp_root).sweeps.summary(
+            study_name
+        )
+    )
+    saved_summary = summary_fp.read_text('utf-8')
+    assert '"schema_id": "sweep_summary/v0.1.0"' in saved_summary
     assert '"selection_metric": "iou"' in saved_summary
+
+    # Verify JSON fallback on `load_study_trials` when CSV is absent
+    pathlib.Path(summary['trials_csv']).unlink()
+    loaded_json = mlops.load_study_trials(
+        exp_root=exp_root,
+        study_name=study_name,
+    )
+    assert loaded_json['schema_id'] == 'sweep_summary/v0.1.0'
+    assert loaded_json['best_trial']['value'] == pytest.approx(0.88)
 
 
 # ----- `validate_output_root` tests

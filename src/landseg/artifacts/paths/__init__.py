@@ -34,6 +34,7 @@ Public APIs:
     - `PreparationPaths`: Paths for prepared datasets and split runs.
     - `RunScopedArtifactPaths`: Base handle for `run_XXXX` stages.
     - `SessionPaths`: Paths for training and evaluation session runs.
+    - `SweepPaths`: Paths for study sweep summaries and trial tables.
     - `WorldGridPaths`: Paths for canonical world grid artifacts.
     - `resolve_session_run`: Resolve experiment, results, or run path.
 '''
@@ -53,6 +54,7 @@ __all__ = [
     'PreparationPaths',
     'RunScopedArtifactPaths',
     'SessionPaths',
+    'SweepPaths',
     'WorldGridPaths',
     'resolve_session_run',
 ]
@@ -74,6 +76,7 @@ if typing.TYPE_CHECKING:
         SessionPaths,
         resolve_session_run,
     )
+    from .sweep import SweepPaths
     from .world_grid import WorldGridPaths
 
 
@@ -92,5 +95,6 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'SessionPaths',
         'resolve_session_run',
     ],
+    '.sweep': ['SweepPaths'],
     '.world_grid': ['WorldGridPaths'],
 })

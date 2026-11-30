@@ -1,8 +1,8 @@
 # =============================================================================
 # Hyperparameter Study Sweep Recipe
 # -----------------------------------------------------------------------------
-# Executes Optuna study sweep across defined search spaces with scalar
-# objective evaluation.
+# Executes Optuna study sweep across defined search spaces (optionally anchored
+# to a `BaselineCatalogEntry`) and persists a `SweepSummary` envelope.
 # =============================================================================
 
 data:
@@ -13,7 +13,7 @@ data:
     output_dpath: ./experiment/artifacts/prepared_data
 
 # -----------------------------------------------------------------------------
-# Base Model Architecture
+# Base Model Architecture (Hydrated From Baseline When `baseline_entry_id` Set)
 # -----------------------------------------------------------------------------
 models:
   model_body: unetppp
@@ -21,7 +21,7 @@ models:
   conditioners: [concat, film]
 
 # -----------------------------------------------------------------------------
-# Session Runner Settings
+# Session Runner Settings (Trial Schedule Preserved Across Sweeps)
 # -----------------------------------------------------------------------------
 session:
   mode: continuous
@@ -40,7 +40,7 @@ session:
             active_heads: null
 
 # -----------------------------------------------------------------------------
-# Study & Search Space Parameters
+# Study, Baseline Anchor, & Search Space Parameters
 # -----------------------------------------------------------------------------
 study:
   sweep:
@@ -48,8 +48,13 @@ study:
     storage: sqlite:///./experiment/results/optuna.db
     preset_name: base
     direction: maximize
+    selection_metric: iou
     n_trials: 20
     seed: 42
+    baseline_entry_id: null
+    inherit_baseline: true
+    catalog_dpath: ./experiment/artifacts/catalog
+    sweeps_dpath: ./experiment/artifacts/sweeps
 
   optimization:
     base:

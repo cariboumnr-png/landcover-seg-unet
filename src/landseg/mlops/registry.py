@@ -65,6 +65,7 @@ def register_unity_catalog_model(
     dataspecs: core.DataSpecs | None = None,
     tags: dict[str, str] | None = None,
     tracking_uri: str | None = None,
+    require_improvement: bool = False,
     dbutils: typing.Any = None,
 ) -> typing.Any:
     '''
@@ -103,13 +104,18 @@ def register_unity_catalog_model(
         tracking_uri:
             Optional explicit MLflow tracking/registry URI for local
             SQLite or remote server publication outside Databricks.
+        require_improvement:
+            When `True` and `entry.supersedes` is set, skip publication
+            (returning `'SKIPPED_NO_IMPROVEMENT'`) unless held-out
+            `test` `selection_metric` mean improved over the superseded
+            entry (`AC-9`).
         dbutils:
             Optional Databricks `dbutils` instance for path widgets.
 
     Returns:
         typing.Any:
-            Registered `ModelVersion`, or `'SKIPPED_LOCAL'` when
-            skipped cleanly in an unconfigured local runtime.
+            Registered `ModelVersion`, `'SKIPPED_LOCAL'`, or
+            `'SKIPPED_NO_IMPROVEMENT'`.
 
     Raises:
         ValueError:
@@ -128,11 +134,19 @@ def register_unity_catalog_model(
         catalog_dpath=catalog_dpath,
         dbutils=dbutils,
     )
-    entry = study.BaselineCatalog(catalog_paths).get(entry_id)
+    cat_mgr = study.BaselineCatalog(catalog_paths)
+    entry = cat_mgr.get(entry_id)
     run_paths, run_record, ckpt_fpath = _resolve_representative_artifacts(
         catalog_paths=catalog_paths,
         entry=entry,
     )
+
+    if require_improvement and not _did_improve_over_superseded(
+        cat_mgr=cat_mgr,
+        entry=entry,
+        run_record=run_record,
+    ):
+        return 'SKIPPED_NO_IMPROVEMENT'
 
     tracker_run_id = run_record.tracker_run_id
     if not tracker_run_id:
@@ -299,6 +313,7 @@ def _build_governance_tags(
     provenance: dict[str, str] = {
         'entry_id': str(entry.entry_id),
         'baseline_name': str(entry.baseline_name),
+        'comparison_class': str(entry.comparison_class),
         'spec_fingerprint': str(entry.spec_fingerprint),
         'config_fingerprint': str(run_record.config_fingerprint),
         'config_fingerprint_no_seed': str(entry.config_fingerprint_no_seed),
@@ -330,11 +345,58 @@ def _build_governance_tags(
         'cluster_id': str(runtime.get_cluster_id()),
         'databricks_runtime': str(runtime.get_runtime_version()),
     }
+    if entry.supersedes is not None:
+        provenance['supersedes_entry_id'] = str(entry.supersedes)
+    if isinstance(entry.source_sweep, dict):
+        provenance['source_sweep_study'] = str(
+            entry.source_sweep.get('study_name') or ''
+        )
+        provenance['source_sweep_preset'] = str(
+            entry.source_sweep.get('preset_name') or ''
+        )
+        provenance['source_trial_number'] = str(
+            entry.source_sweep.get('trial_number')
+        )
+        provenance['sweep_summary_fingerprint'] = str(
+            entry.source_sweep.get('sweep_summary_fingerprint') or ''
+        )
     merged: dict[str, str] = {}
     if user_tags:
         merged.update({str(k): str(v) for k, v in user_tags.items()})
     merged.update(provenance)
     return merged
+
+
+def _did_improve_over_superseded(
+    *,
+    cat_mgr: study.BaselineCatalog,
+    entry: study.BaselineCatalogEntry,
+    run_record: session.RunRecord,
+) -> bool:
+    '''Return `True` unless `entry.supersedes` exists and was not beaten.'''
+    if entry.supersedes is None:
+        return True
+    ref_entry = cat_mgr.get(entry.supersedes)
+    cfg = run_record.identity.get('config')
+    orch_cfg = (
+        cfg.get('session', {}).get('orchestration', {})
+        if isinstance(cfg, dict)
+        else {}
+    )
+    mode = orch_cfg.get('monitor', {}).get('track_mode')
+    track_mode = str(mode) if mode in ('min', 'max') else 'max'
+    comparison = study.compare_entries(
+        entry,
+        ref_entry,
+        track_mode=track_mode,
+    )
+    metrics_map = comparison['metrics']
+    target_metric = (
+        entry.selection_metric
+        if entry.selection_metric in metrics_map
+        else next(iter(metrics_map))
+    )
+    return bool(metrics_map[target_metric]['improved'])
 
 
 def _configure_mlflow_uris(

@@ -39,6 +39,7 @@ Public APIs:
     - `PreparationPaths`: Preparation artifact directory paths.
     - `RunScopedArtifactPaths`: Base handle for `run_XXXX` stages.
     - `SessionPaths`: Session artifact directory paths.
+    - `SweepPaths`: Study sweep summary and trial table paths.
     - `WorldGridPaths`: Canonical filesystem paths for world grid runs.
     - `cleanup_scratch`: Remove obsolete temporary files from scratch.
     - `compute_fingerprint`: Deterministic SHA-256 hash of payload.
@@ -71,6 +72,7 @@ __all__ = [
     'PreparationPaths',
     'RunScopedArtifactPaths',
     'SessionPaths',
+    'SweepPaths',
     'WorldGridPaths',
     'cleanup_scratch',
     'compute_fingerprint',
@@ -110,6 +112,7 @@ if typing.TYPE_CHECKING:
         PreparationPaths,
         RunScopedArtifactPaths,
         SessionPaths,
+        SweepPaths,
         WorldGridPaths,
         resolve_session_run,
     )
@@ -147,6 +150,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'PreparationPaths',
         'RunScopedArtifactPaths',
         'SessionPaths',
+        'SweepPaths',
         'WorldGridPaths',
         'resolve_session_run',
     ],
