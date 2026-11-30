@@ -22,11 +22,17 @@
 '''
 Top-level namespace for `landseg.study.analysis`.
 
-Exposes post-hoc Optuna study analysis utilities via lazy resolution to
-keep import order simple and circular-free.
+Exposes post-hoc Optuna study analysis and `SweepSummary` envelope
+utilities via lazy resolution.
 
 Public APIs:
-    - `rank_trials`: Load and rank completed trials from a study.
+    - `SWEEP_SUMMARY_SCHEMA_ID`: Schema identifier for sweep summaries.
+    - `SweepSummary`: Immutable study sweep summary container.
+    - `build_sweep_summary`: Assemble validated `SweepSummary` envelope.
+    - `load_sweep_summary`: Read and validate persisted `SweepSummary`.
+    - `persist_sweep_artifacts`: Persist summary JSON and trials CSV.
+    - `rank_study_trials`: Rank completed trials on a loaded study.
+    - `rank_trials`: Load and rank completed trials from storage.
 '''
 
 # standard imports
@@ -35,15 +41,41 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'SWEEP_SUMMARY_SCHEMA_ID',
+    'SweepSummary',
+    'build_sweep_summary',
+    'load_sweep_summary',
+    'persist_sweep_artifacts',
+    'rank_study_trials',
     'rank_trials',
 ]
 
 
 # for static check
 if typing.TYPE_CHECKING:
-    from .trials import rank_trials
+    from .summary import (
+        SWEEP_SUMMARY_SCHEMA_ID,
+        SweepSummary,
+        build_sweep_summary,
+        load_sweep_summary,
+        persist_sweep_artifacts,
+    )
+    from .trials import (
+        rank_study_trials,
+        rank_trials,
+    )
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
-    '.trials': ['rank_trials'],
+    '.summary': [
+        'SWEEP_SUMMARY_SCHEMA_ID',
+        'SweepSummary',
+        'build_sweep_summary',
+        'load_sweep_summary',
+        'persist_sweep_artifacts',
+    ],
+    '.trials': [
+        'rank_study_trials',
+        'rank_trials',
+    ],
 })

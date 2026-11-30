@@ -22,13 +22,15 @@
 '''
 Top-level namespace for `landseg.study.sweep`.
 
-Exposes hyperparameter sweep execution, objective construction, and
-trial mutation APIs via lazy resolution to keep import order simple
-and circular-free.
+Exposes hyperparameter sweep execution, baseline anchor hydration,
+objective construction, and trial mutation APIs via lazy resolution.
 
 Public APIs:
+    - `AnchorContext`: Validation-only baseline reference for sweeps.
     - `TrialMutator`: Applies sampled hyperparameters to `RootConfig`.
+    - `apply_trial_params`: Replay preset parameters via `FixedTrial`.
     - `make_objective`: Build an Optuna objective from a base runner.
+    - `resolve_sweep_anchor`: Hydrate and verify baseline-anchored sweep.
     - `run_sweep`: Create and execute an Optuna hyperparameter sweep.
 '''
 
@@ -38,20 +40,33 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'AnchorContext',
     'TrialMutator',
+    'apply_trial_params',
     'make_objective',
+    'resolve_sweep_anchor',
     'run_sweep',
 ]
 
 
 # for static check
 if typing.TYPE_CHECKING:
+    from .anchor import (
+        AnchorContext,
+        apply_trial_params,
+        resolve_sweep_anchor,
+    )
     from .mutator import TrialMutator
     from .objectives import make_objective
     from .optimize import run_sweep
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
+    '.anchor': [
+        'AnchorContext',
+        'apply_trial_params',
+        'resolve_sweep_anchor',
+    ],
     '.mutator': ['TrialMutator'],
     '.objectives': ['make_objective'],
     '.optimize': ['run_sweep'],

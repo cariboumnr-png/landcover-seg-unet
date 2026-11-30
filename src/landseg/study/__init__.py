@@ -22,15 +22,23 @@
 '''
 Top-level namespace for `landseg.study`.
 
-Exposes baseline execution, model catalog management, hyperparameter
-sweep execution, and trial ranking entry points via lazy resolution to
-keep import order simple and circular-free.
+Exposes baseline execution, model catalog management, baseline-anchored
+hyperparameter sweep execution, and `SweepSummary` analysis utilities
+via lazy resolution.
 
 Public APIs:
+    - `SWEEP_SUMMARY_SCHEMA_ID`: Schema identifier for sweep summaries.
+    - `AnchorContext`: Validation-only baseline reference for sweeps.
     - `BaselineCatalog`: Append-only baseline model catalog manager.
     - `BaselineCatalogEntry`: Immutable catalog entry container.
+    - `SweepSummary`: Immutable study sweep summary container.
+    - `apply_trial_params`: Replay preset parameters via `FixedTrial`.
+    - `build_sweep_summary`: Assemble validated `SweepSummary` envelope.
     - `compare_entries`: Held-out test-split comparison across entries.
+    - `load_sweep_summary`: Read and validate persisted `SweepSummary`.
+    - `persist_sweep_artifacts`: Persist summary JSON and trials CSV.
     - `rank_trials`: Load and rank completed trials from a study.
+    - `resolve_sweep_anchor`: Hydrate and verify baseline-anchored sweep.
     - `run_baseline`: Execute or resume a multi-seed baseline study.
     - `run_sweep`: Create and execute an Optuna hyperparameter sweep.
     - `summarize_entry_validation`: Pure validation-only summary stats.
@@ -42,10 +50,18 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'SWEEP_SUMMARY_SCHEMA_ID',
+    'AnchorContext',
     'BaselineCatalog',
     'BaselineCatalogEntry',
+    'SweepSummary',
+    'apply_trial_params',
+    'build_sweep_summary',
     'compare_entries',
+    'load_sweep_summary',
+    'persist_sweep_artifacts',
     'rank_trials',
+    'resolve_sweep_anchor',
     'run_baseline',
     'run_sweep',
     'summarize_entry_validation',
@@ -54,7 +70,14 @@ __all__ = [
 
 # for static check
 if typing.TYPE_CHECKING:
-    from .analysis import rank_trials
+    from .analysis import (
+        SWEEP_SUMMARY_SCHEMA_ID,
+        SweepSummary,
+        build_sweep_summary,
+        load_sweep_summary,
+        persist_sweep_artifacts,
+        rank_trials,
+    )
     from .baseline import run_baseline
     from .catalog import (
         BaselineCatalog,
@@ -62,11 +85,23 @@ if typing.TYPE_CHECKING:
         compare_entries,
         summarize_entry_validation,
     )
-    from .sweep import run_sweep
+    from .sweep import (
+        AnchorContext,
+        apply_trial_params,
+        resolve_sweep_anchor,
+        run_sweep,
+    )
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
-    '.analysis': ['rank_trials'],
+    '.analysis': [
+        'SWEEP_SUMMARY_SCHEMA_ID',
+        'SweepSummary',
+        'build_sweep_summary',
+        'load_sweep_summary',
+        'persist_sweep_artifacts',
+        'rank_trials',
+    ],
     '.baseline': ['run_baseline'],
     '.catalog': [
         'BaselineCatalog',
@@ -74,5 +109,10 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'compare_entries',
         'summarize_entry_validation',
     ],
-    '.sweep': ['run_sweep'],
+    '.sweep': [
+        'AnchorContext',
+        'apply_trial_params',
+        'resolve_sweep_anchor',
+        'run_sweep',
+    ],
 })

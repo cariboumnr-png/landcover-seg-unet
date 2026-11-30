@@ -22,10 +22,9 @@
 '''
 Optuna study execution utilities.
 
-This module defines the thin integration layer between the project and
-Optuna's study API. It is responsible for creating or resuming an Optuna
-study with standard sampling and pruning policies, executing a bounded
-number of trials, and returning the resulting Study object.
+Creates or resumes an Optuna study with optional baseline anchor
+hydration and lineage verification, executes a bounded number of trials,
+and returns the executed `optuna.Study` instance.
 '''
 
 # standard imports
@@ -35,8 +34,10 @@ import optuna
 # local imports
 import landseg.configs as configs
 import landseg.study.sweep as sweep
+import landseg.study.sweep.anchor as sweep_anchor
 
-# -------------------------------Public Function-------------------------------
+
+# ----- public functions
 def run_sweep(
     runner_builder: typing.Callable,
     root_config: configs.RootConfig,
@@ -44,12 +45,10 @@ def run_sweep(
     '''
     Create and run an Optuna study using the configured sweep policy.
 
-    Constructs an Optuna `Study` using parameters defined in the sweep
-    configuration, including storage, sampler, pruner, optimization
-    direction, and trial count, then executes the optimization loop.
-
-    The returned `Study` provides access to completed trials and
-    metadata without performing post-hoc aggregation or ranking.
+    Resolves any configured `baseline_entry_id` anchor (hydrating
+    controlled model/engine sections when `inherit_baseline=True` and
+    verifying `data_identity` and `selection_metric` parity), creates or
+    resumes the Optuna `Study`, and executes `n_trials`.
 
     Args:
         runner_builder:
@@ -62,22 +61,16 @@ def run_sweep(
         optuna.Study:
             Executed Optuna study instance containing trial history.
     '''
-    # sweep config
-    config = root_config.study.sweep
+    resolved_cfg, anchor = sweep_anchor.resolve_sweep_anchor(root_config)
+    config = resolved_cfg.study.sweep
 
-    # storage (enables resume)
     storage = config.storage if config.storage is not None else None
-
-    # sampler
     sampler = optuna.samplers.TPESampler(seed=config.seed)
-
-    # pruner (default for TPE)
     pruner = optuna.pruners.MedianPruner(
-        n_startup_trials=5,   # no pruning early trials
-        n_warmup_steps=10,    # allow some learning signal
+        n_startup_trials=5,
+        n_warmup_steps=10,
     )
 
-    # create study
     study = optuna.create_study(
         storage=storage,
         sampler=sampler,
@@ -86,16 +79,17 @@ def run_sweep(
         direction=config.direction,
         load_if_exists=True,
     )
+    study.set_user_attr('preset_name', config.preset_name)
+    study.set_user_attr('selection_metric', config.selection_metric)
+    study.set_user_attr('direction', config.direction)
+    if anchor is not None:
+        study.set_user_attr('baseline_entry_id', anchor.entry_id)
+        study.set_user_attr('schedule_matched', anchor.schedule_matched)
 
-    # get objective
-    objective = sweep.make_objective(runner_builder, root_config)
-
-    # run optimization
+    objective = sweep.make_objective(runner_builder, resolved_cfg)
     study.optimize(
         objective,
         n_trials=config.n_trials,
-        show_progress_bar=True
+        show_progress_bar=True,
     )
-
-    # return the study instance
     return study

@@ -27,10 +27,6 @@ orchestration and the project runtime. It translates a static root
 configuration into per-trial variants by applying parameter suggestions
 from an Optuna Trial, while preserving the invariant that each trial
 evaluates to a single scalar objective.
-
-Richer cross-run analysis, multi-metric reporting, and study-level
-aggregation are intentionally out of scope and belong to the study
-analysis layer defined in ADR-0026.
 '''
 
 # standard imports
@@ -48,11 +44,13 @@ import landseg.session as session
 import landseg.study.sweep.mutator as sweep_mutator
 import landseg.study.sweep.presets as presets
 
-# aliases
+
+# ----- typing aliases
 StepGenerator = typing.Generator[core.SessionStepSummary, None, None]
 StepRunner: typing.TypeAlias = typing.Callable[..., StepGenerator]
 
-# -------------------------------Public Function-------------------------------
+
+# ----- public functions
 def make_objective(
     runner_builder: typing.Callable[..., tuple[pathlib.Path, StepRunner]],
     cfg: configs.RootConfig,
@@ -76,33 +74,30 @@ def make_objective(
         typing.Callable[[optuna.Trial], float]:
             Objective callable evaluating a single Optuna trial.
     '''
-    # Optuna objective invoked once per trial
-    def objective(trial: optuna.Trial) -> float:
-
-        # get trial config depending on the objective preset
+    def objective(trial: optuna.Trial) -> float:  # pylint: disable=too-many-locals
         objectives_fn = presets.resolve(cfg.study.sweep.preset_name)
         _cfg = copy.deepcopy(cfg)
         mutator = sweep_mutator.TrialMutator(_cfg)
         objectives_fn(mutator, trial)
         selection_metric = mutator.config.study.sweep.selection_metric
+        track_mode = (
+            'min'
+            if mutator.config.study.sweep.direction == 'minimize'
+            else 'max'
+        )
         mutator.config.session.orchestration.monitor.metric_name = (
             selection_metric
         )
+        mutator.config.session.orchestration.monitor.track_mode = track_mode
         trial.set_user_attr('selection_metric', selection_metric)
 
-        # build the runner with trial config
         step_results_path, run = runner_builder(mutator.config)
         run_folder = step_results_path.parent
-        if run_folder.is_dir():
-            trial.set_user_attr('run_folder', str(run_folder))
+        _record_trial_run_attrs(trial, run_folder)
 
-        # tracking step results for envelope persistence
         steps: list[dict] = []
-
-        # step results JSON persistence
         steps_ctrl = artifacts.Controller[dict](step_results_path)
 
-        # drive the runner and persist JSON with truthful terminal status
         stream = run()
         trial_status = 'FAILED'
         caught_exc: BaseException | None = None
@@ -115,7 +110,6 @@ def make_objective(
                     raise optuna.TrialPruned()
             trial_status = 'COMPLETED'
 
-        # persist partial step results before propagating the exception
         except optuna.TrialPruned:
             trial_status = 'PRUNED'
             raise
@@ -139,14 +133,13 @@ def make_objective(
                 'status': trial_status,
                 'steps': steps,
             })
-            if run_folder.is_dir():
-                trial.set_user_attr('run_folder', str(run_folder))
+            _record_trial_run_attrs(trial, run_folder)
 
-        # return CheckpointCatalog final checkpoint metric (Invariant 3 / AC-4)
+        # return `CheckpointCatalog` final checkpoint metric (Invariant 3 / AC-4)
         run_handle = artifacts.SessionPaths.from_run_folder(run_folder)
-        catalog = session.CheckpointCatalog.from_run(run_handle)
-        _ = catalog.final
-        final_metric = catalog.final_metric
+        ckpt_catalog = session.CheckpointCatalog.from_run(run_handle)
+        _ = ckpt_catalog.final
+        final_metric = ckpt_catalog.final_metric
         if final_metric is None:
             raise artifacts.ArtifactError(
                 f'Checkpoint catalog in {run_folder} recorded no finite '
@@ -158,6 +151,24 @@ def make_objective(
 
 
 # ----- private helpers
+def _record_trial_run_attrs(
+    trial: optuna.Trial,
+    run_folder: pathlib.Path,
+) -> None:
+    '''Attach `run_folder`, `run_id`, and `duration_sec` to `trial`.'''
+    if not run_folder.is_dir():
+        return
+    trial.set_user_attr('run_folder', str(run_folder))
+    run_handle = artifacts.SessionPaths.from_run_folder(run_folder)
+    if run_handle.run_id is not None:
+        trial.set_user_attr('run_id', run_handle.run_id)
+    if run_handle.run_record.is_file():
+        with contextlib.suppress(artifacts.ArtifactError):
+            rec = session.RunRecord.from_run(run_handle)
+            if rec.duration_sec is not None:
+                trial.set_user_attr('duration_sec', rec.duration_sec)
+
+
 def _finalize_trial_stream(
     stream: StepGenerator,
     caught_exc: BaseException | None,
