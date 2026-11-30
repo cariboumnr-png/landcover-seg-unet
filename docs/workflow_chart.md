@@ -89,8 +89,9 @@ Last updated: 2026-10-24
                   +--> [diagnose_overfit]      (minimal-scope end-to-end diagnostic)
                   +--> [e2e_intake]            (continuous intake: harmonize + ingest)
                   +--> [e2e_experiment]        (full lifecycle: grid -> train)
-                  +--> [study_sweep]           (Optuna hyperparameter study trials)
-                  +--> [study_analysis]        (Optuna study reporting & trial metrics)
+                  +--> [study_baseline]        (multi-seed baseline, promotion & catalog)
+                  +--> [study_sweep]           (baseline-anchored Optuna study trials)
+                  +--> [study_analysis]        (SweepSummary reporting & trial metrics)
                   `--> [default]               (system-wide preflight audit)
 ```
 ---
@@ -153,9 +154,10 @@ Last updated: 2026-10-24
     1 run directory $\rightarrow$ 1 report).
   - **Composite workflows** (`execution.workflows`): lightweight procedural
     functions coordinating multi-run loops (`batch_ingest`), intake
-    (`e2e_intake`), full lifecycle runs (`e2e_experiment`), optimization
-    sweeps (`study_sweep`), diagnostics (`diagnose_overfit`), or analyses
-    (`study_analysis`).
+    (`e2e_intake`), full lifecycle runs (`e2e_experiment`), reproducible
+    baselines and candidate promotion (`study_baseline`), baseline-anchored
+    optimization sweeps (`study_sweep`), diagnostics (`diagnose_overfit`), or
+    analyses (`study_analysis`).
 
 - Configuration is driven by task-oriented modular recipes in `configs/*.yaml`
   resolving directly into structured Hydra config schemas.

@@ -452,12 +452,10 @@ def _apply_baseline_hydration(
         if isinstance(data_dict.get('specification'), collections.abc.Mapping):
             cfg.data.specification.update_from_dict(data_dict['specification'])
         if not preserve_explicit_upstream and not cfg.data.preparation.output_dpath:
+            prep_sec = data_dict.get('preparation')
             prep_out = (
-                data_dict.get('preparation', {}).get('output_dpath')
-                if isinstance(
-                    data_dict.get('preparation'),
-                    collections.abc.Mapping,
-                )
+                prep_sec.get('output_dpath')
+                if isinstance(prep_sec, collections.abc.Mapping)
                 else None
             )
             if isinstance(prep_out, str) and prep_out:

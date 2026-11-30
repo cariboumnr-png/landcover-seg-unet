@@ -80,8 +80,8 @@ d'exécution explicites (voir
 | [`00_raster_mosaic.ipynb`](00_raster_mosaic.ipynb) | Mosaïquage multi-dalles / multi-zones UTM | Assemblage de rasters virtuels GDAL (`.vrt`) sans duplication de pixels, reprojection et rééchantillonnage (*warping*) vers `EPSG:3161`. |
 | [`01_data_preparation.ipynb`](01_data_preparation.ipynb) | Préparation des données de bout en bout | Génération de grille spatiale mondiale (*world grid*), ETL d'harmonisation des données, ingestion multi-lots, sélection des canaux de caractéristiques et partitionnement (*splitting*). |
 | [`02_model_train.ipynb`](02_model_train.ipynb) | Entraînement d'un modèle à exécution unique | `TrainingSessionConfigurator`, contrôles explicites `seed`/`deterministic`, télémétrie en cellule, prévisualisations qualitatives, sécurité face aux interruptions et inspection `RunRecord`. |
-| [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Études de référence reproductibles multi-graines | `StudyBaselineConfigurator`, exécution multi-graines, évaluation stricte sur le partitionnement de test, archivage immuable `BaselineCatalog` et publication Unity Catalog. |
-| [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Balayages d'études d'hyperparamètres (*sweeps*) | `StudySweepConfigurator` basé sur Optuna, stockage à deux niveaux (`/tmp/` du nœud maître vs Volumes Unity Catalog) pour éviter les blocages de verrous distribués. |
+| [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Études de référence multi-graines et promotion de candidats | `StudyBaselineConfigurator`, exécution multi-graines, promotion optionnelle de candidat de sweep (`source_sweep_study`), évaluation stricte sur test, archivage immuable `BaselineCatalog` (`v0.2.0`) et publication conditionnelle Unity Catalog. |
+| [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Balayages d'études d'hyperparamètres ancrés (*sweeps*) | `StudySweepConfigurator` (`from_baseline_entry`) basé sur Optuna, stockage à deux niveaux (`/tmp/` du nœud maître vs Volumes Unity Catalog) et persistance autonome `SweepSummary` (`v0.1.0`). |
 
 ---
 
@@ -119,10 +119,12 @@ flowchart LR
     T3["01_data_ingestion<br><i>Tuilage et ingestion</i>"]
     T4["01_data_preparation<br><i>Schémas et partitions</i>"]
     T5["02_model_train<br><i>Entraînement simple</i>"]
-    T6["03_study_baseline<br><i>Référence et publication</i>"]
+    T6["03a_study_baseline<br><i>Référence d'ancrage</i>"]
+    T7["03b_study_sweep<br><i>Sweep ancré</i>"]
+    T8["03c_study_baseline_promote<br><i>Promotion et publication</i>"]
 
     T1 --> T2 --> T3 --> T4 --> T5
-    T4 --> T6
+    T4 --> T6 --> T7 --> T8
 ```
 
 Exemple d'extrait de configuration de tâche pour un Workflow Databricks :
@@ -178,7 +180,7 @@ tasks:
         seed: "42"
         deterministic: "false"
 
-  - task_key: 03_study_baseline
+  - task_key: 03a_study_baseline
     depends_on:
       - task_key: 01_data_preparation
     notebook_task:
@@ -191,6 +193,36 @@ tasks:
         deterministic: "false"
         comparison_class: "data_baseline"
         register_model: "true"
+        catalog: "main"
+        schema: "landcover"
+        model_name: "landseg_unet"
+
+  - task_key: 03b_study_sweep
+    depends_on:
+      - task_key: 03a_study_baseline
+    notebook_task:
+      notebook_path: notebooks/03_study_sweep.ipynb
+      base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01"
+        baseline_entry_id: "{{tasks.03a_study_baseline.values.entry_id}}"
+        max_epochs: "5"
+        seed: "42"
+
+  - task_key: 03c_study_baseline_promote
+    depends_on:
+      - task_key: 03b_study_sweep
+    notebook_task:
+      notebook_path: notebooks/03_study_baseline.ipynb
+      base_parameters:
+        prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
+        output_root: "/Volumes/main/landcover/experiments/exp_01"
+        baseline_name: "baseline_unet_tuned_v1"
+        seeds: "42,43,44"
+        comparison_class: "tuning_experiment"
+        source_sweep_study: "study_base_test"
+        register_model: "true"
+        require_improvement: "true"
         catalog: "main"
         schema: "landcover"
         model_name: "landseg_unet"

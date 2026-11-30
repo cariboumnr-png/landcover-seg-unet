@@ -242,10 +242,10 @@ src/landseg/
 |   `-- preview.py                Preview inference and representative block selection
 |
 |-- study/
-|   |-- analysis/                 Trial/result analysis helpers
-|   |-- baseline/                 Multi-seed baseline execution and resumption
-|   |-- catalog/                  Append-only baseline model catalog and policy selection
-|   `-- sweep/                    Optuna objective, config, and optimization helpers
+|   |-- analysis/                 SweepSummary envelopes and trial ranking/Pareto helpers
+|   |-- baseline/                 Multi-seed baseline execution, resumption, and sweep promotion
+|   |-- catalog/                  Append-only baseline catalog (v0.2.0) and entry comparison
+|   `-- sweep/                    Baseline-anchored Optuna sweeps, presets, and FixedTrial replay
 |
 |-- testing/
 |   |-- fixtures/                 Synthetic raster and dataset mock fixtures

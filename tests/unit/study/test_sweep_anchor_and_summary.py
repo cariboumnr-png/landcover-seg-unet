@@ -228,11 +228,12 @@ def test_anchored_run_sweep_and_sweep_summary_round_trip(tmp_path):
             )
             cat.mark_phase_completed('single')
             cat.persist()
-            yield types.SimpleNamespace(
-                val_metrics_value=score,
+            step_state = types.SimpleNamespace(
                 epoch_in_phase=1,
+                val_metrics_value=score,
                 as_dict={'epoch_in_phase': 1},
             )
+            yield step_state
 
         return run.step_results, runner
 

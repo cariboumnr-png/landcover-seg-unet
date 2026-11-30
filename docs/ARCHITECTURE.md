@@ -217,12 +217,22 @@ Artifact Results (`SessionResults`), Evaluated Checkpoints, Visual Diagnostics, 
 
 ---
 
-### 9. Study & Hyperparameter Sweeps ([`study`](../src/landseg/study))
-- Orchestrates automated hyperparameter search and post-hoc trial analysis:
-  - **Sweep (`study.sweep`)**: Optuna objective presets, trial parameter
-    samplers, and multi-trial sweep orchestration.
-  - **Analysis (`study.analysis`)**: Pareto frontier evaluation, metric
-    summaries, and study report exports.
+### 9. Study, Baselines & Hyperparameter Sweeps ([`study`](../src/landseg/study))
+- Orchestrates reproducible multi-seed baselines, baseline-anchored hyperparameter
+  sweeps, candidate promotion, and catalog governance:
+  - **Baseline (`study.baseline`)**: Multi-seed training and strict held-out
+    `test` evaluation (`run_baseline`), collision-safe seed resumption, and
+    sweep candidate promotion (`resolve_promoted_baseline_config`).
+  - **Catalog (`study.catalog`)**: Append-only model ledger (`BaselineCatalog`,
+    `baseline_catalog_entry/v0.2.0` with `v0.1.0` read compatibility),
+    validation-only anchor summaries (`summarize_entry_validation`), and
+    held-out `test` comparison (`compare_entries`).
+  - **Sweep (`study.sweep`)**: Optuna objective presets, baseline-anchored
+    hypothesis inheritance and parity guards (`resolve_sweep_anchor`), and
+    deterministic `FixedTrial` parameter replay (`apply_trial_params`).
+  - **Analysis (`study.analysis`)**: Direction-aware trial ranking, Pareto
+    frontiers, and relocatable `SweepSummary` (`sweep_summary/v0.1.0`) exports
+    under `artifacts.SweepPaths`.
 
 ---
 
@@ -232,10 +242,12 @@ Artifact Results (`SessionResults`), Evaluated Checkpoints, Visual Diagnostics, 
   - **Storage Resolution (`mlops.storage`)**: Precedence-based resolution of
     `exp_root` across Unity Catalog Volumes (`/Volumes/...`) and local POSIX
     filesystems; environment-safe two-tiered Optuna SQLite storage routing and
-    volume synchronization.
-  - **Model Registry Integration (`mlops.registry`)**: Standardized model
-    registration to Unity Catalog (`models:/<catalog>.<schema>.<model_name>`)
-    with governance tags.
+    `SweepPaths`-backed `SweepSummary` volume synchronization.
+  - **Model Registry Integration (`mlops.registry`)**: Catalog-driven Pyfunc
+    publication (`register_unity_catalog_model`) to Unity Catalog
+    (`models:/<catalog>.<schema>.<model_name>`) with cryptographic provenance,
+    `supersedes_entry_id` / `source_sweep_*` lineage tags, and optional
+    held-out `test` improvement gating (`require_improvement`).
 
 ---
 

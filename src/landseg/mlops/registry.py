@@ -378,14 +378,12 @@ def _did_improve_over_superseded(
         return True
     ref_entry = cat_mgr.get(entry.supersedes)
     cfg = run_record.identity.get('config')
-    mode = (
-        cfg.get('session', {})
-        .get('orchestration', {})
-        .get('monitor', {})
-        .get('track_mode')
+    orch_cfg = (
+        cfg.get('session', {}).get('orchestration', {})
         if isinstance(cfg, dict)
-        else 'max'
+        else {}
     )
+    mode = orch_cfg.get('monitor', {}).get('track_mode')
     track_mode = str(mode) if mode in ('min', 'max') else 'max'
     comparison = study.compare_entries(
         entry,

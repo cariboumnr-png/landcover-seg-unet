@@ -21,6 +21,8 @@
 
 '''Unit tests for standalone pre-flight execution validation module.'''
 
+# pylint: disable=too-many-lines
+
 # standard imports
 import pathlib
 import types

@@ -103,10 +103,15 @@ pipeline artifacts, and session execution results under an experiment root direc
 │   │   ├── prep_report.json                     # Preparation execution summary report
 │   │   └── config.json                          # Preparation configuration record
 │   │
-│   └── catalog/                                 # Produced by 'study-baseline' workflow (ADR-0071)
-│       ├── entries/
-│       │   └── <entry_id>.json                  # Append-only BaselineCatalogEntry (`baseline_catalog_entry/v0.1.0`)
-│       └── index.json                           # Rebuildable catalog summary index (`baseline_catalog_index/v0.1.0`)
+│   ├── catalog/                                 # Produced by 'study-baseline' workflow (ADR-0071, ADR-0072)
+│   │   ├── entries/
+│   │   │   └── <entry_id>.json                  # Append-only BaselineCatalogEntry (`baseline_catalog_entry/v0.2.0`)
+│   │   └── index.json                           # Rebuildable catalog summary index (`baseline_catalog_index/v0.1.0`)
+│   │
+│   └── sweeps/                                  # Produced by 'study-sweep' / 'study-analysis' (ADR-0072)
+│       └── <study_name>/
+│           ├── sweep_summary.json               # Self-contained SweepSummary envelope (`sweep_summary/v0.1.0`)
+│           └── trials.csv                       # Ranked Optuna trial summary table
 │
 ├── results/                                     # Produced by 'model-train' / 'model-evaluate'
 │   └── run_0001/                                # Serialized experiment run directory (allocated cleanly)

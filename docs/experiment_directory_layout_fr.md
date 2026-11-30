@@ -107,10 +107,15 @@ et de résultats (`results/`) correspondants.
 │   │   ├── prep_report.json                     # Rapport de synthèse d'exécution de la préparation
 │   │   └── config.json                          # Enregistrement de configuration de la préparation
 │   │
-│   └── catalog/                                 # Produit par le workflow 'study-baseline' (ADR-0071)
-│       ├── entries/
-│       │   └── <entry_id>.json                  # Entrée immuable BaselineCatalogEntry (`baseline_catalog_entry/v0.1.0`)
-│       └── index.json                           # Index récapitulatif reconstructible (`baseline_catalog_index/v0.1.0`)
+│   ├── catalog/                                 # Produit par le workflow 'study-baseline' (ADR-0071, ADR-0072)
+│   │   ├── entries/
+│   │   │   └── <entry_id>.json                  # Entrée immuable BaselineCatalogEntry (`baseline_catalog_entry/v0.2.0`)
+│   │   └── index.json                           # Index récapitulatif reconstructible (`baseline_catalog_index/v0.1.0`)
+│   │
+│   └── sweeps/                                  # Produit par 'study-sweep' / 'study-analysis' (ADR-0072)
+│       └── <study_name>/
+│           ├── sweep_summary.json               # Enveloppe autonome SweepSummary (`sweep_summary/v0.1.0`)
+│           └── trials.csv                       # Tableau récapitulatif classé des essais Optuna
 │
 ├── results/                                     # Produit par 'model-train' / 'model-evaluate'
 │   └── run_0001/                                # Répertoire de session sérialisé (alloué explicitement)

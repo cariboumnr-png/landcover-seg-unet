@@ -451,11 +451,12 @@ def _enrich_ranked_trial(
 
 def _to_rel_posix(target: pathlib.Path, base: pathlib.Path) -> str:
     '''Express `target` relative to `base` in POSIX format when possible.'''
+    resolved_target = target.resolve()
     try:
-        rel = os.path.relpath(target.resolve(), base.resolve())
-        return pathlib.PureWindowsPath(rel).as_posix()
+        rel_str = os.path.relpath(resolved_target, base.resolve())
     except ValueError:
-        return target.resolve().as_posix()
+        return resolved_target.as_posix()
+    return pathlib.PureWindowsPath(rel_str).as_posix()
 
 
 def _normalize_json(value: typing.Any) -> typing.Any:
