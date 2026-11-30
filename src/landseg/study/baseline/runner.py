@@ -43,6 +43,7 @@ import landseg.artifacts as artifacts
 import landseg.configs as configs
 import landseg.runtime as runtime
 import landseg.session as session
+import landseg.study.baseline.promote as promote
 import landseg.study.catalog as catalog
 
 
@@ -100,15 +101,18 @@ def run_baseline(  # pylint: disable=too-many-locals
             valid final checkpoint, or if catalog invariants fail.
     '''
     config.validate('study-baseline')
-    baseline_cfg = config.study.baseline
-
-    if runtime.is_git_dirty() and not baseline_cfg.allow_dirty:
+    if runtime.is_git_dirty() and not config.study.baseline.allow_dirty:
         raise RuntimeError(
             'Refusing to run baseline study on a dirty git working tree; '
             'commit changes or set study.baseline.allow_dirty=true.'
         )
 
-    artifact_paths = artifacts.ArtifactPaths.from_config(config)
+    effective_cfg, source_sweep = promote.resolve_promoted_baseline_config(
+        config,
+    )
+    baseline_cfg = effective_cfg.study.baseline
+
+    artifact_paths = artifacts.ArtifactPaths.from_config(effective_cfg)
     catalog_paths = (
         artifacts.CatalogPaths(root=pathlib.Path(baseline_cfg.catalog_dpath))
         if baseline_cfg.catalog_dpath
@@ -116,7 +120,7 @@ def run_baseline(  # pylint: disable=too-many-locals
     )
 
     seed_specs = _prepare_seed_specs(
-        config,
+        effective_cfg,
         preparation_paths=artifact_paths.data_preparation,
     )
     first_seed, _, first_fp_no_seed, first_data_id = seed_specs[0]
@@ -174,6 +178,7 @@ def run_baseline(  # pylint: disable=too-many-locals
         evaluation_metrics=list(baseline_cfg.evaluation_metrics),
         seed_evaluations=seed_evaluations,
         supersedes=baseline_cfg.supersedes,
+        source_sweep=source_sweep,
         created_at=created_at,
     )
 

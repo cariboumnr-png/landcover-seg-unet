@@ -38,6 +38,7 @@ Public APIs:
     - `load_sweep_summary`: Read and validate persisted `SweepSummary`.
     - `persist_sweep_artifacts`: Persist summary JSON and trials CSV.
     - `rank_trials`: Load and rank completed trials from a study.
+    - `resolve_promoted_baseline_config`: Hydrate baseline from a sweep.
     - `resolve_sweep_anchor`: Hydrate and verify baseline-anchored sweep.
     - `run_baseline`: Execute or resume a multi-seed baseline study.
     - `run_sweep`: Create and execute an Optuna hyperparameter sweep.
@@ -61,6 +62,7 @@ __all__ = [
     'load_sweep_summary',
     'persist_sweep_artifacts',
     'rank_trials',
+    'resolve_promoted_baseline_config',
     'resolve_sweep_anchor',
     'run_baseline',
     'run_sweep',
@@ -78,7 +80,10 @@ if typing.TYPE_CHECKING:
         persist_sweep_artifacts,
         rank_trials,
     )
-    from .baseline import run_baseline
+    from .baseline import (
+        resolve_promoted_baseline_config,
+        run_baseline,
+    )
     from .catalog import (
         BaselineCatalog,
         BaselineCatalogEntry,
@@ -102,7 +107,10 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'persist_sweep_artifacts',
         'rank_trials',
     ],
-    '.baseline': ['run_baseline'],
+    '.baseline': [
+        'resolve_promoted_baseline_config',
+        'run_baseline',
+    ],
     '.catalog': [
         'BaselineCatalog',
         'BaselineCatalogEntry',

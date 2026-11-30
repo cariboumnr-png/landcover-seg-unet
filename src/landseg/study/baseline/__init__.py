@@ -25,6 +25,7 @@ Baseline study execution package (`landseg.study.baseline`).
 Public APIs:
     - `EvaluatorBuilder`: Callable evaluating a final checkpoint.
     - `RunnerBuilder`: Callable executing one seeded training session.
+    - `resolve_promoted_baseline_config`: Hydrate baseline from a sweep.
     - `run_baseline`: Execute or resume a multi-seed baseline study.
 '''
 
@@ -36,12 +37,14 @@ import landseg._lazy as _lazy
 __all__ = [
     'EvaluatorBuilder',
     'RunnerBuilder',
+    'resolve_promoted_baseline_config',
     'run_baseline',
 ]
 
 
 # for static check
 if typing.TYPE_CHECKING:
+    from .promote import resolve_promoted_baseline_config
     from .runner import (
         EvaluatorBuilder,
         RunnerBuilder,
@@ -50,6 +53,7 @@ if typing.TYPE_CHECKING:
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
+    '.promote': ['resolve_promoted_baseline_config'],
     '.runner': [
         'EvaluatorBuilder',
         'RunnerBuilder',
