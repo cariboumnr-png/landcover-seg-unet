@@ -394,7 +394,7 @@ class SessionConfigShape(typing.Protocol):
 * **Aucun contournement des règles de docstrings** :
   * N'utilisez jamais `# pylint: disable=missing-class-docstring` au niveau du fichier.
   * N'utilisez jamais `# pylint: disable=missing-function-docstring` dans des fichiers ne contenant aucune définition `typing.Protocol` (ne l'utilisez jamais pour omettre la documentation de classes de base, de conteneurs de propriétés ou de fixtures `conftest.py`).
-* **Désactivations pragmatiques uniquement** : N'utilisez les directives de désactivation que lorsqu'elles sont rigoureusement justifiées (p. ex., `# pylint: disable=protected-access` dans les tests unitaires inspectant l'état interne, ou `missing-function-docstring` ciblé pour les signatures de `typing.Protocol`).
+* **Désactivations pragmatiques uniquement** : N'utilisez les directives de désactivation que lorsqu'elles sont rigoureusement justifiées (p. ex., `missing-function-docstring` ciblé pour les signatures de `typing.Protocol`). La directive `# pylint: disable=protected-access` est interdite dans `tests/` et contrôlée par `tests/unit/test_architecture_guards.py`.
 * **Vérifications AST automatisées et correction à la source** : Corrigez les problèmes sous-jacents de typage, de documentation ou de modularité plutôt que de masquer des diagnostics. Comme `.pylintrc` (`max-line-length=90`) ne peut détecter les docstrings de 73 à 90 caractères, les dérives entre signatures et `Args:`/`Public APIs:`, les lignes vides après docstrings ni le balisage reST, complétez la revue de code par des vérifications ou tests AST automatisés.
 
 ---
@@ -406,13 +406,14 @@ class SessionConfigShape(typing.Protocol):
 La suite de tests impose une séparation structurelle stricte :
 
 * `tests/unit/` :
-  * Tests unitaires rapides, isolés et déterministes.
+  * Tests unitaires rapides, isolés et déterministes basés sur les contrats de frontière.
   * Valident la logique métier pure, les transformations mathématiques, les schémas de configuration et les contrats d'étapes isolées.
+  * **Frontières d'importation** : Les suites `tests/unit/test_*.py` de premier niveau n'importent que des espaces de noms `landseg.<pkg>` à 2 segments ou `landseg.adapters.{api,cli}` ; les suites par sous-système (`tests/unit/{geopipe,models,session}/`) peuvent en plus importer uniquement les façades `__init__.py` de leur propre paquet. L'accès aux membres privés et les pragmas `protected-access` sont interdits.
   * **Interdit dans les tests unitaires** : Opérations d'I/O disque lourdes, dispatch de pipelines multi-étapes, requêtes réseau externes ou orchestration inter-sous-systèmes.
 * `tests/integration/` :
-  * Workflows de bout en bout et pipelines d'exécution multi-étapes.
+  * Workflows de bout en bout et pipelines d'exécution multi-étapes n'important que des espaces de noms `landseg.<pkg>` à 2 segments ou `landseg.adapters.{api,cli}`.
   * Valident l'exécution des pipelines, la création d'artefacts sur disque et l'orchestration à l'exécution.
-  * Doivent être alimentés par des données synthétiques canoniques générées via `landseg.testing.dummy_data`.
+  * Doivent être alimentés par des données synthétiques canoniques fournies via `tests/fixtures/` (`dummy_data_paths`).
 
 ### Pas de « Mock Theater »
 
@@ -422,11 +423,12 @@ La suite de tests impose une séparation structurelle stricte :
 
 ### Portée et emplacement des fixtures
 
-* **Fixtures partagées** : Doivent résider strictement dans les fichiers `conftest.py` selon la hiérarchie appropriée :
-  * `tests/conftest.py` : Fixtures au niveau racine.
+* **Fixtures partagées** : Doivent résider strictement dans les modules de fixtures et fichiers `conftest.py` selon la hiérarchie appropriée :
+  * `tests/conftest.py` : Hooks racine, attribution des marqueurs de couche et fixtures légères.
+  * `tests/fixtures/` : Générateurs partagés de rasters synthétiques et de fixtures de domaine (`dummy_data_paths`).
   * `tests/unit/conftest.py` : Fixtures transversales aux tests unitaires.
   * `tests/unit/<sous-système>/conftest.py` : Fixtures partagées propres à un sous-système.
-  * `tests/integration/conftest.py` : Fixtures de données pour les tests d'intégration.
+  * `tests/integration/conftest.py` : Fixtures de configuration, jeux de données et exécution pour l'intégration.
 * **Aucune fixture locale au script** : Ne définissez **PAS** de fonctions `@pytest.fixture` au sein des fichiers `test_*.py` individuels.
 * **Fonctions auxiliaires privées de configuration** : Convertissez la logique de configuration locale ou de génération d'objets en fonctions auxiliaires privées préfixées par un tiret bas (`_`), placées sous la section `# ----- private helpers` en bas du script de test.
 
@@ -438,7 +440,7 @@ La suite de tests impose une séparation structurelle stricte :
 ### Centralisation des tests d'imports paresseux
 
 * N'ajoutez pas de tests unitaires individuels pour vérifier la résolution des imports paresseux dans les modules `__init__.py` individuels.
-* Les imports paresseux à l'échelle du package sont testés de manière centralisée dans `tests/unit/test_lazy_imports.py`.
+* Les imports paresseux à l'échelle du package, les niveaux de dépendance et les règles de frontière des tests sont vérifiés de manière centralisée dans `tests/unit/test_architecture_guards.py`.
 
 ### Exécution ciblée des tests
 

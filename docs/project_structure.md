@@ -50,7 +50,6 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- runtime/                  Hardware detection, platform environment, concurrency, logger, validator, interactive widgets
 |   |-- session/                  Runtime session construction, orchestration, and engines
 |   |-- study/                    Sweep and post-run study analysis utilities
-|   |-- testing/                  Dedicated test fixtures and factory builders
 |   |-- visual/                   Palette colorization, training curves, prediction previews, diagnostic heatmaps, spatial layouts
 |   |-- py.typed                  PEP 561 type annotation marker
 |   |-- _constants.py             Shared constants
@@ -77,8 +76,10 @@ adding or moving code over a fully exhaustive file listing.
 |   `-- run.py                    Bootstrap script for VM/Databricks executions
 |
 |-- tests/                        Unit and integration test suites
-|   |-- conftest.py               Global test fixtures and setups
-|   `-- unit/                     Unit tests mirroring package structure
+|   |-- conftest.py               Root hooks, layer markers, and lightweight fixtures
+|   |-- fixtures/                 Canonical synthetic raster and domain fixture builders
+|   |-- integration/              Multi-stage pipeline and E2E workflow suites
+|   `-- unit/                     Boundary-contract unit suites, arch guards, and subsystem suites (`geopipe/`, `models/`, `session/`)
 |
 |-- pyproject.toml                Package metadata and `landseg` console entry point
 |-- README.md                     Project overview
@@ -246,10 +247,6 @@ src/landseg/
 |   |-- baseline/                 Multi-seed baseline execution, resumption, and sweep promotion
 |   |-- catalog/                  Append-only baseline catalog (v0.2.0) and entry comparison
 |   `-- sweep/                    Baseline-anchored Optuna sweeps, presets, and FixedTrial replay
-|
-|-- testing/
-|   |-- fixtures/                 Synthetic raster and dataset mock fixtures
-|   `-- factories/                Test data and model object builder factories
 |
 |-- visual/
 |   |-- color.py                  Canonical palettes and categorical/continuous colorization

@@ -394,7 +394,7 @@ class SessionConfigShape(typing.Protocol):
 * **No Docstring Suppression Abuse**:
   * Never use file-level `# pylint: disable=missing-class-docstring`.
   * Never use `# pylint: disable=missing-function-docstring` in files without `typing.Protocol` definitions (never use it to skip documenting base classes, property containers, or `conftest.py` fixtures).
-* **Pragmatic Disables**: Only use disable pragmas when strictly warranted (e.g., `# pylint: disable=protected-access` in unit tests accessing internal states, or scoped `missing-function-docstring` for `typing.Protocol` stubs).
+* **Pragmatic Disables**: Only use disable pragmas when strictly warranted (e.g., scoped `missing-function-docstring` for `typing.Protocol` stubs). `# pylint: disable=protected-access` is prohibited across `tests/` and enforced by `tests/unit/test_architecture_guards.py`.
 * **Automated AST Enforcement & Root Fixes**: Address underlying typing, documentation, or modularization issues instead of masking diagnostics. Because `.pylintrc` (`max-line-length=90`) cannot catch 73–90 character docstrings, signature/`Public APIs:` drift, post-docstring blank lines, or reST markup, enforce these conventions via automated AST checks/tests alongside code review.
 
 ---
@@ -406,13 +406,14 @@ class SessionConfigShape(typing.Protocol):
 The test suite enforces a strict structural boundary:
 
 * `tests/unit/`:
-  * Fast, isolated, deterministic unit tests.
+  * Fast, isolated, deterministic boundary-contract unit tests.
   * Tests pure domain logic, mathematical transformations, configuration schemas, and isolated step contracts.
+  * **Import Boundaries**: Top-level `tests/unit/test_*.py` suites import only 2-segment `landseg.<pkg>` namespaces or `landseg.adapters.{api,cli}`; subsystem suites (`tests/unit/{geopipe,models,session}/`) may additionally import own-package `__init__.py` facades only. Private member access and `protected-access` pragmas are prohibited.
   * **Prohibited in unit tests**: Heavy filesystem I/O, multi-step pipeline dispatch, external network requests, or cross-subsystem orchestration.
 * `tests/integration/`:
-  * End-to-end workflows and multi-step execution pipelines.
+  * End-to-end workflows and multi-step execution pipelines importing only 2-segment `landseg.<pkg>` namespaces or `landseg.adapters.{api,cli}`.
   * Validates pipeline execution, artifact creation on disk, and runtime orchestration.
-  * Must be driven by real, canonical synthetic data generated via `landseg.testing.dummy_data`.
+  * Must be driven by real, canonical synthetic data provided via `tests/fixtures/` (`dummy_data_paths`).
 
 ### No "Mock Theater"
 
@@ -422,11 +423,12 @@ The test suite enforces a strict structural boundary:
 
 ### Fixture Scope & Placement
 
-* **Shared Fixtures**: Must reside strictly in hierarchy-appropriate `conftest.py` files:
-  * `tests/conftest.py`: Root-level fixtures.
+* **Shared Fixtures**: Must reside strictly in hierarchy-appropriate fixture modules and `conftest.py` files:
+  * `tests/conftest.py`: Root hooks, layer marker assignment, and lightweight fixtures.
+  * `tests/fixtures/`: Shared synthetic raster and domain fixture builders (`dummy_data_paths`).
   * `tests/unit/conftest.py`: Unit-test-wide fixtures.
   * `tests/unit/<subsystem>/conftest.py`: Subsystem-specific shared fixtures.
-  * `tests/integration/conftest.py`: Integration-wide test data fixtures.
+  * `tests/integration/conftest.py`: Integration-wide config, dataset, and executor fixtures.
 * **No Script-Local Fixtures**: Do **NOT** define `@pytest.fixture` functions inside individual `test_*.py` files.
 * **Private Setup Helpers**: Convert test-local setup or factory logic into private helper functions prefixed with an underscore (`_`), placed under `# ----- private helpers` at the bottom of the test script.
 
@@ -438,7 +440,7 @@ The test suite enforces a strict structural boundary:
 ### Centralized Lazy Import Testing
 
 * Do not add individual unit tests for `__init__.py` lazy import resolution inside subsystem test modules.
-* Package-wide lazy imports are tested centrally in `tests/unit/test_lazy_imports.py`.
+* Package-wide lazy imports, architectural dependency tiers, and test boundary rules are tested centrally in `tests/unit/test_architecture_guards.py`.
 
 ### Targeted Test Execution
 
