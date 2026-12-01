@@ -19,84 +19,69 @@
 #                       and limitations under the License.                    #
 # =========================================================================== #
 
-'''Shared configuration and fixtures for the landseg test suite.'''
+'''Shared hooks and lightweight fixtures for the landseg test suite.'''
 
 # standard imports
 import pathlib
-import pytest
 # third-party imports
-import numpy
-import rasterio.transform
-# local imports
-import landseg.testing as testing
+import pytest
 
-# absolute path to the repo root folder
-ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
+_TESTS_ROOT = pathlib.Path(__file__).resolve().parent
+_ARCH_TEST_FILES = frozenset({
+    'test_architecture_guards.py',
+})
+
+
+# ----- pytest hooks
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    '''Apply layer markers automatically based on test file location.'''
+    for item in items:
+        fpath = item.path
+        try:
+            rel_parts = fpath.resolve().relative_to(_TESTS_ROOT).parts
+        except ValueError:
+            continue
+        if not rel_parts:
+            continue
+        if rel_parts[0] == 'integration':
+            item.add_marker(pytest.mark.integration)
+        elif rel_parts[0] == 'unit':
+            if fpath.name in _ARCH_TEST_FILES:
+                item.add_marker(pytest.mark.architecture)
+            item.add_marker(pytest.mark.unit)
+
+
+# ----- shared fixtures
+@pytest.fixture
+def tmp_artifact_root(tmp_path: pathlib.Path) -> pathlib.Path:
+    '''Return an isolated temporary experiment root directory.'''
+    return tmp_path / 'exp'
 
 
 @pytest.fixture
-def dummy_data_paths():
-    '''
-    Fixture providing paths to the pre-generated dummy data.
+def deterministic_seed() -> int:
+    '''Seed Python, NumPy, and PyTorch RNGs deterministically.'''
+    # pylint: disable=import-outside-toplevel
+    import landseg.runtime as runtime
 
-    The created dummy data (.TIFF and .JSON) file paths match those that
-    are defined in `root/configs/user.yaml` and are locally persisted.
-    If any files do not exist, they will be automatically generated to
-    ensure the integration tests pass out-of-the-box.
-    '''
-    in_dir = ROOT_DIR / 'experiment' / 'input'
-    paths = testing.PreHarmonizationDummyPaths(root=in_dir)
+    seed = 42
+    runtime.seed_everything(seed)
+    return seed
 
-    if not paths.all_paths_exist:
-        testing.generate_pre_harmonization_data(in_dir)
-    return paths
+
+@pytest.fixture(scope='session')
+def dummy_data_paths(tmp_path_factory: pytest.TempPathFactory):
+    '''Provide isolated session-scoped synthetic pre-harmonization data.'''
+    # pylint: disable=import-outside-toplevel
+    import tests.fixtures.rasters as raster_fixtures
+
+    return raster_fixtures.ensure_session_dummy_data(tmp_path_factory)
 
 
 @pytest.fixture
-def dummy_geotiff_factory(tmp_path):
-    '''
-    Factory fixture to create temporary, tiny GeoTIFF files for tests.
+def dummy_geotiff_factory(tmp_path: pathlib.Path):
+    '''Return a factory creating temporary tiny GeoTIFF files.'''
+    # pylint: disable=import-outside-toplevel
+    import tests.fixtures.rasters as raster_fixtures
 
-    Returns a function that creates a GeoTIFF and returns its file path.
-    '''
-    def _create_dummy_geotiff( # pylint: disable=too-many-arguments
-        *,
-        filename='dummy.tif',
-        width=16,
-        height=16,
-        bands=3,
-        crs='EPSG:3161',
-        transform=None,
-        dtype=numpy.uint8,
-        nodata=0,
-        data_gen_func=None
-    ):
-        file_path = tmp_path / filename
-        tf = transform or rasterio.transform.from_origin(
-            500000.0, 6000000.0, 20.0, 20.0
-        )
-
-        config = testing.TIFFConfig(
-            shape=(height, width),
-            bands=bands,
-            crs=crs,
-            transform=tf,
-            dtype=dtype,
-            nodata=nodata
-        )
-
-
-        def _default_gen(shape, _):
-            return numpy.random.randint(0, 256, shape).astype(dtype)
-
-        gen = data_gen_func or _default_gen
-
-        testing.create_dummy_geotiff(
-            str(file_path),
-            config=config,
-            data_gen_func=gen
-        )
-
-        return file_path
-
-    return _create_dummy_geotiff
+    return raster_fixtures.make_geotiff_factory(tmp_path)

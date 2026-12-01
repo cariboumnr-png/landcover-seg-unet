@@ -23,13 +23,13 @@
 Top-level namespace for `landseg.study.catalog`.
 
 Public APIs:
+    - `BaselineCatalog`: Append-only manager for catalog entries/index.
+    - `BaselineCatalogEntry`: Validated catalog entry dataclass.
+    - `CatalogSeedRun`: Per-seed run provenance and evaluation summary.
     - `ENTRY_SCHEMA_ID`: Versioned schema identifier for entries.
     - `INDEX_SCHEMA_ID`: Versioned schema identifier for summary index.
     - `LEGACY_ENTRY_SCHEMA_ID`: Legacy v0.1.0 entry schema identifier.
     - `SUPPORTED_ENTRY_SCHEMA_IDS`: Readable catalog entry schema IDs.
-    - `BaselineCatalog`: Append-only manager for catalog entries/index.
-    - `BaselineCatalogEntry`: Validated catalog entry dataclass.
-    - `CatalogSeedRun`: Per-seed run provenance and evaluation summary.
     - `SelectionCandidate`: Validation-only input for seed selection.
     - `compare_entries`: Held-out test-split comparison across entries.
     - `select_representative`: Pure validation-only policy selector.
@@ -42,13 +42,13 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'BaselineCatalog',
+    'BaselineCatalogEntry',
+    'CatalogSeedRun',
     'ENTRY_SCHEMA_ID',
     'INDEX_SCHEMA_ID',
     'LEGACY_ENTRY_SCHEMA_ID',
     'SUPPORTED_ENTRY_SCHEMA_IDS',
-    'BaselineCatalog',
-    'BaselineCatalogEntry',
-    'CatalogSeedRun',
     'SelectionCandidate',
     'compare_entries',
     'select_representative',

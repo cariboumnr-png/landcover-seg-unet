@@ -19,29 +19,14 @@
 #                       and limitations under the License.                    #
 # =========================================================================== #
 
-'''Shared configuration and fixtures for integration tests.'''
+'''Shared fixtures for `tests/integration/` workflows.'''
 
-# standard imports
-import pathlib
 # third-party imports
 import pytest
-# local imports
-import landseg.testing as testing
-
-# absolute path to repository root
-ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 
 
 # ----- session fixtures
 @pytest.fixture(scope='session', autouse=True)
-def ensure_canonical_dummy_data():
-    '''
-    Ensure canonical on-disk dummy dataset exists before test suite.
-
-    Equivalent to running `python scripts/generate_dummy_data.py --yes`.
-    '''
-    in_dir = ROOT_DIR / 'experiment' / 'input'
-    paths = testing.PreHarmonizationDummyPaths(root=in_dir)
-    if not paths.all_paths_exist:
-        testing.generate_pre_harmonization_data(in_dir)
-    return paths
+def ensure_canonical_dummy_data(dummy_data_paths):
+    '''Ensure isolated session-scoped synthetic dummy dataset exists.'''
+    return dummy_data_paths

@@ -23,6 +23,8 @@
   - [4.9 `mlops`: Model Packaging, Registry, and Inference Portability](#49-mlops-model-packaging-registry-and-inference-portability)
   - [4.10 `execution`: Preflight Gatekeeping, Pipelines, and Workflows](#410-execution-preflight-gatekeeping-pipelines-and-workflows)
   - [4.11 `adapters`: Programmatic Python API and CLI Translation Layer](#411-adapters-programmatic-python-api-and-cli-translation-layer)
+  - [4.12 `study`: Baseline Studies, Catalogs, and Hyperparameter Sweeps](#412-study-baseline-studies-catalogs-and-hyperparameter-sweeps)
+  - [4.13 `visual`: Headless Diagnostic Plotting and Colorization](#413-visual-headless-diagnostic-plotting-and-colorization)
 - [5. Cross-Cutting System Invariants](#5-cross-cutting-system-invariants)
 - [6. Verification Strategy and TDD Contract](#6-verification-strategy-and-tdd-contract)
 - [7. Key Architecture Decision Records (ADRs)](#7-key-architecture-decision-records-adrs)
@@ -51,8 +53,8 @@ Packages are organized into five strict dependency tiers. Dependencies flow **do
 +-----------------------------------+-----------------------------------+
                                     |
 +-----------------------------------v-----------------------------------+
-| Tier 4: Control Plane & MLOps                                         |
-|   execution (preflight, pipelines, workflows)    mlops (pyfunc, reg)  |
+| Tier 4: Studies, Control Plane & MLOps                                |
+|   study (baseline/sweep)   execution (preflight/pipelines)   mlops    |
 +-------------------+-------------------------------+-------------------+
                     |                               |
 +-------------------v-------------------------------v-------------------+
@@ -61,20 +63,22 @@ Packages are organized into five strict dependency tiers. Dependencies flow **do
 +-------------------+-------------------------------+-------------------+
                     |                               |
 +-------------------v-------------------------------v-------------------+
-| Tier 2: Platform, Storage & Domain Priors                             |
-|   runtime (env/seed)     artifacts (paths/ledger)    knowledge (taxa) |
+| Tier 2: Storage, Domain Priors & Visualization                        |
+|   artifacts (paths/ledger)    knowledge (taxa)    visual (plotting)   |
 +-----------------------------------+-----------------------------------+
                                     |
 +-----------------------------------v-----------------------------------+
-| Tier 1: Contracts & Configuration                                     |
-|   core (protocols, data_specs, results)      configs (schemas/hydra)  |
+| Tier 1: Contracts, Runtime & Configuration                            |
+|   core (protocols/specs)    runtime (env/validator)   configs (hydra) |
 +-----------------------------------------------------------------------+
 ```
 
+*Test Support:* `landseg.testing` (`tiff`, `pre_harmonize`, `pre_mosaic`) provides synthetic geospatial generators backed by Tiers 1–2 and is never imported by production packages.
+
 | Rule | Constraint |
 | :--- | :--- |
-| **No Upward Imports** | Lower tiers (`core`, `configs`, `runtime`, `artifacts`) never import from `geopipe`, `models`, `session`, `execution`, or `adapters`. |
-| **Peer Engine Isolation** | `geopipe`, `models`, and `session` do not import each other directly; they exchange contracts via `core` and `configs`. |
+| **No Upward Imports** | Lower tiers (`core`, `runtime`, `configs`, `artifacts`, `visual`) never import from `geopipe`, `models`, `session`, `study`, `mlops`, `execution`, or `adapters`. |
+| **Peer Engine Isolation** | `geopipe`, `models`, and `session` do not import each other directly; they exchange contracts via `core` and `configs`. Likewise, `study` never imports `mlops` or `execution`, and `visual` never imports `artifacts`. |
 | **Adapter Thinness** | `adapters` translates user intent into `configs` and dispatches to `execution`; it contains no domain computation or disk I/O. |
 | **Public Surface Imports** | Cross-package imports target top-level package exports (`landseg.<pkg>`), never private `_...` modules or unexported leaf files. |
 
@@ -252,6 +256,28 @@ Each first-class package below is defined by its **public surface**, **responsib
 
 ---
 
+### 4.12 `study`: Baseline Studies, Catalogs, and Hyperparameter Sweeps
+
+- **Public Surface:** `landseg.study` (`baseline`, `catalog`, `sweep`, `analysis`)
+- **Responsibility:** Executes multi-seed baseline studies, maintains the append-only `BaselineCatalog`, anchors Optuna hyperparameter sweeps to baseline entries, and promotes winning candidates through `FixedTrial` replay (`ADR-0071`, `ADR-0072`).
+- **Expected Behavior:**
+  - Executes and resumes deterministic multi-seed baselines while recording `RunRecord` and `BaselineCatalogEntry` provenance without leaking held-out `test` metrics into search or selection.
+  - Hydrates baseline-anchored sweeps (`resolve_sweep_anchor`), enforces `data_identity` and `selection_metric` parity, persists self-contained `SweepSummary` envelopes, and promotes candidates back into multi-seed confirmation runs (`resolve_promoted_baseline_config`).
+- **Boundary Wall:** Pure study orchestration and catalog accounting over `session`, `artifacts`, `configs`, and `core`. Never imports `execution` or `mlops`.
+
+---
+
+### 4.13 `visual`: Headless Diagnostic Plotting and Colorization
+
+- **Public Surface:** `landseg.visual` (`color`, `curves`, `diagnostics`, `preview`, `spatial`)
+- **Responsibility:** Renders pure headless matplotlib figures, semantic palettes, confusion matrices, training curves, and spatial layouts from in-memory tensors, arrays, and explicit paths.
+- **Expected Behavior:**
+  - Colorizes categorical class masks and continuous fields deterministically using canonical palettes without mutating input tensors.
+  - Renders training curve, per-class diagnostic, prediction preview, and grid layout figures headlessly (`Agg`-compatible) to explicit output paths or figure objects.
+- **Boundary Wall:** Pure presentation layer over `core` and `runtime`. Never imports `artifacts`, `geopipe`, `models`, `session`, `execution`, or `mlops`, and never performs run discovery or ad-hoc directory globbing.
+
+---
+
 ## 5. Cross-Cutting System Invariants
 
 | Invariant | Governing ADRs | Enforcement Mechanism |
@@ -282,6 +308,8 @@ tests/
 │   ├── test_mlops.py                # Section 4.9 contract
 │   ├── test_execution.py            # Section 4.10 contract (with stubbed engines)
 │   ├── test_adapters.py             # Section 4.11 contract
+│   ├── test_study.py                # Section 4.12 contract
+│   ├── test_visual.py               # Section 4.13 contract
 │   ├── geopipe/                     # Section 4.6 layered suite (5 files)
 │   ├── models/                      # Section 4.7 layered suite (3 files)
 │   └── session/                     # Section 4.8 layered suite (3 files)
@@ -306,4 +334,4 @@ tests/
 | **Geopipe ETL** | `ADR-0050`–`ADR-0051`, `ADR-0054`–`ADR-0057`, `ADR-0059`, `ADR-0062`, `ADR-0065` | Harmonization, canonical blocks, dynamic dataset semantics, incremental ingestion |
 | **Models & Losses** | `ADR-0015`, `ADR-0017`, `ADR-0040`–`ADR-0041`, `ADR-0043`, `ADR-0053` | Transformer bottlenecks, multi-head outputs, spectral/spatial/ecological losses |
 | **Session & Studies** | `ADR-0018`–`ADR-0028`, `ADR-0030`–`ADR-0036`, `ADR-0052`, `ADR-0058`, `ADR-0071`–`ADR-0072` | Generator runner, observer callbacks, replay buffer, baseline & sweep studies |
-| **Execution & Quality** | `ADR-0048`–`ADR-0049`, `ADR-0060`, `ADR-0064`, `ADR-0066`, `ADR-0068` | Explicit dependencies, preflight validation, cloud raster hardening, unit testing |
+| **Execution & Quality** | `ADR-0048`–`ADR-0049`, `ADR-0060`, `ADR-0064`, `ADR-0066`, `ADR-0068`, `ADR-0073` | Explicit dependencies, preflight validation, cloud raster hardening, boundary-contract testing |

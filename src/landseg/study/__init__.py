@@ -27,10 +27,10 @@ hyperparameter sweep execution, and `SweepSummary` analysis utilities
 via lazy resolution.
 
 Public APIs:
-    - `SWEEP_SUMMARY_SCHEMA_ID`: Schema identifier for sweep summaries.
     - `AnchorContext`: Validation-only baseline reference for sweeps.
     - `BaselineCatalog`: Append-only baseline model catalog manager.
     - `BaselineCatalogEntry`: Immutable catalog entry container.
+    - `SWEEP_SUMMARY_SCHEMA_ID`: Schema identifier for sweep summaries.
     - `SweepSummary`: Immutable study sweep summary container.
     - `analyze_study`: Load study from storage and persist summary.
     - `apply_trial_params`: Replay preset parameters via `FixedTrial`.
@@ -52,10 +52,10 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
-    'SWEEP_SUMMARY_SCHEMA_ID',
     'AnchorContext',
     'BaselineCatalog',
     'BaselineCatalogEntry',
+    'SWEEP_SUMMARY_SCHEMA_ID',
     'SweepSummary',
     'analyze_study',
     'apply_trial_params',

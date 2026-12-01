@@ -1,0 +1,732 @@
+# =========================================================================== #
+#            Copyright © His Majesty the King in right of Ontario,            #
+#         as represented by the Minister of Natural Resources, 2026.          #
+#                                                                             #
+#                      © King's Printer for Ontario, 2026.                    #
+#                                                                             #
+#       Licensed under the Apache License, Version 2.0 (the 'License');       #
+#          you may not use this file except in compliance with the            #
+#                                  License.                                   #
+#                  You may obtain a copy of the License at:                   #
+#                                                                             #
+#                  http://www.apache.org/licenses/LICENSE-2.0                 #
+#                                                                             #
+#    Unless required by applicable law or agreed to in writing, software      #
+#     distributed under the License is distributed on an 'AS IS' BASIS,       #
+#      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        #
+#                                   implied.                                  #
+#       See the License for the specific language governing permissions       #
+#                       and limitations under the License.                    #
+# =========================================================================== #
+
+'''Boundary contract tests for `landseg.mlops` (ARCHITECTURE.md §4.9).'''
+
+# standard imports
+import contextlib
+import json
+import pathlib
+import types
+import typing
+# third-party imports
+import mlflow
+import mlflow.pyfunc
+import numpy
+import optuna
+import pandas
+import pytest
+import torch
+# local imports
+import landseg.artifacts as artifacts
+import landseg.configs as configs
+import landseg.core as core
+import landseg.mlops as mlops
+import landseg.models as models
+import landseg.runtime as runtime
+import landseg.session as session
+import landseg.study as study
+
+
+# ----- pyfunc model packaging and inference
+def test_build_model_meta_and_signature_contracts():
+    '''
+    Given: `RootConfig` and `DataSpecs` or `prepared_schema` payloads.
+    When: Calling `build_model_meta` and `build_model_signature_and_example`.
+    Then: Emit JSON-serializable metadata and expose conditioning inputs.
+    '''
+    cfg = _make_root_config(patch_size=16)
+    dataspecs = _make_dummy_dataspecs(height_width=16)
+    meta = mlops.build_model_meta(config=cfg, dataspecs=dataspecs)
+
+    roundtrip = json.loads(json.dumps(meta))
+    assert roundtrip['schema_id'] == mlops.MODEL_META_SCHEMA_ID
+    assert roundtrip['patch_size'] == 16
+    assert roundtrip['class_counts'] == {
+        'landcover': [10, 20, 30, 40],
+        'canopy': [50, 50, 25],
+    }
+
+    prepared_schema = {
+        'image_array_key': 'image',
+        'label_array_key': 'label',
+        'image_band_mapping': {'red': 0, 'green': 1, 'blue': 2},
+        'label_stats': {
+            'original': [100, 100],
+            'landcover': [10, 20, 30, 40],
+            'canopy': [50, 50, 25],
+        },
+        'heads': {
+            'head_names': ['landcover', 'canopy'],
+            'head_parent': {'landcover': None, 'canopy': 'landcover'},
+            'head_parent_cls': {'landcover': None, 'canopy': 1},
+        },
+    }
+    schema_meta = mlops.build_model_meta(
+        config=cfg, prepared_schema=prepared_schema
+    )
+    assert 'original' not in schema_meta['class_counts']
+    assert schema_meta['head_parent']['canopy'] == 'landcover'
+
+    sig_plain, ex_plain = mlops.build_model_signature_and_example(meta)
+    assert [inp.name for inp in sig_plain.inputs] == ['image']
+    assert [out.name for out in sig_plain.outputs] == ['landcover', 'canopy']
+    assert ex_plain['image'].shape == (1, 3, 16, 16)
+
+    cfg_dom = _make_root_config(patch_size=16, conditioners=['film'])
+    cfg_dom.models.conditioner_registry['film'].use_ids = False
+    meta_dom = mlops.build_model_meta(
+        config=cfg_dom,
+        dataspecs=_make_dummy_dataspecs(
+            height_width=16, domain_ids_num=4, domain_vec_dim=3
+        ),
+    )
+    sig_dom, ex_dom = mlops.build_model_signature_and_example(meta_dom)
+    assert [inp.name for inp in sig_dom.inputs] == ['image', 'vec_domain']
+    assert ex_dom['vec_domain'].shape == (1, 3)
+
+
+def test_pyfunc_save_load_roundtrip_and_predict_guards(tmp_path):
+    '''
+    Given: A persisted checkpoint and `model_meta.json` saved via MLflow.
+    When: Predicting via `mlflow.pyfunc.load_model` and `LandsegPyfuncModel`.
+    Then: Match direct model inference and fail fast on invalid inputs.
+    '''
+    torch.manual_seed(7)
+    cfg = _make_root_config(patch_size=16)
+    dataspecs = _make_dummy_dataspecs(height_width=16)
+    ckpt_fp = _persist_dummy_checkpoint(
+        tmp_path / 'model_ckpt.pt', cfg=cfg, dataspecs=dataspecs
+    )
+    model_meta = mlops.build_model_meta(config=cfg, dataspecs=dataspecs)
+    meta_fp = tmp_path / 'model_meta.json'
+    meta_fp.write_text(json.dumps(model_meta), encoding='utf-8')
+
+    sig, example = mlops.build_model_signature_and_example(model_meta)
+    pyfunc_dir = tmp_path / 'mlflow_pyfunc'
+    mlflow.pyfunc.save_model(
+        path=str(pyfunc_dir),
+        python_model=mlops.LandsegPyfuncModel(device='cpu'),
+        artifacts={'checkpoint': str(ckpt_fp), 'model_meta': str(meta_fp)},
+        signature=sig,
+        input_example=example,
+    )
+    _verify_pyfunc_inference(pyfunc_dir, ckpt_fp, meta_fp, cfg, dataspecs)
+
+
+def _verify_pyfunc_inference(
+    pyfunc_dir: pathlib.Path,
+    ckpt_fp: pathlib.Path,
+    meta_fp: pathlib.Path,
+    cfg: configs.RootConfig,
+    dataspecs: core.DataSpecs,
+) -> None:
+    '''Assert PyFunc load roundtrip parity and input validation guards.'''
+    loaded = mlflow.pyfunc.load_model(str(pyfunc_dir))
+    patch = numpy.random.default_rng(123).normal(
+        size=(2, 3, 16, 16)
+    ).astype(numpy.float32)
+    pred_dict = loaded.predict({'image': patch})
+    pred_arr = loaded.predict(patch)
+
+    rebuilt = _build_test_model(cfg, dataspecs)
+    artifacts.load_checkpoint(model=rebuilt, fpath=ckpt_fp, map_device='cpu')
+    rebuilt.eval()
+    with torch.inference_mode():
+        for head, ref in rebuilt(torch.from_numpy(patch)).items():
+            ref_arr = ref.cpu().numpy()
+            assert numpy.allclose(pred_dict[head], ref_arr, atol=1e-6)
+            assert numpy.allclose(pred_arr[head], ref_arr, atol=1e-6)
+
+    wrapper = mlops.LandsegPyfuncModel(device='cpu')
+    with pytest.raises(RuntimeError, match='not loaded'):
+        wrapper.predict(None, patch)
+    with pytest.raises(KeyError, match='model_meta'):
+        wrapper.load_context(
+            types.SimpleNamespace(artifacts={'checkpoint': str(ckpt_fp)})
+        )
+    wrapper.load_context(
+        types.SimpleNamespace(
+            artifacts={'checkpoint': str(ckpt_fp), 'model_meta': str(meta_fp)}
+        )
+    )
+    df_out = wrapper.predict(
+        None,
+        pandas.DataFrame({
+            'image': [numpy.zeros((3, 16, 16), dtype=numpy.float32)],
+        }),
+    )
+    assert df_out['landcover'].shape == (1, 4, 16, 16)
+    with pytest.raises(ValueError, match='4D image'):
+        wrapper.predict(None, numpy.zeros((3, 16, 16), dtype=numpy.float32))
+
+
+# ----- storage resolution and sweep sync
+def test_storage_resolution_and_output_root_validation(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: Explicit args, env vars, fake `dbutils`, and Databricks paths.
+    When: Calling `resolve_exp_root`, `resolve_optuna_storage`, and
+        `validate_output_root`.
+    Then: Resolve targets accurately and block `/Workspace` or bad paths.
+    '''
+    assert mlops.resolve_exp_root('/custom/exp') == pathlib.Path('/custom/exp')
+    monkeypatch.setenv('LANDSEG_EXP_ROOT', '/env/exp')
+    assert mlops.resolve_exp_root() == pathlib.Path('/env/exp')
+    monkeypatch.delenv('LANDSEG_EXP_ROOT', raising=False)
+    monkeypatch.delenv('EXP_ROOT', raising=False)
+    assert mlops.resolve_exp_root() == pathlib.Path('./experiment')
+
+    widget_store = {
+        'exp_root': '/Volumes/cat/sch/vol/exp',
+        'optuna_storage': 'sqlite:////local_disk0/study.db',
+    }
+    fake_db = types.SimpleNamespace(
+        widgets=types.SimpleNamespace(get=widget_store.__getitem__)
+    )
+    assert mlops.resolve_exp_root(dbutils=fake_db) == pathlib.Path(
+        '/Volumes/cat/sch/vol/exp'
+    )
+    assert mlops.resolve_optuna_storage(dbutils=fake_db) == (
+        'sqlite:////local_disk0/study.db'
+    )
+
+    target = tmp_path / 'new_exp' / 'nested'
+    assert mlops.resolve_exp_root(target, create_if_missing=True) == target
+    assert target.is_dir()
+
+    monkeypatch.setenv('DATABRICKS_RUNTIME_VERSION', '15.4')
+    assert mlops.resolve_optuna_storage() == 'sqlite:////tmp/optuna.db'
+    with pytest.raises(ValueError, match='/Volumes/'):
+        mlops.validate_output_root('/unsupported/cluster/path')
+    vol = '/Volumes/main/landcover/test_vol/run_01'
+    assert str(mlops.validate_output_root(vol, probe_write=False)).replace(
+        '\\', '/'
+    ) == vol
+
+    monkeypatch.delenv('DATABRICKS_RUNTIME_VERSION', raising=False)
+    monkeypatch.delenv('DB_CLUSTER_ID', raising=False)
+    assert mlops.resolve_optuna_storage() == 'sqlite:///optuna.db'
+    with pytest.raises(ValueError, match='output_root'):
+        mlops.validate_output_root('')
+    with pytest.raises(ValueError, match='Workspace'):
+        mlops.validate_output_root('/Workspace/Users/researcher/exp')
+    assert mlops.validate_output_root(tmp_path / 'valid_out').is_dir()
+
+
+def test_sync_optuna_study_and_load_trials_without_orphan_ckpt(tmp_path):
+    '''
+    Given: Completed Optuna trials linked to session `CheckpointCatalog`s.
+    When: Calling `sync_optuna_study` and `load_study_trials`.
+    Then: Persist `SweepPaths` `SweepSummary` and `trials.csv` without
+        writing orphan `*_best.pt` copies, and fall back to JSON.
+    '''
+    study_name = 'test_sweep_ckpt_sync'
+    storage_uri = f"sqlite:///{(tmp_path / 'sweep.db').as_posix()}"
+    exp_root = tmp_path / 'exp'
+
+    opt_study = optuna.create_study(
+        study_name=study_name, storage=storage_uri, direction='maximize'
+    )
+    opt_study.set_user_attr('selection_metric', 'iou')
+    scores = [0.55, 0.88]
+
+    def objective(trial: optuna.Trial) -> float:
+        run = artifacts.SessionPaths.allocate_run(
+            exp_root / 'results'
+        ).init_pipeline_folders()
+        best_pt = run.best_checkpoint('cont_epoch')
+        last_pt = run.last_checkpoint('cont_epoch')
+        score = scores[trial.number]
+        best_pt.write_bytes(b'weights')
+        last_pt.write_bytes(b'last')
+        cat = session.CheckpointCatalog(run=run)
+        cat.record_save(
+            'cont',
+            last_fpath=last_pt,
+            epoch=1,
+            best_fpath=best_pt,
+            metric=score,
+        )
+        cat.mark_phase_completed('cont')
+        cat.persist()
+        trial.set_user_attr('run_folder', str(run.effective_run_folder))
+        trial.set_user_attr('selection_metric', 'iou')
+        return score
+
+    opt_study.optimize(objective, n_trials=2)
+    summary = mlops.sync_optuna_study(
+        study_name=study_name, exp_root=exp_root, storage=storage_uri
+    )
+    assert 'best_checkpoint' not in summary
+    assert not (exp_root / 'artifacts' / 'checkpoints').exists()
+    assert pathlib.Path(summary['summary_file']) == (
+        artifacts.ArtifactPaths.from_exp_root(exp_root).sweeps.summary(
+            study_name
+        )
+    )
+
+    df = mlops.load_study_trials(exp_root=exp_root, study_name=study_name)
+    assert len(df) == 2
+
+    pathlib.Path(summary['trials_csv']).unlink()
+    loaded_json = mlops.load_study_trials(
+        exp_root=exp_root, study_name=study_name
+    )
+    assert loaded_json['schema_id'] == 'sweep_summary/v0.1.0'
+    assert loaded_json['best_trial']['value'] == pytest.approx(0.88)
+
+
+# ----- catalog driven registry and publication gating
+def test_register_local_skip_missing_tracker_and_sqlite_binding(
+    tmp_path,
+    monkeypatch,
+):
+    '''
+    Given: Local runtime, missing `tracker_run_id`, and SQLite MLflow runs.
+    When: Calling `register_unity_catalog_model`.
+    Then: Skip when no URI, fail fast without `tracker_run_id`, and bind
+        nested child `run_id` while keeping active parent run open.
+    '''
+    monkeypatch.setattr(runtime, 'is_databricks', lambda: False)
+    assert (
+        mlops.register_unity_catalog_model(
+            exp_root=tmp_path, entry_id='unused'
+        )
+        == 'SKIPPED_LOCAL'
+    )
+
+    no_tracker = _create_catalog_fixture(
+        tmp_path / 'missing_t',
+        entry_id='entry_no_tracker',
+        tracker_run_id=None,
+    )
+    with pytest.raises(ValueError, match='tracker_run_id'):
+        mlops.register_unity_catalog_model(
+            exp_root=no_tracker['exp_root'],
+            entry_id='entry_no_tracker',
+            tracking_uri=f"sqlite:///{(tmp_path / 'unused.db').as_posix()}",
+        )
+
+    db_fpath = tmp_path / 'nested_registry.db'
+    tracking_uri = f'sqlite:///{db_fpath.as_posix()}'
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
+    exp_name = 'nested_pub'
+    if mlflow.get_experiment_by_name(exp_name) is None:
+        mlflow.create_experiment(
+            exp_name, artifact_location=(tmp_path / 'mlruns').as_uri()
+        )
+    mlflow.set_experiment(exp_name)
+
+    with mlflow.start_run() as parent_run:
+        with mlflow.start_run(nested=True) as child_run:
+            child_run_id = child_run.info.run_id
+            mlflow.log_metric('val_iou', 0.75, step=0)
+        setup = _create_catalog_fixture(
+            tmp_path / 'sqlite_pub',
+            entry_id='entry_sqlite_v1',
+            tracker_run_id=child_run_id,
+        )
+        mv = mlops.register_unity_catalog_model(
+            exp_root=setup['exp_root'],
+            entry_id='entry_sqlite_v1',
+            tracking_uri=tracking_uri,
+            tags={'owner': 'unit-test'},
+        )
+        active = mlflow.active_run()
+        assert active is not None
+        assert active.info.run_id == parent_run.info.run_id
+
+    client = mlflow.MlflowClient(
+        tracking_uri=tracking_uri, registry_uri=tracking_uri
+    )
+    fetched = client.get_model_version(mv.name, mv.version)
+    assert fetched.run_id == child_run_id
+    assert fetched.tags['owner'] == 'unit-test'
+    assert fetched.tags['entry_id'] == 'entry_sqlite_v1'
+
+
+def test_register_databricks_tags_and_improvement_gate(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: Anchor entry (`iou=0.71`), regressed candidate (`0.65`), and
+        improved candidate (`0.79`) under mocked Databricks MLflow SDK.
+    When: Calling `register_unity_catalog_model(..., require_improvement=True)`.
+    Then: Skip regressed candidate and publish improved with lineage tags.
+    '''
+    setup = _create_catalog_fixture(
+        tmp_path, entry_id='anchor_e0', tracker_run_id='run-e0'
+    )
+    exp_root = setup['exp_root']
+    art_paths = artifacts.ArtifactPaths.from_exp_root(exp_root)
+    cat_mgr = study.BaselineCatalog(art_paths.catalog)
+
+    reg_run, _, _ = _create_completed_run(
+        exp_root=exp_root, art_paths=art_paths, tracker_run_id='run-reg'
+    )
+    cat_mgr.append(
+        entry_id='cand_regressed',
+        baseline_name='tuned_reg',
+        spec_fingerprint='fp_reg',
+        comparison_class='tuning_experiment',
+        representative_policy='best_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(reg_run, {'iou': 0.65})],
+        supersedes='anchor_e0',
+        source_sweep={'study_name': 'quick_s1', 'trial_number': 4},
+    )
+
+    imp_run, _, _ = _create_completed_run(
+        exp_root=exp_root, art_paths=art_paths, tracker_run_id='run-imp'
+    )
+    cat_mgr.append(
+        entry_id='cand_improved',
+        baseline_name='tuned_imp',
+        spec_fingerprint='fp_imp',
+        comparison_class='tuning_experiment',
+        representative_policy='best_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(imp_run, {'iou': 0.79})],
+        supersedes='anchor_e0',
+        source_sweep={
+            'study_name': 'quick_s1',
+            'preset_name': 'quick',
+            'trial_number': 7,
+            'sweep_summary_fingerprint': 'swp_fp_1',
+        },
+    )
+
+    calls: dict[str, typing.Any] = {}
+    _install_mock_mlflow(monkeypatch, calls)
+
+    assert (
+        mlops.register_unity_catalog_model(
+            exp_root=exp_root,
+            entry_id='cand_regressed',
+            require_improvement=True,
+        )
+        == 'SKIPPED_NO_IMPROVEMENT'
+    )
+    assert 'register_tags' not in calls
+
+    mv = mlops.register_unity_catalog_model(
+        exp_root=exp_root,
+        catalog='org_cat',
+        schema='geo_sch',
+        model_name='unet_prod',
+        entry_id='cand_improved',
+        require_improvement=True,
+    )
+    assert mv.name == 'org_cat.geo_sch.unet_prod'
+    assert calls['registry_uri'] == 'databricks-uc'
+    assert isinstance(calls['python_model'], mlops.LandsegPyfuncModel)
+    reg_tags = calls['register_tags']
+    assert reg_tags['supersedes_entry_id'] == 'anchor_e0'
+    assert reg_tags['source_sweep_study'] == 'quick_s1'
+    assert reg_tags['source_trial_number'] == '7'
+
+
+# ----- private helpers
+def _install_mock_mlflow(
+    monkeypatch: pytest.MonkeyPatch,
+    calls: dict[str, typing.Any],
+) -> None:
+    '''Patch Databricks runtime and MLflow SDK boundary APIs.'''
+    monkeypatch.setattr(runtime, 'is_databricks', lambda: True)
+    monkeypatch.setattr(runtime, 'get_cluster_id', lambda: 'cluster-9')
+    monkeypatch.setattr(runtime, 'get_runtime_version', lambda: '15.4.x')
+    monkeypatch.setattr(
+        mlflow, 'set_tracking_uri', lambda uri: calls.update({'uri': uri})
+    )
+    monkeypatch.setattr(
+        mlflow,
+        'set_registry_uri',
+        lambda uri: calls.update({'registry_uri': uri}),
+    )
+    monkeypatch.setattr(mlflow, 'active_run', lambda: None)
+    monkeypatch.setattr(
+        mlflow, 'set_tags', lambda d: calls.update({'run_tags': dict(d)})
+    )
+
+    @contextlib.contextmanager
+    def _fake_start_run(*, run_id: str):
+        calls['resumed_run_id'] = run_id
+        yield types.SimpleNamespace(info=types.SimpleNamespace(run_id=run_id))
+
+    def _fake_log_model(**kwargs):
+        calls['python_model'] = kwargs['python_model']
+        calls['artifacts'] = dict(kwargs['artifacts'])
+        return types.SimpleNamespace(model_uri='models:/m-123')
+
+    def _fake_register_model(*, model_uri: str, name: str, tags: dict):
+        calls['register_uri'] = model_uri
+        calls['register_tags'] = dict(tags)
+        return types.SimpleNamespace(name=name, version='1', run_id='r')
+
+    monkeypatch.setattr(mlflow, 'start_run', _fake_start_run)
+    monkeypatch.setattr(mlflow.pyfunc, 'log_model', _fake_log_model)
+    monkeypatch.setattr(mlflow, 'register_model', _fake_register_model)
+
+
+def _make_root_config(
+    *,
+    patch_size: int,
+    conditioners: list[str] | None = None,
+) -> configs.RootConfig:
+    '''Create lightweight UNet `RootConfig` for CPU unit tests.'''
+    cfg = configs.RootConfig()
+    cfg.models.model_body = 'unet'
+    cfg.models.bottleneck = 'conv'
+    cfg.models.set_base_channel(4)
+    cfg.models.conditioners = list(conditioners or [])
+    cfg.session.dataloader.patch_size = patch_size
+    return cfg
+
+
+def _make_dummy_dataspecs(
+    *,
+    height_width: int,
+    domain_ids_num: int = 0,
+    domain_vec_dim: int = 0,
+) -> core.DataSpecs:
+    '''Build minimal synthetic `DataSpecs` with two prediction heads.'''
+    class_counts = {
+        'landcover': [10, 20, 30, 40],
+        'canopy': [50, 50, 25],
+    }
+    return core.DataSpecs(
+        name='dummy_ds',
+        mode='default',
+        meta=core.Meta(
+            blk_bytes=0,
+            test_blks_grid=(0, 0),
+            label_color_map=None,
+            image_specs=core.Meta.Image(
+                height_width=height_width,
+                array_key='image',
+                band_map={'red': 0, 'green': 1, 'blue': 2},
+            ),
+            label_specs=core.Meta.Label(
+                ignore_index=255, array_key='label'
+            ),
+        ),
+        heads=core.Heads(
+            class_counts=class_counts,
+            logits_adjust={k: [0.0] * len(v) for k, v in class_counts.items()},
+            head_parent={'landcover': None, 'canopy': 'landcover'},
+            head_parent_cls={'landcover': None, 'canopy': 1},
+        ),
+        splits=core.Splits(train={}, val={}, test={}),
+        domains=core.Domains(
+            train={'ids_domain': None, 'vec_domain': None},
+            val={'ids_domain': None, 'vec_domain': None},
+            test={'ids_domain': None, 'vec_domain': None},
+            ids_num=domain_ids_num,
+            vec_dim=domain_vec_dim,
+        ),
+    )
+
+
+def _build_test_model(cfg: configs.RootConfig, dataspecs: core.DataSpecs):
+    '''Assemble a CPU `MultiHeadUNet` model from config and dataspecs.'''
+    return models.build_multihead_unet(
+        patch_size=cfg.session.dataloader.patch_size,
+        dataspecs=dataspecs,
+        unet_backbone_config=cfg.models.unet_backbone_config,
+        conditioning_config=cfg.models.conditioning_config,
+        device='cpu',
+        enable_clamp=cfg.models.numeric_safety.enable_clamp,
+        clamp_range=tuple(cfg.models.numeric_safety.clamp_range),
+    )
+
+
+def _persist_dummy_checkpoint(
+    ckpt_fpath: pathlib.Path,
+    *,
+    cfg: configs.RootConfig,
+    dataspecs: core.DataSpecs,
+) -> pathlib.Path:
+    '''Build a model and persist a seeded checkpoint to `ckpt_fpath`.'''
+    model = _build_test_model(cfg, dataspecs)
+    opt = torch.optim.SGD(model.parameters(), lr=0.01)
+    artifacts.save_checkpoint(
+        model=model,
+        fpath=ckpt_fpath,
+        ckpt_meta={'metric': 0.5, 'epoch': 1, 'step': 2},
+        optimizer=opt,
+        scheduler=None,
+    )
+    return ckpt_fpath
+
+
+def _create_catalog_fixture(
+    tmp_path: pathlib.Path,
+    *,
+    entry_id: str,
+    tracker_run_id: str | None,
+) -> dict[str, typing.Any]:
+    '''Build minimal SessionPaths, checkpoint, RunRecord, and entry.'''
+    exp_root = tmp_path / 'exp_pub'
+    art_paths = artifacts.ArtifactPaths.from_exp_root(exp_root)
+    prep_paths = art_paths.data_preparation
+    prep_paths.root.mkdir(parents=True, exist_ok=True)
+    artifacts.Controller[dict[str, typing.Any]](prep_paths.schema).persist({
+        'schema_id': 'prepared_schema/v0.1.2',
+        'creation_time': '2026-11-28T00:00:00Z',
+        'artifacts': {},
+        'checksums': {},
+        'train_blocks': {},
+        'val_blocks': {},
+        'test_blocks': {},
+        'label_stats': {'landcover': [10, 20, 30]},
+        'image_stats': {},
+        'image_array_key': 'image',
+        'label_array_key': 'label',
+        'image_band_mapping': {'red': 0, 'green': 1, 'blue': 2},
+    })
+    run_paths, ckpt_fpath, loaded_rec = _create_completed_run(
+        exp_root=exp_root,
+        art_paths=art_paths,
+        tracker_run_id=tracker_run_id,
+    )
+    entry = study.BaselineCatalog(art_paths.catalog).append(
+        entry_id=entry_id,
+        baseline_name='unit_baseline',
+        spec_fingerprint='spec_fp_01',
+        comparison_class='data_baseline',
+        representative_policy='best_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(run_paths, {'iou': 0.71})],
+        created_at='2026-11-28T00:06:00Z',
+    )
+    return {
+        'exp_root': exp_root,
+        'ckpt': ckpt_fpath,
+        'run_record': loaded_rec,
+        'entry': entry,
+    }
+
+
+def _create_completed_run(
+    *,
+    exp_root: pathlib.Path,
+    art_paths: artifacts.ArtifactPaths,
+    tracker_run_id: str | None,
+) -> tuple[artifacts.SessionPaths, pathlib.Path, session.RunRecord]:
+    '''Allocate run folder and persist checkpoint, catalog, RunRecord.'''
+    prep_paths = art_paths.data_preparation
+    cfg = _make_root_config(patch_size=16)
+    cfg.execution.exp_root = str(exp_root)
+    cfg.data.preparation.output_dpath = str(prep_paths.root)
+    cfg.session.seed = 42
+
+    model = _build_test_model(cfg, _dummy_dataspecs(16))
+    run_paths = artifacts.SessionPaths.allocate_run(art_paths.session.root)
+    ckpt_fpath = run_paths.checkpoints / 'phase0_best.pt'
+    artifacts.save_checkpoint(
+        model=model,
+        fpath=ckpt_fpath,
+        ckpt_meta={'metric': 0.75, 'epoch': 1, 'step': 2},
+        optimizer=torch.optim.SGD(model.parameters(), lr=0.01),
+        scheduler=None,
+    )
+    ckpt_cat = session.CheckpointCatalog(run=run_paths)
+    ckpt_cat.record_save(
+        'phase0',
+        last_fpath=ckpt_fpath,
+        epoch=1,
+        best_fpath=ckpt_fpath,
+        metric=0.75,
+    )
+    ckpt_cat.mark_phase_completed('phase0')
+    ckpt_cat.persist()
+
+    identity = session.RunRecord.build_identity(
+        config_dict=cfg.as_dict,
+        seed=42,
+        deterministic=True,
+        environment={'device': 'cpu'},
+        preparation_paths=prep_paths,
+        framework={
+            'landseg_version': '0.8.0',
+            'git_commit': 'deadbeef',
+            'git_dirty': False,
+        },
+        started_at='2026-11-28T00:00:00Z',
+    )
+    rec = session.RunRecord.start(
+        run=run_paths,
+        identity=identity,
+        selection_metric_name='iou',
+        tracker_run_id=tracker_run_id,
+    )
+    rec.finalize(
+        status='COMPLETED',
+        final_checkpoint=ckpt_fpath,
+        selection_metric_name='iou',
+        selection_metric_value=0.75,
+        tracker_run_id=tracker_run_id,
+        completed_at='2026-11-28T00:05:00Z',
+    )
+    return run_paths, ckpt_fpath, session.RunRecord.from_run(run_paths)
+
+
+def _dummy_dataspecs(height_width: int) -> core.DataSpecs:
+    '''Create matching minimal `DataSpecs` for CPU test checkpoint.'''
+    return core.DataSpecs(
+        name='unit_reg',
+        mode='default',
+        meta=core.Meta(
+            blk_bytes=0,
+            test_blks_grid=(0, 0),
+            label_color_map=None,
+            image_specs=core.Meta.Image(
+                height_width=height_width,
+                array_key='image',
+                band_map={'red': 0, 'green': 1, 'blue': 2},
+            ),
+            label_specs=core.Meta.Label(
+                ignore_index=255, array_key='label'
+            ),
+        ),
+        heads=core.Heads(
+            class_counts={'landcover': [10, 20, 30]},
+            logits_adjust={'landcover': [0.0, 0.0, 0.0]},
+            head_parent={'landcover': None},
+            head_parent_cls={'landcover': None},
+        ),
+        splits=core.Splits(train={}, val={}, test={}),
+        domains=core.Domains(
+            train={'ids_domain': None, 'vec_domain': None},
+            val={'ids_domain': None, 'vec_domain': None},
+            test={'ids_domain': None, 'vec_domain': None},
+            ids_num=0,
+            vec_dim=0,
+        ),
+    )

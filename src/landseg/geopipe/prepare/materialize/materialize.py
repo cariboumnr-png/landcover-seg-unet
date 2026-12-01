@@ -41,7 +41,7 @@ import landseg.geopipe.contracts.preparation as contracts
 import landseg.geopipe.core as geo_core
 import landseg.geopipe.prepare.dataset as dataset
 import landseg.runtime as runtime
-import landseg.runtime.validator as val
+from landseg.runtime import validator as val
 
 
 # ----- public functions
