@@ -26,6 +26,7 @@ Exposes structured configuration schemas via lazy resolution to keep
 import order simple and circular-free.
 
 Public APIs:
+    - `ConfigValidationError`: Exception raised on invalid config schemas.
     - `DataConfig`: Composite configuration for geospatial data stages.
     - `ExecutionContext`: Runtime execution and path settings.
     - `ModelsConfig`: Composite configuration for model architectures.
@@ -40,6 +41,7 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'ConfigValidationError',
     'DataConfig',
     'ExecutionContext',
     'ModelsConfig',
@@ -59,6 +61,7 @@ if typing.TYPE_CHECKING:
         SessionConfig,
         StudyConfig,
     )
+    from .schema.base import ConfigValidationError
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
@@ -70,4 +73,5 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'SessionConfig',
         'StudyConfig',
     ],
+    '.schema.base': ['ConfigValidationError'],
 })
