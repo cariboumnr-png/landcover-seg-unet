@@ -46,49 +46,10 @@ def make_geotiff_factory(
         typing.Callable[..., pathlib.Path]:
             Factory function returning the generated GeoTIFF path.
     '''
-    def _create_dummy_geotiff(  # pylint: disable=too-many-arguments
-        *,
-        filename: str = 'dummy.tif',
-        width: int = 16,
-        height: int = 16,
-        bands: int = 3,
-        crs: str = 'EPSG:3161',
-        transform: typing.Any = None,
-        dtype: typing.Any = None,
-        nodata: float | int | None = 0,
-        data_gen_func: typing.Any = None,
-    ) -> pathlib.Path:
-        # pylint: disable=import-outside-toplevel
-        import numpy
-        import rasterio.transform
-        import landseg.testing as testing_mod
-
-        resolved_dtype = dtype or numpy.uint8
+    def _create_dummy_geotiff(**kwargs: typing.Any) -> pathlib.Path:
+        filename = kwargs.pop('filename', 'dummy.tif')
         file_path = tmp_path / filename
-        tf = transform or rasterio.transform.from_origin(
-            500000.0, 6000000.0, 20.0, 20.0
-        )
-        config = testing_mod.TIFFConfig(
-            shape=(height, width),
-            bands=bands,
-            crs=crs,
-            transform=tf,
-            dtype=resolved_dtype,
-            nodata=nodata,
-        )
-        rng = numpy.random.default_rng(0)
-
-        def _default_gen(shape, _):
-            if numpy.issubdtype(resolved_dtype, numpy.floating):
-                return rng.random(shape).astype(resolved_dtype)
-            return rng.integers(0, 256, size=shape).astype(resolved_dtype)
-
-        gen = data_gen_func or _default_gen
-        testing_mod.create_dummy_geotiff(
-            str(file_path),
-            config=config,
-            data_gen_func=gen,
-        )
+        _write_dummy_geotiff(file_path, **kwargs)
         return file_path
 
     return _create_dummy_geotiff
@@ -116,3 +77,39 @@ def ensure_session_dummy_data(
     if not paths.all_paths_exist:
         testing_mod.generate_pre_harmonization_data(in_dir)
     return paths
+
+
+# ----- private helpers
+def _write_dummy_geotiff(
+    file_path: pathlib.Path,
+    **kwargs: typing.Any,
+) -> None:
+    '''Write a synthetic GeoTIFF to `file_path` from keyword options.'''
+    # pylint: disable=import-outside-toplevel
+    import numpy
+    import rasterio.transform
+    import landseg.testing as testing_mod
+
+    resolved_dtype = kwargs.get('dtype') or numpy.uint8
+    tf = kwargs.get('transform') or rasterio.transform.from_origin(
+        500000.0, 6000000.0, 20.0, 20.0
+    )
+    config = testing_mod.TIFFConfig(
+        shape=(kwargs.get('height', 16), kwargs.get('width', 16)),
+        bands=kwargs.get('bands', 3),
+        crs=kwargs.get('crs', 'EPSG:3161'),
+        transform=tf,
+        dtype=resolved_dtype,
+        nodata=kwargs.get('nodata', 0),
+    )
+    rng = numpy.random.default_rng(0)
+
+    def _default_gen(shape, _):
+        if numpy.issubdtype(resolved_dtype, numpy.floating):
+            return rng.random(shape).astype(resolved_dtype)
+        return rng.integers(0, 256, size=shape).astype(resolved_dtype)
+
+    gen = kwargs.get('data_gen_func') or _default_gen
+    testing_mod.create_dummy_geotiff(
+        str(file_path), config=config, data_gen_func=gen
+    )

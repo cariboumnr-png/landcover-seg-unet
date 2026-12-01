@@ -84,36 +84,21 @@ def make_disk_dataspecs(
     # pylint: disable=import-outside-toplevel
     import numpy
     import landseg.core as core_mod
-    import landseg.geopipe.core as geo_core
     import landseg.geopipe.ingest.blocks.assembler as assembler
 
     rng = numpy.random.default_rng(0)
-    img = rng.random((4, height_width, height_width), dtype=numpy.float32)
-    lbl = rng.integers(
-        1, 3, size=(2, height_width, height_width), dtype=numpy.int64
-    )
-    label_specs: dict[str, geo_core.CategoricalSpec] = {
-        'head_1': {
-            'num_cls': 2,
-            'ignore_cls': (255,),
-            'index_base': 1,
-            'class_name': {'1': 'bg', '2': 'fg'},
-        },
-        'head_2': {
-            'num_cls': 3,
-            'ignore_cls': (255,),
-            'index_base': 1,
-            'class_name': {'1': 'c0', '2': 'c1', '3': 'c2'},
-        },
-    }
     raster_data = assembler.RasterReadOutput(
-        image_array=img,
+        image_array=rng.random(
+            (4, height_width, height_width), dtype=numpy.float32
+        ),
         image_nodata=numpy.nan,
         image_band_map={'red': 0, 'green': 1, 'blue': 2, 'dem': 3},
         image_padded_dem=None,
-        label_array=lbl,
+        label_array=rng.integers(
+            1, 3, size=(2, height_width, height_width), dtype=numpy.int64
+        ),
         label_nodata=255,
-        label_specs=label_specs,
+        label_specs=_default_label_specs(),
     )
     split_paths: dict[str, pathlib.Path] = {}
     for split, name in (
@@ -136,6 +121,24 @@ def make_disk_dataspecs(
 
 
 # ----- private helpers
+def _default_label_specs() -> dict[str, typing.Any]:
+    '''Return canonical two-head categorical label specifications.'''
+    return {
+        'head_1': {
+            'num_cls': 2,
+            'ignore_cls': (255,),
+            'index_base': 1,
+            'class_name': {'1': 'bg', '2': 'fg'},
+        },
+        'head_2': {
+            'num_cls': 3,
+            'ignore_cls': (255,),
+            'index_base': 1,
+            'class_name': {'1': 'c0', '2': 'c1', '3': 'c2'},
+        },
+    }
+
+
 def _build_dataspecs(
     *,
     core_mod: typing.Any,

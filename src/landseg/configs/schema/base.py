@@ -27,7 +27,7 @@ import copy
 import dataclasses
 import typing
 # local imports
-import landseg.runtime.validator as val
+from landseg.runtime import validator as val
 
 
 # ----- typing aliases

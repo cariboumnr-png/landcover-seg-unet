@@ -29,8 +29,6 @@ import pytest
 _TESTS_ROOT = pathlib.Path(__file__).resolve().parent
 _ARCH_TEST_FILES = frozenset({
     'test_architecture_guards.py',
-    'test_boundaries.py',
-    'test_lazy_imports.py',
 })
 
 
