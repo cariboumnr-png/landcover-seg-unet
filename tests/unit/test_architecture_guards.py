@@ -112,6 +112,7 @@ _ALLOWED_TEST_FACADES = frozenset({
     'landseg.adapters.api',
     'landseg.adapters.cli',
 })
+_SUBSYSTEM_SUITES = frozenset({'geopipe', 'models', 'session'})
 
 
 # ----- private discovery helpers
@@ -411,26 +412,75 @@ def test_all_tests_have_given_when_then_docstrings():
 
 
 # ----- test boundary surface guard
-def test_migrated_boundary_suites_use_public_surfaces():
+def test_all_test_suites_enforce_boundary_surfaces_and_no_protected_access():
     '''
-    Given: Top-level boundary suites under `tests/unit/test_*.py`.
-    When: Inspecting `landseg.*` imports and pylint pragmas.
-    Then: Suites import only top-level facades without `protected-access`.
+    Given: All test suites and fixture files under `tests/`.
+    When: Inspecting directory layout, `landseg.*` imports, and pylint
+        pragmas across unit and integration suites.
+    Then: Enforce zero `protected-access`, top-level facade imports on
+        top-level unit/integration suites, own-package `__init__.py`
+        facades on subsystem suites, and exact unit subdir layout.
     '''
     violations: list[str] = []
     unit_root = _TESTS_ROOT / 'unit'
-    for py_fpath in sorted(unit_root.glob('test_*.py')):
+    actual_subdirs = {
+        p.name
+        for p in unit_root.iterdir()
+        if p.is_dir() and p.name != '__pycache__'
+    }
+    if actual_subdirs != _SUBSYSTEM_SUITES:
+        violations.append(
+            f'tests/unit subdirs {sorted(actual_subdirs)} '
+            f'!= {sorted(_SUBSYSTEM_SUITES)}'
+        )
+
+    for py_fpath in sorted(_TESTS_ROOT.rglob('*.py')):
         if py_fpath.name == 'test_architecture_guards.py':
             continue
+        rel = py_fpath.relative_to(_REPO_ROOT)
         text = py_fpath.read_text(encoding='utf-8')
         if 'protected-access' in text:
-            violations.append(f'{py_fpath.name}: protected-access pragma')
+            violations.append(f'{rel}: protected-access pragma')
+        rel_parts = py_fpath.relative_to(_TESTS_ROOT).parts
+        is_suite = (
+            rel_parts[0] == 'integration'
+            or (rel_parts[0] == 'unit' and py_fpath.name != '__init__.py')
+        )
+        if not is_suite:
+            continue
+        own_pkg = _suite_own_package(rel_parts)
         tree = ast.parse(text)
         for mod in _iter_landseg_imports(tree):
-            parts = mod.split('.')
-            if len(parts) >= 3 and mod not in _ALLOWED_TEST_FACADES:
-                violations.append(f'{py_fpath.name}: deep import {mod}')
+            _check_test_import(rel, mod, own_pkg, violations)
     assert not violations
+
+
+def _suite_own_package(rel_parts: tuple[str, ...]) -> str | None:
+    '''Return owning `landseg` package for subsystem unit test paths.'''
+    if (
+        len(rel_parts) >= 3
+        and rel_parts[0] == 'unit'
+        and rel_parts[1] in _SUBSYSTEM_SUITES
+    ):
+        return rel_parts[1]
+    return None
+
+
+def _check_test_import(
+    rel: pathlib.Path,
+    mod: str,
+    own_pkg: str | None,
+    violations: list[str],
+) -> None:
+    '''Validate a single `landseg.*` import against test boundary rules.'''
+    parts = mod.split('.')
+    if len(parts) < 3 or mod in _ALLOWED_TEST_FACADES:
+        return
+    if own_pkg is not None and parts[1] == own_pkg:
+        pkg_init = _SRC_ROOT.joinpath(*parts[1:]) / '__init__.py'
+        if pkg_init.is_file():
+            return
+    violations.append(f'{rel}: deep import {mod}')
 
 
 # ----- private helpers

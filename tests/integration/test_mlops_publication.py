@@ -32,12 +32,9 @@ import numpy
 import omegaconf
 import torch
 # local imports
-import landseg.adapters.api as api
 import landseg.artifacts as artifacts
 import landseg.configs as configs
-import landseg.execution.pipelines as pipelines
-import landseg.execution.workflows.batch_ingest as batch_ingest
-import landseg.execution.workflows.study_baseline as study_baseline
+import landseg.execution as execution
 import landseg.geopipe as geopipe
 import landseg.mlops as mlops
 import landseg.models as models
@@ -48,7 +45,8 @@ import landseg.study as study
 # ----- catalog publication integration tests
 def test_catalog_publication_fresh_subprocess_parity_and_lineage(
     tmp_path: pathlib.Path,
-    dummy_data_paths: typing.Any,
+    prepared_dummy_dataset,
+    cpu_baseline_config_factory,
 ):
     '''
     Given: A 1-epoch seeded baseline executed with MLflow tracking.
@@ -59,16 +57,19 @@ def test_catalog_publication_fresh_subprocess_parity_and_lineage(
         inference within floating-point tolerance, and `ModelVersion`
         links to `tracker_run_id` and catalog entry fingerprints.
     '''
-    prep_root = _prepare_dummy_dataset(tmp_path, dummy_data_paths)
+    prep_root = prepared_dummy_dataset(tmp_path)
     exp_root = tmp_path / 'exp_pub'
     uri = f'sqlite:///{(tmp_path / "mlflow_store.db").as_posix()}'
 
     try:
-        entry_id = _run_single_seed_mlflow_baseline(
+        cfg = cpu_baseline_config_factory(
             exp_root=exp_root,
             prep_root=prep_root,
-            tracking_uri=uri,
-        )['entry_id']
+            baseline_name='pub_unet_v1',
+            seeds=[42],
+            mlflow_uri=uri,
+        )
+        entry_id = execution.execute_command(cfg)['entry_id']
         mv = mlops.register_unity_catalog_model(
             exp_root=exp_root,
             entry_id=entry_id,
@@ -85,110 +86,45 @@ def test_catalog_publication_fresh_subprocess_parity_and_lineage(
             rep_rec=rep_rec,
             catalog_entry=catalog_entry,
         )
-
-        # Build direct reference prediction before hiding prepared_data.
-        patch, expected = _run_direct_checkpoint_inference(
-            rep_rec=rep_rec,
-            prep_root=prep_root,
-            ckpt_fpath=session.CheckpointCatalog.from_run(rep_run).final,
-        )
-
-        # Hide prepared_data to prove fresh subprocess needs no dataset.
-        preds = _predict_without_prepared_data(
+        _assert_subprocess_inference_parity(
             tmp_path=tmp_path,
-            prep_root=prep_root,
+            rep_rec=rep_rec,
+            ckpt_fpath=session.CheckpointCatalog.from_run(rep_run).final,
             tracking_uri=uri,
             model_uri=f'models:/{mv.name}/{mv.version}',
-            patch=patch,
         )
-
-        assert set(preds.keys()) == set(expected.keys())
-        for head, ref in expected.items():
-            assert numpy.allclose(preds[head], ref, atol=1e-6)
     finally:
         torch.use_deterministic_algorithms(False)
 
 
-# ----- private helpers
-def _prepare_dummy_dataset(
-    tmp_path: pathlib.Path,
-    dummy_data_paths: typing.Any,
-) -> pathlib.Path:
-    '''Run ETL pipeline stages once to produce prepared dummy data.'''
-    schema = api.WorldGridConfigurator(experiment_root=tmp_path / 'etl').cfg
-    schema.execution.verbosity = 'silent'
-
-    grid_cfg = schema.data.world_grid
-    grid_cfg.mode = 'ref'
-    grid_cfg.output_dpath = str(tmp_path / 'world_grids')
-    grid_cfg.ref_fpath = dummy_data_paths.extent
-    grid_cfg.tile_size = (256, 256)
-    grid_cfg.tile_stride = (128, 128)
-
-    harm_cfg = schema.data.harmonization
-    harm_cfg.dataset_manifest = dummy_data_paths.manifest
-    harm_cfg.output_dpath = str(tmp_path / 'harmonized')
-
-    ingest_cfg = schema.data.ingestion
-    ingest_cfg.output_dpath = str(tmp_path / 'ingested_data')
-    ingest_cfg.rebuild = True
-
-    prep_root = tmp_path / 'prepared_data'
-    prep_cfg = schema.data.preparation
-    prep_cfg.output_dpath = str(prep_root)
-    prep_cfg.rebuild = True
-    prep_cfg.datasetview.valid_pxs = {'image': 0.05}
-    prep_cfg.datasetview.focal_target = None
-    prep_cfg.partition.val_ratio = 0.2
-    prep_cfg.partition.test_ratio = 0.1
-    prep_cfg.partition.buffer_step = 1
-    prep_cfg.scoring.reward = {0: 1.0}
-    prep_cfg.scoring.alpha = 1.0
-    prep_cfg.scoring.beta = 0.5
-    prep_cfg.hydration.max_skew_rate = 1.5
-
-    pipelines.WorldGridGeneration(schema).run()
-    pipelines.DataHarmonization(schema).run()
-    batch_ingest.execute_batch_ingest(schema)
-    pipelines.DataPreparation(schema).run()
-    return prep_root
-
-
-def _run_single_seed_mlflow_baseline(
+def _assert_subprocess_inference_parity(
     *,
-    exp_root: pathlib.Path,
-    prep_root: pathlib.Path,
+    tmp_path: pathlib.Path,
+    rep_rec: session.RunRecord,
+    ckpt_fpath: pathlib.Path,
     tracking_uri: str,
-) -> dict[str, typing.Any]:
-    '''Execute 1-seed 1-epoch baseline logging to SQLite MLflow.'''
-    builder = api.StudyBaselineConfigurator(
-        experiment_root=exp_root,
-        upstream_dpath=prep_root,
-        deterministic=True,
+    model_uri: str,
+) -> None:
+    '''Assert pyfunc subprocess predictions match direct checkpoint eval.'''
+    prep_root = tmp_path / 'prepared_data'
+    patch, expected = _run_direct_checkpoint_inference(
+        rep_rec=rep_rec,
+        prep_root=prep_root,
+        ckpt_fpath=ckpt_fpath,
     )
-    builder.set_baseline(
-        'pub_unet_v1',
-        seeds=[42],
-        comparison_class='data_baseline',
-        allow_dirty=True,
+    preds = _predict_without_prepared_data(
+        tmp_path=tmp_path,
+        prep_root=prep_root,
+        tracking_uri=tracking_uri,
+        model_uri=model_uri,
+        patch=patch,
     )
-    builder.set_model(body='unet', bottleneck='conv', base_channel=4)
-    builder.set_data_loading(batch_size=2, patch_size=16)
-    builder.set_runtime(
-        max_epochs=1,
-        active_heads=None,
-        patience_epoch=None,
-        track_heads=None,
-    )
-    builder.set_device('cpu')
-    builder.set_trackers(['mlflow'], tracking_uri=tracking_uri)
-
-    cfg = builder.running_root_config
-    cfg.execution.verbosity = 'silent'
-    cfg.session.engine.engine_exec.use_amp = False
-    return study_baseline.execute_study_baseline(cfg)
+    assert set(preds.keys()) == set(expected.keys())
+    for head, ref in expected.items():
+        assert numpy.allclose(preds[head], ref, atol=1e-6)
 
 
+# ----- private helpers
 def _load_representative_provenance(
     *,
     exp_root: pathlib.Path,

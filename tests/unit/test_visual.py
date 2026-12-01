@@ -266,7 +266,7 @@ def test_confusion_matrix_and_per_class_metrics(tmp_path: pathlib.Path):
         show=False,
     ) is not None
     with pytest.raises(TypeError, match='Unsupported'):
-        visual.plot_per_class_metrics('invalid_string_payload')
+        visual.plot_per_class_metrics('invalid_string_payload') # type: ignore
 
 
 def test_spatial_grid_frequencies_and_composite(tmp_path: pathlib.Path):
