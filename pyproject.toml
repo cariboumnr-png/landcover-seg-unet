@@ -53,7 +53,13 @@ landseg = ["configs/**/*.yaml", "configs/*.yaml", "py.typed"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
-addopts = "-ra --import-mode=importlib"
+addopts = "-ra --import-mode=importlib --strict-markers"
+markers = [
+    "architecture: static AST, dependency tier, lazy-import, and convention guards",
+    "unit: fast, isolated boundary-contract unit tests",
+    "integration: multi-stage pipeline and E2E workflow tests on synthetic data",
+    "slow: tests that exceed typical unit runtime budgets",
+]
 filterwarnings = [
     "ignore::DeprecationWarning:rasterio.*",
     "ignore:Setting the shape on a NumPy array:DeprecationWarning",
