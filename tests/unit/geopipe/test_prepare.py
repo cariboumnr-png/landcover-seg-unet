@@ -73,7 +73,8 @@ def test_prepare_semantics_and_build_dataset_view(tmp_path):
 
     with pytest.raises(KeyError):
         prep_pkg.validators.dataset_semantics(
-            schema, features={'sentinel2': 'unknown_scheme'},
+            schema,
+            features={'sentinel2': 'unknown_scheme'},
         )
 
     catalog, _ = _write_raw_blocks_and_catalog(tmp_path)
@@ -81,7 +82,8 @@ def test_prepare_semantics_and_build_dataset_view(tmp_path):
     view_full = dataset_pkg.build_dataset_view(
         inputs,
         dataset_pkg.DatasetViewConfig(
-            focal_head='landcover', features=['blue', 'green'],
+            focal_head='landcover',
+            features=['blue', 'green'],
         ),
     )
     assert len(view_full.manifest.valid_blocks) == 4
@@ -90,7 +92,8 @@ def test_prepare_semantics_and_build_dataset_view(tmp_path):
     view_filtered = dataset_pkg.build_dataset_view(
         inputs,
         dataset_pkg.DatasetViewConfig(
-            focal_head='landcover', head_pxs_thres={'landcover': 0.8},
+            focal_head='landcover',
+            head_pxs_thres={'landcover': 0.8},
         ),
     )
     # Two blocks have valid_px_ratio 0.9 >= 0.8, two have 0.5 < 0.8.
@@ -99,7 +102,8 @@ def test_prepare_semantics_and_build_dataset_view(tmp_path):
 
 # ----- partition & materialization pipeline tests
 def test_run_datablocks_partition_and_materialize_pipeline(
-    tmp_path, monkeypatch
+    tmp_path,
+    monkeypatch,
 ):
     '''
     Given: Populated raw blocks, `DataCatalog`, and `PreparationPaths`.
@@ -114,14 +118,17 @@ def test_run_datablocks_partition_and_materialize_pipeline(
     ds_view = dataset_pkg.build_dataset_view(
         dataset_pkg.DataBlocksManifestInputs(schema=schema, catalog=catalog),
         dataset_pkg.DatasetViewConfig(
-            focal_head='landcover', features=['blue', 'green'],
+            focal_head='landcover',
+            features=['blue', 'green'],
         ),
     )
 
     prep_paths = artifacts.PreparationPaths(tmp_path / 'prepared')
     prep_paths.init_pipeline_folders()
     logger = prep_pkg.PreparationLogger(
-        name='prep_pipe', log_file=prep_paths.report, enable_file_log=False,
+        name='prep_pipe',
+        log_file=prep_paths.report,
+        enable_file_log=False,
     )
     logger.init_summary(run_id='run_0001')
 
@@ -154,9 +161,8 @@ def test_run_datablocks_partition_and_materialize_pipeline(
     assert prep_paths.image_stats.is_file()
     assert prep_paths.label_stats.is_file()
     prep_schema = json.loads(prep_paths.schema.read_text(encoding='utf-8'))
-    assert prep_schema['artifacts']['ingestion_schema'] == str(
-        ing_schema_fp.resolve()
-    )
+    expected_ing_schema = str(ing_schema_fp.resolve())
+    assert prep_schema['artifacts']['ingestion_schema'] == expected_ing_schema
     specs = geopipe.build_dataspec(prep_paths, mode='default')
     assert specs.splits.train
 
@@ -199,37 +205,48 @@ def test_build_overfit_dataspec_cached_and_created(tmp_path, monkeypatch):
     assert specs.name == 'overfit_single_block'
     assert specs.heads.class_counts == {'landcover': [1, 1]}
     assert torch.equal(
-        specs.heads.similarity_matrices['landcover'], torch.eye(2),
+        specs.heads.similarity_matrices['landcover'],
+        torch.eye(2),
     )
 
     # Empty folder builds and normalizes a fallback block when strict fails.
     save_new = tmp_path / 'overfit_new'
     monkeypatch.setattr(
-        ingest_pkg, 'resolve_pending_ingestion_batches',
+        ingest_pkg,
+        'resolve_pending_ingestion_batches',
         lambda *_a, **_kw: [{'run_uid': 'u1', 'run_id': 'run_0001'}],
     )
     monkeypatch.setattr(
-        ingest_pkg, 'build_ingestion_context',
+        ingest_pkg,
+        'build_ingestion_context',
         lambda *_a, **_kw: types.SimpleNamespace(
-            has_data=True, grid=object(),
-            features=tmp_path / 'f.vrt', labels=tmp_path / 'l.vrt',
+            has_data=True,
+            grid=object(),
+            features=tmp_path / 'f.vrt',
+            labels=tmp_path / 'l.vrt',
         ),
     )
     monkeypatch.setattr(
-        mapper_pkg, 'map_rasters_to_grid',
+        mapper_pkg,
+        'map_rasters_to_grid',
         lambda *_a, **_kw: types.SimpleNamespace(
-            image={(0, 0): 'win_0'}, label={(0, 0): 'lbl_0'},
+            image={(0, 0): 'win_0'},
+            label={(0, 0): 'lbl_0'},
         ),
     )
     monkeypatch.setattr(
-        assembler_pkg.RasterReadContext, 'from_rasters',
+        assembler_pkg.RasterReadContext,
+        'from_rasters',
         lambda *_a, **_kw: types.SimpleNamespace(label_specs={'landcover': object()}),
     )
     monkeypatch.setattr(
-        assembler_pkg, 'read_block_raster_data', lambda *_a, **_kw: object(),
+        assembler_pkg,
+        'read_block_raster_data',
+        lambda *_a, **_kw: object(),
     )
     monkeypatch.setattr(
-        assembler_pkg, 'build_data_block',
+        assembler_pkg,
+        'build_data_block',
         lambda name, _d: _make_datablock(name, counts={'landcover': [16, 0]}),
     )
     new_specs = geopipe.build_overfit_dataspec(
@@ -253,62 +270,79 @@ def test_geopipe_stage_runners_success_and_failure(tmp_path, monkeypatch):
     grid_paths = artifacts.WorldGridPaths(tmp_path / 'world_grids')
     grid_paths.init_pipeline_folders()
     mock_grid = geo_core.GridLayout(geo_core.GridSpec(
-        crs='EPSG:3161', origin=(0.0, 5120.0), pixel_size=(20.0, 20.0),
-        tile_size=(128, 128), tile_stride=(128, 128), grid_extent=(5120.0, 5120.0),
+        crs='EPSG:3161',
+        origin=(0.0, 5120.0),
+        pixel_size=(20.0, 20.0),
+        tile_size=(128, 128),
+        tile_stride=(128, 128),
+        grid_extent=(5120.0, 5120.0),
     ))
     monkeypatch.setattr(
-        grid_pkg, 'prepare_world_grid',
+        grid_pkg,
+        'prepare_world_grid',
         lambda _c: (False, tmp_path / 'grid.json', mock_grid),
     )
     geopipe.run_world_grid_stage(root_cfg.data.world_grid, grid_paths)
-    assert artifacts.Controller[dict](
-        grid_paths.report
-    ).fetch()['status'] == 'SUCCESS'
+    grid_rep = artifacts.Controller[dict](grid_paths.report).fetch()
+    assert grid_rep['status'] == 'SUCCESS'
 
     harm_paths = artifacts.HarmonizationPaths.allocate_run(tmp_path / 'harm')
     harm_paths.init_pipeline_folders()
     manifest_fp = tmp_path / 'manifest.json'
     manifest_fp.write_text('[]', encoding='utf-8')
     harm_cfg = dataclasses.replace(
-        root_cfg.data.harmonization, dataset_manifest=str(manifest_fp),
+        root_cfg.data.harmonization,
+        dataset_manifest=str(manifest_fp),
     )
     monkeypatch.setattr(
-        harm_pkg, 'build_harmonization_context',
+        harm_pkg,
+        'build_harmonization_context',
         lambda *_a, **_kw: types.SimpleNamespace(collided_run_uid=None),
     )
-    monkeypatch.setattr(harm_pkg, 'run_data_harmonization', lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        harm_pkg,
+        'run_data_harmonization',
+        lambda *_a, **_kw: None,
+    )
     geopipe.run_data_harmonization_stage(harm_cfg, harm_paths, grid_paths.report)
-    assert artifacts.Controller[dict](
-        harm_paths.report
-    ).fetch()['status'] == 'SUCCESS'
+    harm_rep = artifacts.Controller[dict](harm_paths.report).fetch()
+    assert harm_rep['status'] == 'SUCCESS'
 
     ing_paths = artifacts.IngestionPaths.allocate_run(tmp_path / 'ing')
     ing_paths.init_pipeline_folders()
     monkeypatch.setattr(
-        ingest_pkg, 'resolve_pending_ingestion_batches', lambda *_a, **_kw: [],
+        ingest_pkg,
+        'resolve_pending_ingestion_batches',
+        lambda *_a, **_kw: [],
     )
     with pytest.raises(artifacts.ArtifactError, match='No pending harmonization'):
         geopipe.run_data_ingestion_stage(
-            root_cfg.data.ingestion, harm_paths, ing_paths,
+            root_cfg.data.ingestion,
+            harm_paths,
+            ing_paths,
         )
-    assert artifacts.Controller[dict](
-        ing_paths.report
-    ).fetch()['status'] == 'FAILED'
+    ing_rep = artifacts.Controller[dict](ing_paths.report).fetch()
+    assert ing_rep['status'] == 'FAILED'
 
     prep_paths = artifacts.PreparationPaths(tmp_path / 'prep')
     prep_paths.init_pipeline_folders()
     monkeypatch.setattr(
-        prep_pkg, 'build_preparation_context', lambda *_a, **_kw: object(),
+        prep_pkg,
+        'build_preparation_context',
+        lambda *_a, **_kw: object(),
     )
     monkeypatch.setattr(
-        prep_pkg, 'run_data_preparation', lambda *_a, **_kw: None,
+        prep_pkg,
+        'run_data_preparation',
+        lambda *_a, **_kw: None,
     )
     geopipe.run_data_preparation_stage(
-        root_cfg.data.preparation, ing_paths, prep_paths,
+        root_cfg.data.preparation,
+        ing_paths,
+        prep_paths,
     )
-    assert artifacts.Controller[dict](
-        prep_paths.report
-    ).fetch()['status'] == 'SUCCESS'
+    prep_rep = artifacts.Controller[dict](prep_paths.report).fetch()
+    assert prep_rep['status'] == 'SUCCESS'
 
 
 # ----- internal helpers
@@ -317,22 +351,52 @@ def _make_ingestion_schema() -> geo_core.DataSchema:
     return {
         'schema_id': 'data_schema/v0.1.0',
         'dataset': {
-            'name': 'demo', 'last_updated': '', 'dataprep_commit': '',
-            'mapped_grids': ['grid_1'], 'block_identity': 'grid_1|x',
-            'data_source': {'image_paths': ['/v/i.tif'], 'label_paths': ['/v/l.tif']},
+            'name': 'demo',
+            'last_updated': '',
+            'dataprep_commit': '',
+            'mapped_grids': ['grid_1'],
+            'block_identity': 'grid_1|x',
+            'data_source': {
+                'image_paths': ['/v/i.tif'],
+                'label_paths': ['/v/l.tif'],
+            },
             'image_schemes': {'sentinel2': {'rgb': ['blue', 'green', 'red']}},
             'label_schemes': {},
         },
         'io_conventions': {
-            'block_format': 'npz', 'ignore_index': 255,
-            'shapes': {'image_order': 'C,H,W', 'label_order': 'L,H,W'},
-            'dtypes': {'image': 'float32', 'label': 'uint8'},
-            'image_band_map': {'blue': 0, 'green': 1, 'red': 2, 'nir': 3},
+            'block_format': 'npz',
+            'ignore_index': 255,
+            'shapes': {
+                'image_order': 'C,H,W',
+                'label_order': 'L,H,W',
+            },
+            'dtypes': {
+                'image': 'float32',
+                'label': 'uint8',
+            },
+            'image_band_map': {
+                'blue': 0,
+                'green': 1,
+                'red': 2,
+                'nir': 3,
+            },
             'label_band_map': {'landcover': 0},
         },
         'tensor_shapes': {
-            'image': {'order': 'C,H,W', 'shape': [4, 4, 4], 'C': 4, 'H': 4, 'W': 4},
-            'label': {'order': 'L,H,W', 'shape': [1, 4, 4], 'L': 1, 'H': 4, 'W': 4},
+            'image': {
+                'order': 'C,H,W',
+                'shape': [4, 4, 4],
+                'C': 4,
+                'H': 4,
+                'W': 4,
+            },
+            'label': {
+                'order': 'L,H,W',
+                'shape': [1, 4, 4],
+                'L': 1,
+                'H': 4,
+                'W': 4,
+            },
         },
         'labels': {
             'label_num_cls': {'landcover': 2},
@@ -375,7 +439,9 @@ def _make_datablock(
     }
     return geo_core.DataBlock(
         data=geo_core.DataBlockArrays(
-            image=img, label=lbl, valid_mask=numpy.ones((4, 4), dtype=bool),
+            image=img,
+            label=lbl,
+            valid_mask=numpy.ones((4, 4), dtype=bool),
         ),
         manifest=manifest,
     )

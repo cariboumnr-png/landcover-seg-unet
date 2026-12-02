@@ -21,6 +21,8 @@
 
 '''Boundary unit tests for `landseg.models` factory and `MultiHeadUNet`.'''
 
+# standard imports
+import typing
 # third-party imports
 import pytest
 import torch
@@ -43,14 +45,17 @@ def test_multihead_unet_lifecycle_head_controls_and_logit_adjust(
         and reject indivisible image specs.
     '''
     backbone_cfg = fixture_configs.make_unet_backbone_config(
-        body_type='unet', base_ch=4
+        body_type='unet',
+        base_ch=4,
     )
-    conditioning_cfg = {
+    conditioning_cfg: dict[str, typing.Any] = {
         'concat': fixture_configs.make_domain_target_config(
-            use_ids=True, ids_embd_dims=4
+            use_ids=True,
+            ids_embd_dims=4,
         ),
         'film': fixture_configs.make_domain_target_config(
-            use_vec=True, vec_proj_dims=4
+            use_vec=True,
+            vec_proj_dims=4,
         ),
     }
 
@@ -87,7 +92,11 @@ def test_multihead_unet_lifecycle_head_controls_and_logit_adjust(
 
     no_dom = micro_dataspecs
     no_dom.domains = no_dom.domains.__class__(
-        train=None, val=None, test=None, ids_num=0, vec_dim=0
+        train=None,
+        val=None,
+        test=None,
+        ids_num=0,
+        vec_dim=0,
     )
     plain = models_frames.MultiHeadUNet(
         input_patch_size=32,
@@ -124,18 +133,22 @@ def test_multihead_unet_forward_backward_and_state_dict_roundtrip(
         bottleneck module, and reproduce identical eval predictions.
     '''
     torch.manual_seed(0)
-    conditioning_cfg = {
+    conditioning_cfg: dict[str, typing.Any] = {
         'concat': fixture_configs.make_domain_target_config(
-            use_ids=True, ids_embd_dims=4
+            use_ids=True,
+            ids_embd_dims=4,
         ),
         'film': fixture_configs.make_domain_target_config(
-            use_vec=True, vec_proj_dims=4
+            use_vec=True,
+            vec_proj_dims=4,
         ),
     }
 
     for body_type in ('unet', 'unetpp', 'unetppp'):
         backbone_cfg = fixture_configs.make_unet_backbone_config(
-            body_type=body_type, base_ch=4, bottleneck='conv'
+            body_type=body_type,
+            base_ch=4,
+            bottleneck='conv',
         )
         model = models.build_multihead_unet(
             patch_size=32,
@@ -156,7 +169,7 @@ def test_multihead_unet_forward_backward_and_state_dict_roundtrip(
         assert outputs['head_1'].shape == (2, 2, 32, 32)
         assert outputs['head_2'].shape == (2, 3, 32, 32)
 
-        loss = sum(t.mean() for t in outputs.values())
+        loss = torch.stack([t.mean() for t in outputs.values()]).sum()
         loss.backward()
         assert any(
             p.grad is not None and torch.isfinite(p.grad).all()

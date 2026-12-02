@@ -63,7 +63,8 @@ def test_concat_adapter_forward_and_validation_errors():
 
     out_both = adapter(x, models_core.DomainTargetPayload(ids_embd=ids, vec_proj=vec))
     assert torch.allclose(
-        out_both[:, 4:], (ids + vec).view(2, 8, 1, 1).expand(2, 8, 8, 8)
+        out_both[:, 4:],
+        (ids + vec).view(2, 8, 1, 1).expand(2, 8, 8, 8),
     )
 
     with pytest.raises(ValueError, match='Mismatched payload dimensions'):
@@ -175,8 +176,9 @@ def test_domain_context_router_projections_and_forward():
     )
     assert isinstance(router.ids_embd['target_ids'], torch.nn.Embedding)
     assert router.ids_embd['target_ids'].embedding_dim == 8
-    assert isinstance(router.vec_proj['target_mlp'], torch.nn.Sequential)
-    assert len(router.vec_proj['target_mlp']) == 7
+    proj = router.vec_proj['target_mlp']
+    assert isinstance(proj, torch.nn.Sequential)
+    assert len(proj) == 7
 
     routed = router(torch.randint(0, 10, (2,)), torch.randn(2, 5))
     assert routed['target_ids'].ids_embd is not None
@@ -282,13 +284,17 @@ def test_numeric_safety_clamping_and_autocast():
         and configure PyTorch CPU autocast context.
     '''
     ns_on = models_core.NumericSafety(
-        enable_clamp=True, clamp_range=(0.0, 5.0), device='cpu'
+        enable_clamp=True,
+        clamp_range=(0.0, 5.0),
+        device='cpu',
     )
     x = torch.tensor([-1.0, 2.0, 6.0])
     assert torch.allclose(ns_on.clamp(x), torch.tensor([0.0, 2.0, 5.0]))
 
     ns_off = models_core.NumericSafety(
-        enable_clamp=False, clamp_range=(0.0, 5.0), device='cpu'
+        enable_clamp=False,
+        clamp_range=(0.0, 5.0),
+        device='cpu',
     )
     assert torch.allclose(ns_off.clamp(x), x)
 

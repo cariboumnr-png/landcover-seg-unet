@@ -26,6 +26,7 @@ import dataclasses
 import json
 import pathlib
 import shutil
+import typing
 import unittest.mock
 # third-party imports
 import numpy
@@ -49,7 +50,7 @@ def test_callback_dispatcher_and_build_dispatcher():
     When: Registering, broadcasting lifecycle events, and deregistering.
     Then: Avoid duplicates, forward events, expose run ID, validate args.
     '''
-    observer = _ObserverStub()
+    observer = typing.cast(typing.Any, _ObserverStub())
     dispatcher = inst_pkg.CallbackDispatcher()
     dispatcher.register(observer)
     dispatcher.register(observer)
@@ -98,10 +99,18 @@ def test_checkpoint_catalog_round_trip_and_relocation(tmp_path):
 
     cat = orch_pkg.CheckpointCatalog(run=run)
     cat.record_save(
-        'base', last_fpath=last_pt, epoch=1, best_fpath=best_pt, metric=0.72,
+        'base',
+        last_fpath=last_pt,
+        epoch=1,
+        best_fpath=best_pt,
+        metric=0.72,
     )
     cat.record_save(
-        'base', last_fpath=last_pt, epoch=2, best_fpath=None, metric=0.68,
+        'base',
+        last_fpath=last_pt,
+        epoch=2,
+        best_fpath=None,
+        metric=0.68,
     )
     cat.mark_phase_completed('base')
     cat.persist()
@@ -169,23 +178,29 @@ def test_run_record_identity_and_completion(tmp_path):
         'preparation_paths': prep,
         'environment': {'device': 'cpu', 'use_amp': False},
         'framework': {
-            'landseg_version': 'v0.6.0', 'git_commit': 'abc', 'git_dirty': False,
+            'landseg_version': 'v0.6.0',
+            'git_commit': 'abc',
+            'git_dirty': False,
         },
         'started_at': '2026-01-01T00:00:00',
     }
     id_a = orch_pkg.RunRecord.build_identity(
         config_dict={'session': {'seed': 42}, 'models': {'ch': 8}},
-        seed=42, **kw,
+        seed=42,
+        **kw,
     )
     id_b = orch_pkg.RunRecord.build_identity(
         config_dict={'session': {'seed': 99}, 'models': {'ch': 8}},
-        seed=99, **kw,
+        seed=99,
+        **kw,
     )
     assert id_a['config_fingerprint'] != id_b['config_fingerprint']
     assert id_a['config_fingerprint_no_seed'] == id_b['config_fingerprint_no_seed']
 
     rec = orch_pkg.RunRecord.start(
-        run=run, identity=id_a, selection_metric_name='miou',
+        run=run,
+        identity=id_a,
+        selection_metric_name='miou',
     )
     assert 'prepared_splits_sha256' in rec.data_identity
     ckpt = run.best_checkpoint('single_epoch')
@@ -218,12 +233,16 @@ def test_run_record_validation_and_corrupt_payload(tmp_path):
         deterministic=False,
         environment={'device': 'cpu'},
         framework={
-            'landseg_version': 'v0.6.0', 'git_commit': 'abc', 'git_dirty': False,
+            'landseg_version': 'v0.6.0',
+            'git_commit': 'abc',
+            'git_dirty': False,
         },
         started_at='2026-01-01T00:00:00',
     )
     rec = orch_pkg.RunRecord.start(
-        run=run, identity=identity, selection_metric_name='miou',
+        run=run,
+        identity=identity,
+        selection_metric_name='miou',
     )
     with pytest.raises(ValueError, match='Invalid terminal status'):
         rec.finalize(status='SUCCESS')  # type: ignore[arg-type]
@@ -240,7 +259,11 @@ def test_run_record_validation_and_corrupt_payload(tmp_path):
 
 # ----- orchestration runner tests
 def test_continuous_runner_run_and_execute(
-    mock_trainer, mock_evaluator, mock_session_paths, session_config, mocker
+    mock_trainer,
+    mock_evaluator,
+    mock_session_paths,
+    session_config,
+    mocker,
 ):
     '''
     Given: `ContinuousRunner` with 2-epoch phase and varying epoch metrics.
@@ -248,7 +271,9 @@ def test_continuous_runner_run_and_execute(
     Then: Persist checkpoints/catalog and return best catalog metric (`0.85`).
     '''
     epoch_runner = engine_pkg.EpochRunner(
-        mode='train_eval', trainer=mock_trainer, evaluator=mock_evaluator,
+        mode='train_eval',
+        trainer=mock_trainer,
+        evaluator=mock_evaluator,
     )
     mock_session_paths.init_pipeline_folders()
     base_cfg = _make_base_runner_cfg(mock_session_paths)
@@ -259,7 +284,8 @@ def test_continuous_runner_run_and_execute(
     on_end = mocker.spy(mock_trainer.dispatcher, 'on_session_end')
 
     phase = dataclasses.replace(
-        session_config.orchestration.single_phase, num_epochs=2,
+        session_config.orchestration.single_phase,
+        num_epochs=2,
     )
     runner = orch_pkg.ContinuousRunner(
         phase=phase,
@@ -275,6 +301,7 @@ def test_continuous_runner_run_and_execute(
     scores = {1: 0.85, 2: 0.62}
 
     def fake_epoch(epoch: int) -> core.SessionStepResults:
+        assert epoch_runner.trainer is not None
         epoch_runner.trainer.state.progress.epoch = epoch
         epoch_runner.trainer.state.progress.global_step = epoch
         return core.SessionStepResults(
@@ -292,13 +319,16 @@ def test_continuous_runner_run_and_execute(
         dispatcher=mock_trainer.dispatcher,
     ).execute()
     assert best_metric == pytest.approx(0.85)
-    assert orch_pkg.RunRecord.from_run(
-        mock_session_paths
-    ).selection_metric_value == pytest.approx(0.85)
+    recorded_rec = orch_pkg.RunRecord.from_run(mock_session_paths)
+    assert recorded_rec.selection_metric_value == pytest.approx(0.85)
 
 
 def test_curriculum_runner_sequence(
-    mock_trainer, mock_evaluator, mock_session_paths, session_config, mocker
+    mock_trainer,
+    mock_evaluator,
+    mock_session_paths,
+    session_config,
+    mocker,
 ):
     '''
     Given: `CurriculumRunner` configured with two sequential 1-epoch phases.
@@ -306,7 +336,9 @@ def test_curriculum_runner_sequence(
     Then: Execute both phases in order and mark both complete in catalog.
     '''
     epoch_runner = engine_pkg.EpochRunner(
-        mode='train_eval', trainer=mock_trainer, evaluator=mock_evaluator,
+        mode='train_eval',
+        trainer=mock_trainer,
+        evaluator=mock_evaluator,
     )
     mock_session_paths.init_pipeline_folders()
     mocker.patch('landseg.artifacts.save_checkpoint', autospec=True)
@@ -331,7 +363,10 @@ def test_curriculum_runner_sequence(
 
 # ----- preview inference & block selection tests
 def test_select_representative_block_and_missing_ckpt(
-    tmp_path, dataspecs, mock_model, session_config
+    tmp_path,
+    dataspecs,
+    mock_model,
+    session_config,
 ):
     '''
     Given: Multi-block label archives and missing checkpoint path.
@@ -347,24 +382,29 @@ def test_select_representative_block_and_missing_ckpt(
     numpy.savez(b1, label=numpy.zeros((2, 64, 64), dtype=numpy.uint8))
 
     name, path = session.select_representative_block(
-        {'row_0000_col_0000': b0, 'row_0000_col_0064': b1}, label_key='label',
+        {'row_0000_col_0000': b0, 'row_0000_col_0064': b1},
+        label_key='label',
     )
     assert (name, path) == ('row_0000_col_0000', b0)
 
     with pytest.raises(ValueError, match='No test blocks'):
         session.select_representative_block({})
 
-    assert session.run_preview_inference(
+    missing_res = session.run_preview_inference(
         checkpoint_fpath=tmp_path / 'missing.pt',
         dataspecs=dataspecs,
         model=mock_model,
         config=session_config,
         device='cpu',
-    ) is None
+    )
+    assert missing_res is None
 
 
 def test_run_preview_inference_mosaic_and_gating(
-    tmp_path, dataspecs, mock_model, session_config
+    tmp_path,
+    dataspecs,
+    mock_model,
+    session_config,
 ):
     '''
     Given: Contiguous split and non-contiguous split with parent gating.
@@ -384,6 +424,8 @@ def test_run_preview_inference_mosaic_and_gating(
         device='cpu',
     )
     assert isinstance(res, core.InferStepResults)
+    assert res.infer_inputs is not None
+    assert res.infer_preds is not None
     assert res.infer_inputs.shape == (4, 256, 256)
     assert res.infer_preds['head_1'].shape == (256, 256)
 
@@ -403,7 +445,8 @@ def test_run_preview_inference_mosaic_and_gating(
         ),
         splits=dataclasses.replace(dataspecs.splits, test={'blk_g': blk_g}),
         domains=dataclasses.replace(
-            dataspecs.domains, test={'ids_domain': None, 'vec_domain': None},
+            dataspecs.domains,
+            test={'ids_domain': None, 'vec_domain': None},
         ),
     )
     fixed_model = _FixedHeadPredictionModel()
@@ -419,6 +462,8 @@ def test_run_preview_inference_mosaic_and_gating(
         config=session_config,
         device='cpu',
     )
+    assert gated_res is not None
+    assert gated_res.infer_preds is not None
     assert torch.all(gated_res.infer_preds['head_1'] == 1)
     assert torch.all(gated_res.infer_preds['head_2'] == 0)
 
@@ -434,7 +479,11 @@ def test_run_preview_inference_mosaic_and_gating(
     ],
 )
 def test_build_session_runner_variants(
-    session_config, dataspecs, mock_model, mock_session_paths, spec
+    session_config,
+    dataspecs,
+    mock_model,
+    mock_session_paths,
+    spec,
 ):
     '''
     Given: Valid `DataSpecs`, model, config, and session paths.
@@ -445,7 +494,9 @@ def test_build_session_runner_variants(
     if session_type == 'curriculum':
         session_config.orchestration.curriculum.schema = 'baseline'
     ctx = session.SessionBuildContext(
-        device='cpu', session_paths=mock_session_paths, eval_dataset='val',
+        device='cpu',
+        session_paths=mock_session_paths,
+        eval_dataset='val',
     )
     runner = session.build_session_runner(
         dataspecs=dataspecs,
@@ -456,11 +507,16 @@ def test_build_session_runner_variants(
     )
     assert isinstance(runner, expected_cls)
     if expected_mode is not None:
+        assert isinstance(runner, session.EpochRunner)
         assert runner.mode == expected_mode
 
 
 def test_build_session_runner_databricks_and_seed_forwarding(
-    session_config, dataspecs, mock_model, mock_session_paths, mocker
+    session_config,
+    dataspecs,
+    mock_model,
+    mock_session_paths,
+    mocker,
 ):
     '''
     Given: `SessionBuildContext` with `is_databricks=True` and `seed=17`.
@@ -485,7 +541,9 @@ def test_build_session_runner_databricks_and_seed_forwarding(
         mock_uri.assert_called_with('databricks')
 
     spy_build = mocker.patch.object(
-        session_data, 'build_dataloaders', wraps=session_data.build_dataloaders,
+        session_data,
+        'build_dataloaders',
+        wraps=session_data.build_dataloaders,
     )
     ctx_seed = session.SessionBuildContext(
         device='cpu',

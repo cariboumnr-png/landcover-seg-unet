@@ -165,8 +165,12 @@ def test_geopipe_validation_facades(monkeypatch, tmp_path):
     assert geopipe.validate_grid_specs(dummy_cfg)['crs'] == 'EPSG:3161'
 
     fake_grid = geo_core.GridLayout(geo_core.GridSpec(
-        crs='EPSG:3161', origin=(0.0, 100.0), pixel_size=(10.0, 10.0),
-        tile_size=(8, 8), tile_stride=(8, 8), grid_extent=(80.0, 80.0),
+        crs='EPSG:3161',
+        origin=(0.0, 100.0),
+        pixel_size=(10.0, 10.0),
+        tile_size=(8, 8),
+        tile_stride=(8, 8),
+        grid_extent=(80.0, 80.0),
     ))
     monkeypatch.setattr(
         'landseg.geopipe.harmonize.validators.grid_reference',
@@ -179,16 +183,18 @@ def test_geopipe_validation_facades(monkeypatch, tmp_path):
         'landseg.geopipe.harmonize.validators.manifest_contract',
         lambda _fp: ({'name': 'img'}, {'name': 'lbl'}),
     )
-    assert geopipe.validate_manifest_contract(
-        tmp_path / 'manifest.json'
-    )['entry_count'] == 2
+    manifest_res = geopipe.validate_manifest_contract(
+        tmp_path / 'manifest.json',
+    )
+    assert manifest_res['entry_count'] == 2
 
     monkeypatch.setattr(
         'landseg.geopipe.ingest.validators.pool_compatibility',
         lambda _s, _g: None,
     )
     pool_res = geopipe.validate_pool_compatibility(
-        tmp_path / 'schema.json', tmp_path / 'report.json',
+        tmp_path / 'schema.json',
+        tmp_path / 'report.json',
     )
     assert pool_res['grid_id'] == fake_grid.gid
     assert pool_res['schema_exists'] is False
@@ -240,7 +246,8 @@ def test_build_dataspec_provenance_and_relocation(tmp_path):
     shutil.rmtree(tmp_path / 'lakehouse')
 
     moved_specs = geopipe.build_dataspec(
-        artifacts.PreparationPaths(moved), mode='default',
+        artifacts.PreparationPaths(moved),
+        mode='default',
     )
     assert moved_specs.name == 'lakehouse'
     assert moved_specs.splits.train['row_000000_col_000000'].is_file()
@@ -264,25 +271,34 @@ def test_domain_pipeline_loggers_persist_reports(tmp_path):
     Then: Persist structured report payloads conforming to `contracts`.
     '''
     spec = geo_core.GridSpec(
-        crs='EPSG:32617', origin=(0.0, 1000.0), pixel_size=(10.0, 10.0),
-        tile_size=(256, 256), tile_stride=(128, 128), grid_extent=(2560.0, 2560.0),
+        crs='EPSG:32617',
+        origin=(0.0, 1000.0),
+        pixel_size=(10.0, 10.0),
+        tile_size=(256, 256),
+        tile_stride=(128, 128),
+        grid_extent=(2560.0, 2560.0),
     )
     world_grid = geo_core.GridLayout(spec)
     grid_rep = tmp_path / 'grid_report.json'
     g_log = grid_pkg.GridLogger(
-        name='g', log_file=grid_rep, enable_file_log=False,
+        name='g',
+        log_file=grid_rep,
+        enable_file_log=False,
     )
     g_log.init_summary(run_id='world-grid')
     g_log.set_grid_report(world_grid, tmp_path / 'grid.json')
     g_log.set_status('SUCCESS')
     g_log.close()
-    assert artifacts.Controller[contracts.GridReportSchema](
-        grid_rep
-    ).fetch()['grid']['grid_id'] == world_grid.gid
+    grid_payload = artifacts.Controller[contracts.GridReportSchema](
+        grid_rep,
+    ).fetch()
+    assert grid_payload['grid']['grid_id'] == world_grid.gid
 
     harm_rep = tmp_path / 'harm_report.json'
     h_log = harm_pkg.HarmonizationLogger(
-        name='h', log_file=harm_rep, enable_file_log=False,
+        name='h',
+        log_file=harm_rep,
+        enable_file_log=False,
     )
     h_log.init_summary(run_id='run_0001')
     src = tmp_path / 'source.tif'
@@ -294,7 +310,9 @@ def test_domain_pipeline_loggers_persist_reports(tmp_path):
 
     ing_rep = tmp_path / 'ing_report.json'
     i_log = ingest_pkg.IngestionLogger(
-        name='i', log_file=ing_rep, enable_file_log=False,
+        name='i',
+        log_file=ing_rep,
+        enable_file_log=False,
     )
     i_log.init_summary(run_id='run_0001')
     i_log.set_harmonization_reference(run_uid='harm_1', run_id='run_0001')
@@ -304,7 +322,9 @@ def test_domain_pipeline_loggers_persist_reports(tmp_path):
 
     prep_rep = tmp_path / 'prep_report.json'
     p_log = prep_pkg.PreparationLogger(
-        name='p', log_file=prep_rep, enable_file_log=False,
+        name='p',
+        log_file=prep_rep,
+        enable_file_log=False,
     )
     p_log.init_summary(run_id='run_0001')
     p_log.set_data_partition({'status': 'created', 'duration_sec': 1.0})

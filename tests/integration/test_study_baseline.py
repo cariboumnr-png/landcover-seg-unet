@@ -52,10 +52,15 @@ def test_study_baseline_e2e_idempotency_and_partial_resume(
     prep_root = prepared_dummy_dataset(tmp_path)
     try:
         _verify_e2e_and_idempotent_rerun(
-            tmp_path, prep_root, cpu_baseline_config_factory,
+            tmp_path,
+            prep_root,
+            cpu_baseline_config_factory,
         )
         _verify_partial_seed_resume(
-            tmp_path, prep_root, cpu_baseline_config_factory, monkeypatch,
+            tmp_path,
+            prep_root,
+            cpu_baseline_config_factory,
+            monkeypatch,
         )
     finally:
         torch.use_deterministic_algorithms(False)

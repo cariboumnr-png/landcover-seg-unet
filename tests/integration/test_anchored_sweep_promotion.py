@@ -136,12 +136,31 @@ def _run_anchor_baseline(
             experiment_root=exp_root,
             deterministic=True,
         )
-        .set_baseline('unet_anchor_v1', seeds=[42, 43], allow_dirty=True)
-        .set_model('unet', 'conv', 4)
-        .set_data_loading(8, 64)
-        .set_runtime(2, None, None, None)
+        .set_baseline(
+            'unet_anchor_v1',
+            seeds=[42, 43],
+            allow_dirty=True,
+        )
+        .set_model(
+            'unet',
+            'conv',
+            4,
+        )
+        .set_data_loading(
+            8,
+            64,
+        )
+        .set_runtime(
+            2,
+            None,
+            None,
+            None,
+        )
         .set_device('cpu')
-        .set_trackers(['mlflow'], tracking_uri=mlflow_uri)
+        .set_trackers(
+            ['mlflow'],
+            tracking_uri=mlflow_uri,
+        )
     )
     cfg = builder.running_root_config
     cfg.execution.verbosity = 'silent'

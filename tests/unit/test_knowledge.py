@@ -76,7 +76,8 @@ def test_validate_specs_canonical_mapping_and_failures(tmp_path):
         )
 
     with pytest.raises(
-        ValueError, match='execution.knowledge_dir is not configured'
+        ValueError,
+        match='execution.knowledge_dir is not configured',
     ):
         knowledge.validate_specs(
             'ontario_tree_species_grouped_profiles',
@@ -95,11 +96,13 @@ def test_resolver_similarity_matrix_metadata_and_heads(tmp_path, monkeypatch):
     Then: Load tensors/metadata cleanly and guard missing roots/profiles.
     '''
     with pytest.raises(
-        FileNotFoundError, match='Knowledge root not configured'
+        FileNotFoundError,
+        match='Knowledge root not configured',
     ):
         knowledge.resolve_similarity_matrix(profile='any')
     with pytest.raises(
-        FileNotFoundError, match='Knowledge root not configured'
+        FileNotFoundError,
+        match='Knowledge root not configured',
     ):
         knowledge.resolve_profile_metadata(profile='any')
 
@@ -135,7 +138,10 @@ def test_resolver_similarity_matrix_metadata_and_heads(tmp_path, monkeypatch):
     raw_taxonomy = {'leadspc': {'profile': 'ontario_tree_species'}}
     class_names = {'leadspc': ['SB', 'PJ']}
     tax_missing, sims_missing = knowledge.resolve_head_knowledge(
-        counts, raw_taxonomy, class_names, tmp_path / 'missing'
+        counts,
+        raw_taxonomy,
+        class_names,
+        tmp_path / 'missing',
     )
     assert tax_missing == raw_taxonomy
     assert not sims_missing
@@ -149,7 +155,10 @@ def test_resolver_similarity_matrix_metadata_and_heads(tmp_path, monkeypatch):
         },
     )
     tax_ok, sims_ok = knowledge.resolve_head_knowledge(
-        counts, raw_taxonomy, class_names, kroot
+        counts,
+        raw_taxonomy,
+        class_names,
+        kroot,
     )
     assert tax_ok == {
         'leadspc': {'profile': 'ontario_tree_species', 'verified': 2}
@@ -171,14 +180,16 @@ def test_generate_embeddings_and_matrix_artifacts(tmp_path, as_str):
 
     fake_encoder = unittest.mock.MagicMock()
     fake_encoder.encode.return_value = numpy.array(
-        [[1.0, 0.0], [0.0, 1.0]], dtype=numpy.float32
+        [[1.0, 0.0], [0.0, 1.0]],
+        dtype=numpy.float32,
     )
     with unittest.mock.patch(
-        'sentence_transformers.SentenceTransformer', return_value=fake_encoder
+        'sentence_transformers.SentenceTransformer',
+        return_value=fake_encoder,
     ):
         knowledge.generate_embeddings_and_matrix(
             csv_path=csv_path,
-            knowledge_root=str(kroot) if as_str else kroot,
+            knowledge_root=str(kroot) if as_str else kroot,  # type: ignore[arg-type]
             normalize=True,
         )
 
@@ -189,7 +200,8 @@ def test_generate_embeddings_and_matrix_artifacts(tmp_path, as_str):
     assert kp.similarity_csv_fpath(profile).is_file()
 
     sim_tensor = torch.load(
-        kp.similarity_matrix_fpath(profile), weights_only=True
+        kp.similarity_matrix_fpath(profile),
+        weights_only=True,
     )
     assert sim_tensor.shape == (2, 2)
     assert torch.allclose(sim_tensor, torch.eye(2))

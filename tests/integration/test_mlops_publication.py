@@ -254,7 +254,10 @@ def _reconstruct_models_config(raw_models: dict[str, typing.Any]) -> typing.Any:
         base,
         omegaconf.OmegaConf.create({'models': raw_models}),
     )
-    return omegaconf.OmegaConf.to_object(merged).models
+    return typing.cast(
+        configs.RootConfig,
+        omegaconf.OmegaConf.to_object(merged),
+    ).models
 
 
 def _predict_in_fresh_subprocess(

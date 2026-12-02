@@ -184,7 +184,8 @@ def test_knowledge_catalog_and_sweep_paths(tmp_path):
     assert swp.trials_table('s1') == swp.root / 's1' / 'trials.csv'
     for bad_name in ('', '   ', '_hidden', '../up', 'a/b', 'a\\b'):
         with pytest.raises(
-            artifacts.ArtifactError, match='Invalid sweep study'
+            artifacts.ArtifactError,
+            match='Invalid sweep study',
         ):
             swp.summary(bad_name)
 
@@ -198,7 +199,8 @@ def test_controller_json_npz_csv_pt_envelopes(tmp_path):
     '''
     json_fp = tmp_path / 'data.json'
     ctrl_json = artifacts.Controller[dict](
-        json_fp, schema_id='test_schema/v0.1.0'
+        json_fp,
+        schema_id='test_schema/v0.1.0',
     )
     assert ctrl_json.is_valid is False
     with pytest.raises(artifacts.ArtifactError, match='Schema mismatch'):
@@ -248,21 +250,19 @@ def test_controller_lifecycle_policies(tmp_path):
     assert ctrl_missing.fetch(missing_ok=True) is None
     with pytest.raises(artifacts.ArtifactError, match='missing'):
         ctrl_missing.fetch()
-    assert (
-        artifacts.Controller[dict](
-            missing_fp, policy=artifacts.LifecyclePolicy.BUILD_IF_MISSING
-        ).fetch()
-        is None
+    built = artifacts.Controller[dict](
+        missing_fp,
+        policy=artifacts.LifecyclePolicy.BUILD_IF_MISSING,
     )
+    assert built.fetch() is None
 
     existing_fp = tmp_path / 'existing.json'
     artifacts.Controller[dict](existing_fp).persist({'status': 'ok'})
-    assert (
-        artifacts.Controller[dict](
-            existing_fp, policy=artifacts.LifecyclePolicy.REBUILD
-        ).fetch()
-        is None
+    rebuilt = artifacts.Controller[dict](
+        existing_fp,
+        policy=artifacts.LifecyclePolicy.REBUILD,
     )
+    assert rebuilt.fetch() is None
 
 
 # ----- scratch staging and npzio envelopes
@@ -349,7 +349,7 @@ def test_ledger_fingerprint_collisions_and_checkpoint_round_trip(
     results_root = tmp_path / 'results'
     assert artifacts.find_run_collision('any', tmp_path / 'missing') is None
 
-    data_a = {
+    data_a: dict[str, str | None] = {
         'prepared_splits_sha256': 'splits_a',
         'prepared_schema_sha256': 'schema_a',
     }
@@ -369,15 +369,13 @@ def test_ledger_fingerprint_collisions_and_checkpoint_round_trip(
         'status': 'COMPLETED',
         'identity': {'config_fingerprint': 'fp_1', 'data_identity': data_a},
     })
-    assert (
-        artifacts.find_run_collision(
-            'fp_1',
-            results_root,
-            success_status='COMPLETED',
-            data_identity=data_a,
-        )
-        == 'run_0002'
+    collision = artifacts.find_run_collision(
+        'fp_1',
+        results_root,
+        success_status='COMPLETED',
+        data_identity=data_a,
     )
+    assert collision == 'run_0002'
 
     optim = torch.optim.SGD(mock_model.parameters(), lr=0.01)
     sched = torch.optim.lr_scheduler.StepLR(optim, step_size=5)

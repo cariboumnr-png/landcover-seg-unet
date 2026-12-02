@@ -185,7 +185,8 @@ def test_session_step_results_objectives_and_metrics():
 
     val_multi = core.ValStepResults(
         head_metrics=_make_head_metrics(
-            head1={'mean': 0.6}, head2={'mean': 0.9}
+            head1={'mean': 0.6},
+            head2={'mean': 0.9},
         ),
         mtl_metrics={'gem': 0.94},
     )
@@ -207,12 +208,12 @@ def test_session_step_results_objectives_and_metrics():
 
     infer = core.InferStepResults(
         head_metrics=_make_head_metrics(
-            head1={'mean': 0.7}, head2={'mean': 0.9}
+            head1={'mean': 0.7},
+            head2={'mean': 0.9},
         )
     )
-    assert core.SessionStepResults(
-        inference=infer
-    ).inference_metrics == pytest.approx(0.8)
+    infer_step = core.SessionStepResults(inference=infer)
+    assert infer_step.inference_metrics == pytest.approx(0.8)
 
 
 def test_session_step_results_active_class_and_partial_weights():
@@ -257,7 +258,8 @@ def test_session_step_results_invalid_tracking_raises(
     '''
     val = core.ValStepResults(
         head_metrics=_make_head_metrics(
-            head1={'mean': 0.5}, head2={'mean': 0.8}
+            head1={'mean': 0.5},
+            head2={'mean': 0.8},
         ),
         mtl_metrics=mtl_metrics or {},
     )
@@ -295,14 +297,18 @@ def test_infer_train_and_accumulated_metrics_contracts():
     assert train_res.regularization == {'consistency': 0.0}
 
     metrics_all = core.AccumulatedMetrics(
-        mean=0.5, ious={'1': 0.4, '2': 0.6}
+        mean=0.5,
+        ious={'1': 0.4, '2': 0.6},
     )
     assert metrics_all.as_str_list == [
         'Mean IoU (all): 0.5000',
         'Class IoU (all): cls1=0.4000|cls2=0.6000',
     ]
     metrics_active = core.AccumulatedMetrics(
-        mean=0.5, ious={'1': 0.4}, ac_mean=0.7, ac_ious={'1': 0.7}
+        mean=0.5,
+        ious={'1': 0.4},
+        ac_mean=0.7,
+        ac_ious={'1': 0.7},
     )
     assert metrics_active.as_str_list == [
         'Mean IoU (all): 0.5000',

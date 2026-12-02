@@ -63,20 +63,24 @@ def test_overlap_and_reproject_bounds():
     Then: Intersect overlaps, reproject coordinates, reject disjoint boxes.
     '''
     inter = rasters.compute_overlap_bounds(
-        (0.0, 0.0, 100.0, 100.0), (50.0, 50.0, 150.0, 150.0),
+        (0.0, 0.0, 100.0, 100.0),
+        (50.0, 50.0, 150.0, 150.0),
     )
     assert inter == rasters.BoundingBox(50.0, 50.0, 100.0, 100.0)
-    assert rasters.compute_overlap_bounds(
-        (10.0, 20.0, 30.0, 40.0),
-    ) == rasters.BoundingBox(10.0, 20.0, 30.0, 40.0)
+
+    single = rasters.compute_overlap_bounds((10.0, 20.0, 30.0, 40.0))
+    assert single == rasters.BoundingBox(10.0, 20.0, 30.0, 40.0)
 
     with pytest.raises(ValueError, match='overlapping spatial bounds'):
         rasters.compute_overlap_bounds(
-            (0.0, 0.0, 10.0, 10.0), (20.0, 20.0, 30.0, 30.0),
+            (0.0, 0.0, 10.0, 10.0),
+            (20.0, 20.0, 30.0, 30.0),
         )
 
     proj = rasters.reproject_bounds(
-        (-80.0, 40.0, -79.0, 41.0), 'EPSG:4326', 'EPSG:3857',
+        (-80.0, 40.0, -79.0, 41.0),
+        'EPSG:4326',
+        'EPSG:3857',
     )
     assert isinstance(proj, rasters.BoundingBox)
     assert proj.left < proj.right and proj.bottom < proj.top
@@ -91,7 +95,11 @@ def test_read_rasters_and_dataset_info(dummy_geotiff_factory):
     Then: Yield open/closed readers cleanly and map normalized band names.
     '''
     r1 = dummy_geotiff_factory(
-        filename='r1.tif', width=10, height=10, bands=2, dtype=numpy.uint8,
+        filename='r1.tif',
+        width=10,
+        height=10,
+        bands=2,
+        dtype=numpy.uint8,
     )
     with rasterio.open(r1, 'r+') as src:
         src.set_band_description(1, 'RED')
@@ -115,12 +123,18 @@ def test_read_rasters_and_dataset_info(dummy_geotiff_factory):
             pass
 
     no_desc = dummy_geotiff_factory(
-        filename='no_desc.tif', width=5, height=5, bands=2,
+        filename='no_desc.tif',
+        width=5,
+        height=5,
+        bands=2,
     )
     assert rasters.get_info(no_desc).band_map == {'band_1': 0, 'band_2': 1}
 
     dup_desc = dummy_geotiff_factory(
-        filename='dup_desc.tif', width=5, height=5, bands=2,
+        filename='dup_desc.tif',
+        width=5,
+        height=5,
+        bands=2,
     )
     with rasterio.open(dup_desc, 'r+') as src:
         src.set_band_description(1, 'BLUE')
@@ -136,42 +150,67 @@ def test_read_window_modes_and_mixed_dtypes(dummy_geotiff_factory, tmp_path):
     Then: Return expected shapes/dtypes and reject invalid edge modes.
     '''
     r = dummy_geotiff_factory(
-        filename='win.tif', width=20, height=20, bands=3, dtype=numpy.uint8,
+        filename='win.tif',
+        width=20,
+        height=20,
+        bands=3,
+        dtype=numpy.uint8,
     )
-    win = rasters.Window(2, 2, 8, 8)
+    win = rasters.Window(2, 2, 8, 8)  # type: ignore
     with rasters.read_raster(r) as src:
         assert rasters.read_window(src, win).shape == (3, 8, 8)
         assert rasters.read_window(src, win, indexes=1).shape == (8, 8)
-        pad_win = rasters.Window(0, 0, 5, 5)
-        assert rasters.read_window(
-            src, pad_win, padding=2, edge_mode='reflect',
-        ).shape == (3, 9, 9)
-        assert rasters.read_window(
-            src, pad_win, indexes=1, padding=2, edge_mode='reflect',
-        ).shape == (9, 9)
+
+        pad_win = rasters.Window(0, 0, 5, 5)  # type: ignore
+        reflected_all = rasters.read_window(
+            src,
+            pad_win,
+            padding=2,
+            edge_mode='reflect',
+        )
+        assert reflected_all.shape == (3, 9, 9)
+
+        reflected_b1 = rasters.read_window(
+            src,
+            pad_win,
+            indexes=1,
+            padding=2,
+            edge_mode='reflect',
+        )
+        assert reflected_b1.shape == (9, 9)
+
         with pytest.raises(ValueError, match='Invalid edge mode'):
-            rasters.read_window(
-                src, pad_win, edge_mode='unsupported',  # type: ignore
-            )
+            rasters.read_window(src, pad_win, edge_mode='unsupported')  # type: ignore
 
     u8 = dummy_geotiff_factory(
-        filename='b_u8.tif', width=10, height=10, bands=1, dtype=numpy.uint8,
+        filename='b_u8.tif',
+        width=10,
+        height=10,
+        bands=1,
+        dtype=numpy.uint8,
     )
     f32 = dummy_geotiff_factory(
-        filename='b_f32.tif', width=10, height=10, bands=1, dtype=numpy.float32,
+        filename='b_f32.tif',
+        width=10,
+        height=10,
+        bands=1,
+        dtype=numpy.float32,
     )
     mixed_vrt = tmp_path / 'mixed.vrt'
     rasters.stack_rasters([u8, f32], mixed_vrt)
     with rasters.read_raster(mixed_vrt) as src:
         arr = rasters.read_window(
-            src, rasters.Window(2, 2, 4, 4), edge_mode='boundless',
+            src,
+            rasters.Window(2, 2, 4, 4),  # type: ignore
+            edge_mode='boundless',
         )
         assert arr.shape == (2, 4, 4) and arr.dtype == numpy.float32
 
 
 # ----- mosaic, stacking, masking, and VRT metadata tests
 def test_build_vrt_mosaic_validation_reprojection_and_aligned(
-    dummy_geotiff_factory, tmp_path
+    dummy_geotiff_factory,
+    tmp_path,
 ):
     '''
     Given: Multi-UTM tiles, adjacent aligned tiles, categorical tiles,
@@ -182,40 +221,63 @@ def test_build_vrt_mosaic_validation_reprojection_and_aligned(
     '''
     with pytest.raises(ValueError, match='cannot be empty'):
         rasters.build_vrt_mosaic(
-            input_paths=[], output_path=tmp_path / 'empty.vrt',
+            input_paths=[],
+            output_path=tmp_path / 'empty.vrt',
         )
     with pytest.raises(FileNotFoundError, match='Source raster not found'):
         rasters.build_vrt_mosaic(
-            input_paths=[tmp_path / 'missing.tif'], output_path=tmp_path / 'm.vrt',
+            input_paths=[tmp_path / 'missing.tif'],
+            output_path=tmp_path / 'm.vrt',
         )
 
     b10 = dummy_geotiff_factory(
-        filename='b10.tif', bands=10, crs='EPSG:3161', dtype=numpy.uint16,
+        filename='b10.tif',
+        bands=10,
+        crs='EPSG:3161',
+        dtype=numpy.uint16,
     )
     b1_u8 = dummy_geotiff_factory(
-        filename='b1.tif', bands=1, crs='EPSG:3161', dtype=numpy.uint8,
+        filename='b1.tif',
+        bands=1,
+        crs='EPSG:3161',
+        dtype=numpy.uint8,
     )
     b1_f32 = dummy_geotiff_factory(
-        filename='f1.tif', bands=1, crs='EPSG:3161', dtype=numpy.float32,
+        filename='f1.tif',
+        bands=1,
+        crs='EPSG:3161',
+        dtype=numpy.float32,
     )
     with pytest.raises(ValueError, match='Band count mismatch'):
         rasters.build_vrt_mosaic(
-            input_paths=[b10, b1_u8], output_path=tmp_path / 'err_b.vrt',
+            input_paths=[b10, b1_u8],
+            output_path=tmp_path / 'err_b.vrt',
         )
     with pytest.raises(ValueError, match='Data types mismatch'):
         rasters.build_vrt_mosaic(
-            input_paths=[b1_u8, b1_f32], output_path=tmp_path / 'err_dt.vrt',
+            input_paths=[b1_u8, b1_f32],
+            output_path=tmp_path / 'err_dt.vrt',
         )
 
     t_u16 = dummy_geotiff_factory(
-        filename='u16.tif', width=16, height=16, bands=3, crs='EPSG:32616',
+        filename='u16.tif',
+        width=16,
+        height=16,
+        bands=3,
+        crs='EPSG:32616',
         transform=rasters.Affine(20.0, 0.0, 300000.0, 0.0, -20.0, 5000000.0),
-        dtype=numpy.uint16, nodata=0,
+        dtype=numpy.uint16,
+        nodata=0,
     )
     t_u17 = dummy_geotiff_factory(
-        filename='u17.tif', width=16, height=16, bands=3, crs='EPSG:32617',
+        filename='u17.tif',
+        width=16,
+        height=16,
+        bands=3,
+        crs='EPSG:32617',
         transform=rasters.Affine(20.0, 0.0, 500000.0, 0.0, -20.0, 5000000.0),
-        dtype=numpy.uint16, nodata=0,
+        dtype=numpy.uint16,
+        nodata=0,
     )
     mosaic_vrt = rasters.build_vrt_mosaic(
         input_paths=[t_u16, t_u17],
@@ -227,12 +289,22 @@ def test_build_vrt_mosaic_validation_reprojection_and_aligned(
         assert ds.crs.to_string() == 'EPSG:3161' and ds.count == 3
 
     cat1 = dummy_geotiff_factory(
-        filename='cat1.tif', width=10, height=10, bands=1, crs='EPSG:3161',
-        dtype=numpy.uint8, nodata=255,
+        filename='cat1.tif',
+        width=10,
+        height=10,
+        bands=1,
+        crs='EPSG:3161',
+        dtype=numpy.uint8,
+        nodata=255,
     )
     cat2 = dummy_geotiff_factory(
-        filename='cat2.tif', width=10, height=10, bands=1, crs='EPSG:3161',
-        dtype=numpy.uint8, nodata=255,
+        filename='cat2.tif',
+        width=10,
+        height=10,
+        bands=1,
+        crs='EPSG:3161',
+        dtype=numpy.uint8,
+        nodata=255,
     )
     cat_vrt = rasters.build_vrt_mosaic(
         input_paths=[cat1, cat2],
@@ -247,7 +319,8 @@ def test_build_vrt_mosaic_validation_reprojection_and_aligned(
 
 
 def test_stack_rasters_unify_mask_and_vrt_tags(
-    dummy_geotiff_factory, tmp_path
+    dummy_geotiff_factory,
+    tmp_path,
 ):
     '''
     Given: Multi-sensor aligned TIFFs and metadata tags.
@@ -255,10 +328,18 @@ def test_stack_rasters_unify_mask_and_vrt_tags(
     Then: Compose stacked VRT, generate binary valid masks, and parse tags.
     '''
     opt = dummy_geotiff_factory(
-        filename='opt.tif', width=20, height=20, bands=10, dtype=numpy.uint16,
+        filename='opt.tif',
+        width=20,
+        height=20,
+        bands=10,
+        dtype=numpy.uint16,
     )
     dem = dummy_geotiff_factory(
-        filename='dem.tif', width=20, height=20, bands=1, dtype=numpy.float32,
+        filename='dem.tif',
+        width=20,
+        height=20,
+        bands=1,
+        dtype=numpy.float32,
     )
     comp = rasters.stack_rasters(
         [opt, dem],
@@ -271,13 +352,13 @@ def test_stack_rasters_unify_mask_and_vrt_tags(
     with pytest.raises(ValueError, match='source_paths list cannot be empty'):
         rasters.stack_rasters([], tmp_path / 'empty.vrt')
     with pytest.raises(ValueError, match='different dimensions'):
-        rasters.stack_rasters(
-            [opt, dummy_geotiff_factory(filename='big.tif', width=30, height=30)],
-            tmp_path / 'bad_dim.vrt',
-        )
+        big = dummy_geotiff_factory(filename='big.tif', width=30, height=30)
+        rasters.stack_rasters([opt, big], tmp_path / 'bad_dim.vrt')
     with pytest.raises(ValueError, match='band_tags length must equal'):
         rasters.stack_rasters(
-            [dem], tmp_path / 'bad_tags.vrt', band_tags=[{'k': '1'}, {'k': '2'}],
+            [dem],
+            tmp_path / 'bad_tags.vrt',
+            band_tags=[{'k': '1'}, {'k': '2'}],
         )
 
     mask_vrt = tmp_path / 'valid_mask.vrt'
@@ -306,15 +387,21 @@ def test_warp_vrt_gtiff_and_resampling(dummy_geotiff_factory, tmp_path):
     When: Resolving resampling modes, writing warped VRTs and GeoTIFFs.
     Then: Reproject cleanly to EPSG:3161 with expected tags and dtypes.
     '''
-    assert rasters.resolve_resampling_algorithm(
-        'bilinear', is_categorical=True,
-    ) == rasters.Resampling.nearest
-    assert rasters.resolve_resampling_algorithm(
-        'cubic', is_categorical=False,
-    ) == rasters.Resampling.cubic
-    assert rasters.resolve_resampling_algorithm(
-        'unknown', is_categorical=False,
-    ) == rasters.Resampling.bilinear
+    alg_cat = rasters.resolve_resampling_algorithm(
+        'bilinear',
+        is_categorical=True,
+    )
+    assert alg_cat == rasters.Resampling.nearest
+    alg_num = rasters.resolve_resampling_algorithm(
+        'cubic',
+        is_categorical=False,
+    )
+    assert alg_num == rasters.Resampling.cubic
+    alg_unk = rasters.resolve_resampling_algorithm(
+        'unknown',
+        is_categorical=False,
+    )
+    assert alg_unk == rasters.Resampling.bilinear
 
     assert rasters.is_same_crs('EPSG:3161', 'EPSG:3161')
     assert not rasters.is_same_crs('EPSG:3161', 'EPSG:4326')
@@ -325,8 +412,12 @@ def test_warp_vrt_gtiff_and_resampling(dummy_geotiff_factory, tmp_path):
     dst_tf = rasters.Affine(20.0, 0.0, 500000.0, 0.0, -20.0, 6000000.0)
 
     s2 = dummy_geotiff_factory(
-        filename='s2.tif', width=40, height=40, bands=4,
-        crs='EPSG:32617', dtype=numpy.uint16,
+        filename='s2.tif',
+        width=40,
+        height=40,
+        bands=4,
+        crs='EPSG:32617',
+        dtype=numpy.uint16,
     )
     warped_vrt = rasters.write_warped_vrt(
         src=s2,

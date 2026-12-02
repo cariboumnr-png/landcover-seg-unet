@@ -58,8 +58,12 @@ def test_build_ingestion_context_and_pending_batches(tmp_path):
     Then: Return pending records and populate `IngestionContext` fields.
     '''
     spec = geo_core.GridSpec(
-        crs='EPSG:32617', origin=(0.0, 1000.0), pixel_size=(10.0, 10.0),
-        tile_size=(8, 8), tile_stride=(4, 4), grid_extent=(160.0, 160.0),
+        crs='EPSG:32617',
+        origin=(0.0, 1000.0),
+        pixel_size=(10.0, 10.0),
+        tile_size=(8, 8),
+        tile_stride=(4, 4),
+        grid_extent=(160.0, 160.0),
     )
     layout = geo_core.GridLayout(spec)
     grid_fp = tmp_path / 'grid.json'
@@ -108,7 +112,8 @@ def test_build_ingestion_context_and_pending_batches(tmp_path):
     ing_paths = artifacts.IngestionPaths.allocate_run(tmp_path / 'ingested')
     ing_paths.init_pipeline_folders()
     pending = ingest_pkg.resolve_pending_ingestion_batches(
-        harm_paths.runs_manifest, ing_paths.runs_manifest,
+        harm_paths.runs_manifest,
+        ing_paths.runs_manifest,
     )
     assert len(pending) == 1 and pending[0]['run_uid'] == 'uid_test_0001'
 
@@ -122,7 +127,8 @@ def test_build_ingestion_context_and_pending_batches(tmp_path):
 
 # ----- raster-to-grid mapping & alignment tests
 def test_validate_raster_alignment_and_map_rasters(
-    dummy_geotiff_factory, tmp_path
+    dummy_geotiff_factory,
+    tmp_path,
 ):
     '''
     Given: Matching and CRS-mismatched GeoTIFFs against a world grid.
@@ -130,13 +136,22 @@ def test_validate_raster_alignment_and_map_rasters(
     Then: Validate CRS alignment, reject mismatches, cache mapped windows.
     '''
     img_fp = dummy_geotiff_factory(
-        filename='img.tif', width=32, height=32, crs='EPSG:32617',
+        filename='img.tif',
+        width=32,
+        height=32,
+        crs='EPSG:32617',
     )
     lbl_fp = dummy_geotiff_factory(
-        filename='lbl.tif', width=32, height=32, crs='EPSG:32617',
+        filename='lbl.tif',
+        width=32,
+        height=32,
+        crs='EPSG:32617',
     )
     bad_fp = dummy_geotiff_factory(
-        filename='bad.tif', width=32, height=32, crs='EPSG:32618',
+        filename='bad.tif',
+        width=32,
+        height=32,
+        crs='EPSG:32618',
     )
     wg_cfg = dataclasses.replace(
         configs.RootConfig().data.world_grid,
@@ -150,7 +165,9 @@ def test_validate_raster_alignment_and_map_rasters(
 
     with rasters.read_rasters(img_fp, lbl_fp) as (img, lbl):
         pixel_size, bbox = mapper_pkg.validate_raster_alignment(
-            world_grid, img, lbl,
+            world_grid,
+            img,
+            lbl,
         )
         assert len(pixel_size) == 2 and bbox.left < bbox.right
 
@@ -189,7 +206,11 @@ def test_build_data_block_spectral_topo_and_tags(dummy_geotiff_factory):
         image_array=img,
         image_nodata=numpy.nan,
         image_band_map={
-            'blue': 0, 'green': 1, 'red': 2, 'nir': 5, 'dem': 6,
+            'blue': 0,
+            'green': 1,
+            'red': 2,
+            'nir': 5,
+            'dem': 6,
         },
         image_padded_dem=dem_pad,
         label_array=lbl,
@@ -204,24 +225,35 @@ def test_build_data_block_spectral_topo_and_tags(dummy_geotiff_factory):
         },
     )
     block = assembler_pkg.build_data_block(
-        'b0', raw, add_spectral=['ndvi'], add_topo=['slope', 'aspect', 'tpi'],
+        'b0',
+        raw,
+        add_spectral=['ndvi'],
+        add_topo=['slope', 'aspect', 'tpi'],
     )
     assert block.data.image.shape == (12, 32, 32)
     assert block.manifest['has_label'] is True
 
     lbl_fp = dummy_geotiff_factory(
-        filename='lbl_tags.tif', width=16, height=16, bands=1,
+        filename='lbl_tags.tif',
+        width=16,
+        height=16,
+        bands=1,
     )
     with rasterio.open(lbl_fp, 'r+') as src:
         src.set_band_description(1, 'landcover')
         src.update_tags(
-            num_cls='2', ignore_cls='[255]', index_base='1',
+            num_cls='2',
+            ignore_cls='[255]',
+            index_base='1',
             schemes="{'s2': {'rgb': ['blue', 'green', 'red']}}",
         )
     ctx = assembler_pkg.RasterReadContext.from_rasters(lbl_fp, lbl_fp)
+    assert ctx.label_specs is not None
     assert ctx.label_specs['landcover']['num_cls'] == 2
     assert assembler_pkg.read_schemes(lbl_fp)['s2']['rgb'] == [
-        'blue', 'green', 'red',
+        'blue',
+        'green',
+        'red',
     ]
 
 
@@ -234,7 +266,8 @@ def test_build_blocks_direct(tmp_path, dummy_geotiff_factory, monkeypatch):
     '''
     monkeypatch.setattr(runtime.ParallelExecutor, 'run', _sync_parallel_run)
     img_fp, lbl_fp, grid_layout, paths = _setup_ingest_workspace(
-        tmp_path, dummy_geotiff_factory,
+        tmp_path,
+        dummy_geotiff_factory,
     )
     mapped = mapper_pkg.map_rasters_to_grid(
         world_grid=grid_layout,
@@ -252,9 +285,13 @@ def test_build_blocks_direct(tmp_path, dummy_geotiff_factory, monkeypatch):
         label_windows=mapped.label,
         expected_block_size=(32, 32),
         image_band_map=band_map,
-        label_specs={'land_cover': {
-            'num_cls': 2, 'ignore_cls': (255,), 'index_base': 1,
-        }},
+        label_specs={
+            'land_cover': {
+                'num_cls': 2,
+                'ignore_cls': (255,),
+                'index_base': 1,
+            },
+        },
     )
     out_dir = tmp_path / 'direct_blocks'
     out_dir.mkdir()
@@ -274,7 +311,9 @@ def test_build_blocks_direct(tmp_path, dummy_geotiff_factory, monkeypatch):
 
 
 def test_run_blocks_building_collision_policies(
-    tmp_path, dummy_geotiff_factory, monkeypatch
+    tmp_path,
+    dummy_geotiff_factory,
+    monkeypatch,
 ):
     '''
     Given: Overlapping ingestion batches and synchronous executor patch.
@@ -303,12 +342,16 @@ def _run_blocks_step(tmp_path, workspace, idx, run_id, policy):
     '''Run a single `run_blocks_building` invocation under `policy`.'''
     img_fp, lbl_fp, grid_layout, paths = workspace
     logger = ingest_pkg.IngestionLogger(
-        name=f'log_{idx}', log_file=tmp_path / f'r{idx}.json',
+        name=f'log_{idx}',
+        log_file=tmp_path / f'r{idx}.json',
         enable_file_log=False,
     )
     logger.init_summary(run_id=run_id)
     cfg = blocks_pkg.BlockBuildingConfig(
-        dem_pad_px=4, ignore_index=255, add_spectral=None, add_topo=None,
+        dem_pad_px=4,
+        ignore_index=255,
+        add_spectral=None,
+        add_topo=None,
         artifacts_policy=artifacts.LifecyclePolicy.BUILD_IF_MISSING,
         collision_policy=policy,
     )
@@ -325,7 +368,9 @@ def _run_blocks_step(tmp_path, workspace, idx, run_id, policy):
 
 # ----- domain map preparation lifecycle tests
 def test_prepare_domain_maps_lifecycle(
-    tmp_path, dummy_geotiff_factory, monkeypatch
+    tmp_path,
+    dummy_geotiff_factory,
+    monkeypatch,
 ):
     '''
     Given: Categorical domain raster aligned to a world grid.
@@ -335,8 +380,12 @@ def test_prepare_domain_maps_lifecycle(
     monkeypatch.setattr(runtime.ParallelExecutor, 'run', _sync_parallel_run)
     tf = rasters.Affine(1.0, 0.0, 0.5, 0.0, -1.0, 0.5)
     dom_fp = dummy_geotiff_factory(
-        filename='eco_domain.tif', width=16, height=16, bands=1,
-        transform=tf, dtype=numpy.int16,
+        filename='eco_domain.tif',
+        width=16,
+        height=16,
+        bands=1,
+        transform=tf,
+        dtype=numpy.int16,
     )
     with rasterio.open(dom_fp, 'r+') as dst:
         arr = dst.read(1)
@@ -347,8 +396,12 @@ def test_prepare_domain_maps_lifecycle(
         crs = dst.crs.to_string()
 
     world_grid = geo_core.GridLayout(geo_core.GridSpec(
-        crs=crs, origin=(0.5, 0.5), pixel_size=(1.0, 1.0),
-        tile_size=(8, 8), tile_stride=(8, 8), grid_extent=(16.0, 16.0),
+        crs=crs,
+        origin=(0.5, 0.5),
+        pixel_size=(1.0, 1.0),
+        tile_size=(8, 8),
+        tile_stride=(8, 8),
+        grid_extent=(16.0, 16.0),
     ))
     dom_cfg = domains_pkg.DomainBuildingConfig(
         input_fpath=dom_fp,
@@ -358,7 +411,8 @@ def test_prepare_domain_maps_lifecycle(
         target_variance=0.9,
     )
     logger = ingest_pkg.IngestionLogger(
-        name='dom_log', log_file=tmp_path / 'dom_rep.json',
+        name='dom_log',
+        log_file=tmp_path / 'dom_rep.json',
         enable_file_log=False,
     )
     logger.init_summary(run_id='run_0001')
@@ -381,12 +435,20 @@ def test_prepare_domain_maps_lifecycle(
 def _setup_ingest_workspace(tmp_path, dummy_geotiff_factory):
     '''Create tiny aligned multi-band rasters, grid layout, and paths.'''
     img = dummy_geotiff_factory(
-        filename='comp_4band.tif', width=32, height=32, bands=4,
-        crs='EPSG:3161', dtype=numpy.float32,
+        filename='comp_4band.tif',
+        width=32,
+        height=32,
+        bands=4,
+        crs='EPSG:3161',
+        dtype=numpy.float32,
     )
     lbl = dummy_geotiff_factory(
-        filename='label.tif', width=32, height=32, bands=1,
-        crs='EPSG:3161', dtype=numpy.uint8,
+        filename='label.tif',
+        width=32,
+        height=32,
+        bands=1,
+        crs='EPSG:3161',
+        dtype=numpy.uint8,
     )
     with rasterio.open(lbl, 'r+') as dst:
         dst.set_band_description(1, 'land_cover')

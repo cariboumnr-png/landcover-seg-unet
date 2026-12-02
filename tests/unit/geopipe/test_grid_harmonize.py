@@ -35,7 +35,8 @@ import landseg.runtime as runtime
 
 # ----- world grid lifecycle & preflight validation tests
 def test_prepare_world_grid_lifecycle_and_validation(
-    dummy_geotiff_factory, tmp_path
+    dummy_geotiff_factory,
+    tmp_path,
 ):
     '''
     Given: World grid configs in `ref`, `manual`, and invalid modes.
@@ -43,7 +44,11 @@ def test_prepare_world_grid_lifecycle_and_validation(
     Then: Build and cache `GridLayout` artifacts, then reload from disk.
     '''
     ref_fp = dummy_geotiff_factory(
-        filename='ref_raster.tif', width=16, height=16, bands=1, crs='EPSG:32617',
+        filename='ref_raster.tif',
+        width=16,
+        height=16,
+        bands=1,
+        crs='EPSG:32617',
     )
     root_cfg = configs.RootConfig()
     ref_cfg = dataclasses.replace(
@@ -112,7 +117,11 @@ def test_dataset_manifest_builder_compile_and_materialize(
         schemes={'rgb': ['blue', 'green', 'red']},
     )
     builder.add_domain(
-        name='geology', path=geo_fp, num_cls=4, index_base=1, ignore_cls=[255],
+        name='geology',
+        path=geo_fp,
+        num_cls=4,
+        index_base=1,
+        ignore_cls=[255],
     )
     builder.add_label(
         name='landcover',
@@ -132,7 +141,9 @@ def test_dataset_manifest_builder_compile_and_materialize(
     compiled = builder.compile()
     assert [e['category'] for e in compiled] == ['features', 'domains', 'labels']
     assert compiled[0]['schemes'] == {'rgb': ('blue', 'green', 'red')}
-    assert compiled[1]['categorical_specs']['num_cls'] == 4
+    cat_specs = compiled[1]['categorical_specs']
+    assert cat_specs is not None
+    assert cat_specs['num_cls'] == 4
 
     builder.materialize(tmp_path, name='manifest')
     reloaded = manifest_pkg.DatasetManifestBuilder.from_file(
@@ -144,7 +155,8 @@ def test_dataset_manifest_builder_compile_and_materialize(
     dup.add_feature(name='img', path=s2_fp, bands=['b1'])
     dup.add_feature(name='img', path=s2_fp, bands=['b1'])
     with pytest.raises(
-        manifest_pkg.DatasetManifestError, match='Duplicated raster name: img',
+        manifest_pkg.DatasetManifestError,
+        match='Duplicated raster name: img',
     ):
         dup.compile()
 
@@ -168,7 +180,8 @@ def test_normalize_manifest_entry_features_and_labels(tmp_path: pathlib.Path):
     assert feat['schemes'] == {'rgb': ('blue', 'green', 'red')}
 
     with pytest.raises(
-        runtime.validator.ValidationError, match='not in allowed range',
+        runtime.validator.ValidationError,
+        match='not in allowed range',
     ):
         manifest_pkg.normalize_manifest_entry({
             'name': 'bad_s2',
@@ -206,8 +219,14 @@ def test_normalize_manifest_entry_features_and_labels(tmp_path: pathlib.Path):
             },
         },
     })
-    assert lbl['categorical_specs']['ignore_cls'] == (255,)
-    assert lbl['schemes']['binary']['reclass'] == {'1': (1, 2), '2': (3,)}
+    lbl_specs = lbl['categorical_specs']
+    assert lbl_specs is not None
+    assert lbl_specs['ignore_cls'] == (255,)
+    schemes = lbl['schemes']
+    assert isinstance(schemes, dict)
+    binary_scheme = schemes['binary']
+    assert isinstance(binary_scheme, dict)
+    assert binary_scheme['reclass'] == {'1': (1, 2), '2': (3,)}
 
     with pytest.raises(runtime.validator.ValidationError, match='maximum 2'):
         manifest_pkg.normalize_manifest_entry({
@@ -216,7 +235,9 @@ def test_normalize_manifest_entry_features_and_labels(tmp_path: pathlib.Path):
             'band_mapping': {1: 'landcover'},
             'category': 'labels',
             'categorical_specs': {
-                'index_base': 1, 'num_cls': 2, 'ignore_cls': [255],
+                'index_base': 1,
+                'num_cls': 2,
+                'ignore_cls': [255],
             },
             'schemes': {
                 'bad': {'reclass': {'1': [1, 5]}, 'reclass_name': {'1': 'x'}},

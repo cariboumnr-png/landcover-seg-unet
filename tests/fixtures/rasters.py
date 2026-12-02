@@ -92,7 +92,10 @@ def _write_dummy_geotiff(
 
     resolved_dtype = kwargs.get('dtype') or numpy.uint8
     tf = kwargs.get('transform') or rasterio.transform.from_origin(
-        500000.0, 6000000.0, 20.0, 20.0
+        500000.0,
+        6000000.0,
+        20.0,
+        20.0,
     )
     config = testing_mod.TIFFConfig(
         shape=(kwargs.get('height', 16), kwargs.get('width', 16)),
@@ -111,5 +114,7 @@ def _write_dummy_geotiff(
 
     gen = kwargs.get('data_gen_func') or _default_gen
     testing_mod.create_dummy_geotiff(
-        str(file_path), config=config, data_gen_func=gen
+        str(file_path),
+        config=config,
+        data_gen_func=gen,
     )

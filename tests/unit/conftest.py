@@ -86,7 +86,8 @@ def micro_disk_dataspecs(_shared_micro_block_dir):
     import tests.fixtures.data as data_fixtures
 
     return data_fixtures.make_disk_dataspecs(
-        _shared_micro_block_dir, height_width=32
+        _shared_micro_block_dir,
+        height_width=32,
     )
 
 
@@ -97,3 +98,69 @@ def mock_model():
     import tests.fixtures.models as model_fixtures
 
     return model_fixtures.make_fake_multihead_model()
+
+
+@pytest.fixture
+def runtime_env_stubber(monkeypatch: pytest.MonkeyPatch):
+    '''Return helper patching device, git, and host helpers on `runtime`.'''
+    # pylint: disable=import-outside-toplevel
+    import landseg.runtime as runtime
+
+    def _install(git_state: dict[str, bool] | None = None) -> None:
+        monkeypatch.setattr(runtime, 'resolve_device', lambda _dev: 'cpu')
+        monkeypatch.setattr(runtime, 'get_device_name', lambda _dev: 'CPU')
+        monkeypatch.setattr(runtime, 'is_databricks', lambda: False)
+        monkeypatch.setattr(
+            runtime,
+            'collect_environment_info',
+            lambda **_k: {'device': 'cpu'},
+        )
+        monkeypatch.setattr(runtime, 'get_git_commit', lambda: 'deadbeef')
+        monkeypatch.setattr(
+            runtime,
+            'is_git_dirty',
+            lambda: False if git_state is None else git_state['dirty'],
+        )
+    return _install
+
+
+@pytest.fixture
+def dummy_checkpoint_recorder():
+    '''Return helper persisting dummy checkpoints and recording catalog.'''
+    # pylint: disable=import-outside-toplevel
+    import pathlib
+    import typing
+    import torch
+    import landseg.artifacts as artifacts
+    import landseg.session as session
+    import tests.fixtures.models as model_fixtures
+
+    def _record(sp: artifacts.SessionPaths, val: float) -> pathlib.Path:
+        best_ck = sp.best_checkpoint('base')
+        last_ck = sp.last_checkpoint('base')
+        model = typing.cast(
+            typing.Any,
+            model_fixtures.make_fake_multihead_model(),
+        )
+        meta: artifacts.CheckpointMeta = {'metric': val, 'epoch': 1, 'step': 1}
+        opt = torch.optim.SGD(model.parameters(), lr=0.1)
+        for fp in (best_ck, last_ck):
+            artifacts.save_checkpoint(
+                model=model,
+                fpath=fp,
+                ckpt_meta=meta,
+                optimizer=opt,
+                scheduler=None,
+            )
+        cat = session.CheckpointCatalog(run=sp)
+        cat.record_save(
+            'base',
+            last_fpath=last_ck,
+            epoch=1,
+            best_fpath=best_ck,
+            metric=val,
+        )
+        cat.mark_phase_completed('base')
+        cat.persist()
+        return best_ck
+    return _record

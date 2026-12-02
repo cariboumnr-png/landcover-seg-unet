@@ -24,6 +24,7 @@
 # standard imports
 import dataclasses
 import types
+import typing
 import unittest.mock
 # third-party imports
 import pytest
@@ -55,13 +56,22 @@ def test_focal_loss_reductions_and_ignore():
     targets = torch.tensor([[[0, 1], [0, 1]]], dtype=torch.long)
 
     focal_mean = primitives_pkg.FocalLoss(
-        alpha=None, gamma=2.0, reduction='mean', ignore_index=255,
+        alpha=None,
+        gamma=2.0,
+        reduction='mean',
+        ignore_index=255,
     )
     focal_sum = primitives_pkg.FocalLoss(
-        alpha=None, gamma=2.0, reduction='sum', ignore_index=255,
+        alpha=None,
+        gamma=2.0,
+        reduction='sum',
+        ignore_index=255,
     )
     focal_none = primitives_pkg.FocalLoss(
-        alpha=None, gamma=2.0, reduction='none', ignore_index=255,
+        alpha=None,
+        gamma=2.0,
+        reduction='none',
+        ignore_index=255,
     )
     out_mean = focal_mean(logits, targets, masks=None)
     assert out_mean.ndim == 0
@@ -83,10 +93,16 @@ def test_focal_loss_alpha_gamma_and_masks():
     Then: Apply alpha scaling, gamma focusing, and pixel mask down-weights.
     '''
     focal_none = primitives_pkg.FocalLoss(
-        alpha=None, gamma=2.0, reduction='none', ignore_index=255,
+        alpha=None,
+        gamma=2.0,
+        reduction='none',
+        ignore_index=255,
     )
     weighted = primitives_pkg.FocalLoss(
-        alpha=[0.1, 0.9], gamma=2.0, reduction='none', ignore_index=255,
+        alpha=[0.1, 0.9],
+        gamma=2.0,
+        reduction='none',
+        ignore_index=255,
     )
     logits = torch.zeros((1, 2, 1, 2), dtype=torch.float32)
     targets = torch.tensor([[[0, 1]]], dtype=torch.long)
@@ -97,7 +113,10 @@ def test_focal_loss_alpha_gamma_and_masks():
 
     mask = torch.tensor([[[True, False]]], dtype=torch.bool)
     base_sum = primitives_pkg.FocalLoss(
-        alpha=None, gamma=2.0, reduction='sum', ignore_index=255,
+        alpha=None,
+        gamma=2.0,
+        reduction='sum',
+        ignore_index=255,
     )
     assert (
         base_sum(logits, targets, masks={0.0: mask}).item()
@@ -105,7 +124,10 @@ def test_focal_loss_alpha_gamma_and_masks():
     )
 
     ce_mod = primitives_pkg.FocalLoss(
-        alpha=None, gamma=0.0, reduction='none', ignore_index=255,
+        alpha=None,
+        gamma=0.0,
+        reduction='none',
+        ignore_index=255,
     )
     conf_logits = torch.tensor([[[[3.0, -3.0]], [[-3.0, 3.0]]]])
     conf_targets = torch.tensor([[[0, 0]]], dtype=torch.long)
@@ -190,7 +212,10 @@ def test_primitive_loss_input_and_mask_validation(tensor_case, exc, match):
     '''
     logits_fn, targets_fn, masks = tensor_case
     loss_mod = primitives_pkg.FocalLoss(
-        alpha=None, gamma=2.0, reduction='mean', ignore_index=255,
+        alpha=None,
+        gamma=2.0,
+        reduction='mean',
+        ignore_index=255,
     )
     with pytest.raises(exc, match=match):
         _ = loss_mod(logits_fn(), targets_fn(), masks=masks)
@@ -212,7 +237,8 @@ def test_dice_ecological_tv_and_spectral_primitives():
     assert dice(logits, torch.full_like(targets, 255), masks=None) == 0.0
 
     eco = primitives_pkg.EcologicalSimilarityLoss(
-        similarity_matrix=torch.eye(3, dtype=torch.float32), ignore_index=255,
+        similarity_matrix=torch.eye(3, dtype=torch.float32),
+        ignore_index=255,
     )
     eco_val = eco(logits, targets, masks=None)
     assert eco_val.ndim == 0 and torch.isfinite(eco_val)
@@ -223,18 +249,27 @@ def test_dice_ecological_tv_and_spectral_primitives():
 
     with pytest.raises(ValueError, match='Neighbourhood must be 4 or 8.'):
         _ = primitives_pkg.SpectralSmoothnessLoss(
-            alpha=1.0, neighbour=6, spectral_bands=None, ignore_index=255,
+            alpha=1.0,
+            neighbour=6,
+            spectral_bands=None,
+            ignore_index=255,
         )
 
     for nbr in (4, 8):
         spec = primitives_pkg.SpectralSmoothnessLoss(
-            alpha=1.0, neighbour=nbr, spectral_bands=[1, 3], ignore_index=255,
+            alpha=1.0,
+            neighbour=nbr,
+            spectral_bands=[1, 3],
+            ignore_index=255,
         )
         val = spec(logits, targets, masks=None, features=features)
         assert val.ndim == 0 and torch.isfinite(val)
 
     spec_req = primitives_pkg.SpectralSmoothnessLoss(
-        alpha=1.0, neighbour=4, spectral_bands=None, ignore_index=255,
+        alpha=1.0,
+        neighbour=4,
+        spectral_bands=None,
+        ignore_index=255,
     )
     with pytest.raises(ValueError, match='Features are required'):
         _ = spec_req(logits, targets, masks=None, features=None)
@@ -289,7 +324,9 @@ def test_composite_loss_and_build_headlosses(session_config, mock_hspecs):
 
 # ----- constraint compilation & consistency regularizer tests
 def test_compile_mtl_constraints_and_regularizer_validation(
-    dataspecs, session_config, mock_constraint
+    dataspecs,
+    session_config,
+    mock_constraint,
 ):
     '''
     Given: Multi-task constraints and regularizer config options.
@@ -298,8 +335,11 @@ def test_compile_mtl_constraints_and_regularizer_validation(
     '''
     rules = [
         mock_constraint(
-            name='r1', source_head='head_1', trigger_val=1,
-            target_head='head_2', forbidden=[2],
+            name='r1',
+            source_head='head_1',
+            trigger_val=1,
+            target_head='head_2',
+            forbidden=[2],
         ),
     ]
     compiled = constraints_pkg.compile_mtl_constraints(rules, dataspecs)
@@ -316,7 +356,9 @@ def test_compile_mtl_constraints_and_regularizer_validation(
     dup = [mock_constraint(name='dup'), mock_constraint(name='dup')]
     with pytest.raises(ValueError, match='Duplicated consistency constraints'):
         _ = reg_pkg.ConsistencyRegularizer(
-            dup, session_config.engine_tasks.mtl_reg_configs, ignore_index=0,
+            dup,
+            session_config.engine_tasks.mtl_reg_configs,
+            ignore_index=0,
         )
 
 
@@ -329,7 +371,10 @@ def test_compile_mtl_constraints_and_regularizer_validation(
     ],
 )
 def test_consistency_regularizer_reductions(
-    session_config, mock_constraint, reduction, expected
+    session_config,
+    mock_constraint,
+    reduction,
+    expected,
 ):
     '''
     Given: Uniform two-class logits and active consistency rule.
@@ -337,7 +382,8 @@ def test_consistency_regularizer_reductions(
     Then: Return expected lambda-scaled penalty and zero on empty inputs.
     '''
     logits = {
-        'head_1': torch.ones(1, 2, 1, 2), 'head_2': torch.ones(1, 2, 1, 2),
+        'head_1': torch.ones(1, 2, 1, 2),
+        'head_2': torch.ones(1, 2, 1, 2),
     }
     targets = {
         'head_1': torch.zeros(1, 1, 2, dtype=torch.long),
@@ -359,7 +405,8 @@ def test_consistency_regularizer_reductions(
 
 
 def test_consistency_regularizer_by_constraint_and_validation(
-    session_config, mock_constraint
+    session_config,
+    mock_constraint,
 ):
     '''
     Given: Named constraints, unit logits, and batch-mismatched tensors.
@@ -379,7 +426,8 @@ def test_consistency_regularizer_by_constraint_and_validation(
         ignore_index=255,
     )
     unit_logits = {
-        'head_1': torch.ones(1, 2, 1, 1), 'head_2': torch.ones(1, 2, 1, 1),
+        'head_1': torch.ones(1, 2, 1, 1),
+        'head_2': torch.ones(1, 2, 1, 1),
     }
     unit_targets = {
         'head_1': torch.zeros(1, 1, 1, dtype=torch.long),
@@ -390,7 +438,8 @@ def test_consistency_regularizer_by_constraint_and_validation(
     torch.testing.assert_close(by_rule['rule_2'], torch.tensor(0.25))
 
     bad_logits = {
-        'head_1': torch.ones(2, 3, 4, 4), 'head_2': torch.ones(3, 3, 4, 4),
+        'head_1': torch.ones(2, 3, 4, 4),
+        'head_2': torch.ones(3, 3, 4, 4),
     }
     bad_targets = {
         'head_1': torch.zeros(2, 4, 4, dtype=torch.long),
@@ -402,7 +451,8 @@ def test_consistency_regularizer_by_constraint_and_validation(
 
 # ----- segmentation & diagnostic metrics tests
 def test_confusion_matrix_and_mtl_metrics_aggregator(
-    mock_hspecs, mock_constraint
+    mock_hspecs,
+    mock_constraint,
 ):
     '''
     Given: Multi-head predictions and targets with ignore_index and rules.
@@ -426,8 +476,11 @@ def test_confusion_matrix_and_mtl_metrics_aggregator(
     assert cm.compute().mean == pytest.approx(0.0)
 
     cons = mock_constraint(
-        name='rule1', source_head='head_a', trigger_val=1,
-        target_head='head_b', forbidden=[2],
+        name='rule1',
+        source_head='head_a',
+        trigger_val=1,
+        target_head='head_b',
+        forbidden=[2],
     )
     agg = metrics_pkg.MTLMetricsAggregator([cons], ignore_index=255)
     agg.update({}, {})
@@ -445,7 +498,9 @@ def test_confusion_matrix_and_mtl_metrics_aggregator(
 
 # ----- task builder tests
 def test_build_engine_tasks_valid_and_invalid_alpha(
-    dataspecs, session_config, mock_constraint
+    dataspecs,
+    session_config,
+    mock_constraint,
 ):
     '''
     Given: `DataSpecs` and `TasksConfig` with valid/invalid class weighting.
@@ -478,7 +533,8 @@ def test_optimization_and_build_optimization(mock_model, session_config):
     Then: Construct optimizers/schedulers cleanly and update LR/schedules.
     '''
     opt_wrap = optim_pkg.build_optimization(
-        mock_model, session_config.engine_optim,
+        mock_model,
+        session_config.engine_optim,
     )
     assert isinstance(opt_wrap.optimizer, torch.optim.AdamW)
     assert opt_wrap.scheduler is not None
@@ -490,7 +546,7 @@ def test_optimization_and_build_optimization(mock_model, session_config):
 
     opt_wrap.reconfigure(lr=5e-4, sched_args={'T_max': 20})
     assert opt_wrap.lrs == [5e-4]
-    assert opt_wrap.scheduler.T_max == 20
+    assert getattr(opt_wrap.scheduler, 'T_max') == 20
 
     opt_wrap.reconfigure(disable_scheduler=True)
     assert opt_wrap.scheduler is None
@@ -516,7 +572,10 @@ def test_optimization_and_build_optimization(mock_model, session_config):
 
 # ----- batch engine, epoch runner, policies, and engine builder tests
 def test_batch_engine_train_validate_and_infer(
-    mock_runtime, mock_hspecs, mock_hlosses, mock_hmetrics,
+    mock_runtime,
+    mock_hspecs,
+    mock_hlosses,
+    mock_hmetrics,
 ):
     '''
     Given: `BatchEngine` initialized inside `mock_runtime`.
@@ -550,7 +609,8 @@ def test_batch_engine_train_validate_and_infer(
 
     be.state.infer_out.clear()
     be.state.batch_cxt.refresh(
-        bidx=1, batch=(x, torch.empty(1, 0, dtype=torch.long), {}),
+        bidx=1,
+        batch=(x, torch.empty(1, 0, dtype=torch.long), {}),
     )
     be.run_infer_batch()
     assert (0, 0) in be.state.infer_out.preds['head_1']
@@ -576,11 +636,14 @@ def test_trainer_and_skipped_steps_guard(mock_trainer, mock_dataloaders):
 
     single_batch = next(iter(mock_dataloaders.train))
     mock_trainer.dataloaders = dataclasses.replace(
-        mock_dataloaders, train=[single_batch] * 6,
+        mock_dataloaders,
+        train=[single_batch] * 6,
     )
     scales = [64.0, 32.0, 32.0, 16.0, 16.0, 8.0, 8.0, 4.0, 4.0, 2.0]
     with unittest.mock.patch.object(
-        mock_trainer.state.optim.scaler, 'get_scale', side_effect=scales,
+        mock_trainer.state.optim.scaler,
+        'get_scale',
+        side_effect=scales,
     ):
         with pytest.raises(RuntimeError, match='consecutive batches'):
             mock_trainer.train_one_epoch(epoch=2)
@@ -605,6 +668,8 @@ def test_evaluator_validate_skip_and_infer(mock_evaluator):
 
     infer_res = mock_evaluator.infer(epoch=1)
     assert isinstance(infer_res, core.InferStepResults)
+    assert infer_res.infer_inputs is not None
+    assert infer_res.infer_preds is not None
     assert infer_res.infer_inputs.shape == (4, 256, 256)
     assert 'head_1' in infer_res.infer_preds
 
@@ -618,7 +683,11 @@ def test_evaluator_validate_skip_and_infer(mock_evaluator):
     ],
 )
 def test_build_epoch_runner_and_execute_modes(
-    mock_runtime, mock_dataloaders, mock_dispatcher, session_config, mode_flags
+    mock_runtime,
+    mock_dataloaders,
+    mock_dispatcher,
+    session_config,
+    mode_flags,
 ):
     '''
     Given: Runtime, dataloaders, and dispatcher for each runner mode.
@@ -632,7 +701,9 @@ def test_build_epoch_runner_and_execute_modes(
         dispatcher=mock_dispatcher,
     )
     runner = epoch_pkg.build_epoch_runner(
-        ctx, session_config.engine_schedule, mode=mode,
+        ctx,
+        session_config.engine_schedule,
+        mode=mode,
     )
     runner.set_head_state(active_heads=['head_1'])
     out = runner.run_epoch(epoch=1)
@@ -655,7 +726,9 @@ def test_epoch_runner_missing_trainer(mock_evaluator):
     Then: Report 0 batches and raise `ValueError` for missing trainer.
     '''
     broken = epoch_pkg.EpochRunner(
-        mode='train_eval', trainer=None, evaluator=mock_evaluator,
+        mode='train_eval',
+        trainer=None,  # type: ignore[arg-type]
+        evaluator=mock_evaluator,
     )
     assert broken.training_batch_count == 0
     with pytest.raises(ValueError, match='Missing trainer'):
@@ -663,7 +736,11 @@ def test_epoch_runner_missing_trainer(mock_evaluator):
 
 
 def test_build_engine_validation_and_success(
-    dataspecs, mock_model, mock_dataloaders, mock_dispatcher, session_config
+    dataspecs,
+    mock_model,
+    mock_dataloaders,
+    mock_dispatcher,
+    session_config,
 ):
     '''
     Given: Compatible vs indivisible `spatial_divisor` model settings.
@@ -677,14 +754,17 @@ def test_build_engine_validation_and_success(
     )
     bad_ctx = engine_pkg.EngineContext(
         dataspecs=dataspecs,
-        model=bad_model,
+        model=typing.cast(core.MultiheadModelLike, bad_model),
         dataloaders=mock_dataloaders,
         dispatcher=mock_dispatcher,
     )
     with pytest.raises(ValueError, match='Invalid patch dimension'):
         engine_pkg.build_engine(
-            bad_ctx, session_config.engine,
-            mode='train_eval', eval_dataset='val', device='cpu',
+            bad_ctx,
+            session_config.engine,
+            mode='train_eval',
+            eval_dataset='val',
+            device='cpu',
         )
 
     good_ctx = engine_pkg.EngineContext(
@@ -694,8 +774,11 @@ def test_build_engine_validation_and_success(
         dispatcher=mock_dispatcher,
     )
     ok_runner = engine_pkg.build_engine(
-        good_ctx, session_config.engine,
-        mode='train_eval', eval_dataset='val', device='cpu',
+        good_ctx,
+        session_config.engine,
+        mode='train_eval',
+        eval_dataset='val',
+        device='cpu',
     )
     assert isinstance(ok_runner, engine_pkg.EpochRunner)
     assert ok_runner.trainer is not None and ok_runner.evaluator is not None

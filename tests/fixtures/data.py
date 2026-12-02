@@ -89,13 +89,17 @@ def make_disk_dataspecs(
     rng = numpy.random.default_rng(0)
     raster_data = assembler.RasterReadOutput(
         image_array=rng.random(
-            (4, height_width, height_width), dtype=numpy.float32
+            (4, height_width, height_width),
+            dtype=numpy.float32,
         ),
         image_nodata=numpy.nan,
         image_band_map={'red': 0, 'green': 1, 'blue': 2, 'dem': 3},
         image_padded_dem=None,
         label_array=rng.integers(
-            1, 3, size=(2, height_width, height_width), dtype=numpy.int64
+            1,
+            3,
+            size=(2, height_width, height_width),
+            dtype=numpy.int64,
         ),
         label_nodata=255,
         label_specs=_default_label_specs(),
@@ -107,7 +111,9 @@ def make_disk_dataspecs(
         ('test', 'test_block'),
     ):
         block = assembler.build_data_block(
-            name, raster_data, ignore_index=255
+            name,
+            raster_data,
+            ignore_index=255,
         )
         fpath = block_dir / f'{name}.npz'
         block.save(fpath)

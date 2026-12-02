@@ -172,11 +172,13 @@ def test_build_dataloaders_memory_preload_and_streaming_eviction(
     x4, _, _ = low_ds[4]
     assert len(low_ds.data.img) == 1
     assert torch.equal(
-        x0, torch.tensor([[[1.0, 2.0], [5.0, 6.0]]], dtype=torch.float32)
+        x0,
+        torch.tensor([[[1.0, 2.0], [5.0, 6.0]]], dtype=torch.float32),
     )
     assert torch.equal(y0, torch.tensor([[[5, 6], [9, 10]]], dtype=torch.long))
     assert torch.equal(
-        x4, torch.tensor([[[11.0, 12.0], [15.0, 16.0]]], dtype=torch.float32)
+        x4,
+        torch.tensor([[[11.0, 12.0], [15.0, 16.0]]], dtype=torch.float32),
     )
     assert torch.equal(dom0['ids'], torch.tensor(1, dtype=torch.long))
 
@@ -291,7 +293,6 @@ def _loader_cfg(batch_size: int, patch_size: int) -> session_data.DataLoaderConf
     cfg = fixture_configs.make_root_config().session.dataloader
     cfg.batch_size = batch_size
     cfg.patch_size = patch_size
-    cfg.num_workers = 0
     return typing.cast(session_data.DataLoaderConfig, cfg)
 
 
@@ -339,13 +340,16 @@ def _make_tiny_specs(
         ),
         domains=core.Domains(
             train=core.Domains.Dom(
-                ids_domain={'blk': 1}, vec_domain={'blk': [0.1, 0.2]}
+                ids_domain={'blk': 1},
+                vec_domain={'blk': [0.1, 0.2]},
             ),
             val=core.Domains.Dom(
-                ids_domain={'blk': 2}, vec_domain={'blk': [0.3, 0.4]}
+                ids_domain={'blk': 2},
+                vec_domain={'blk': [0.3, 0.4]},
             ),
             test=core.Domains.Dom(
-                ids_domain={'blk': 3}, vec_domain={'blk': [0.5, 0.6]}
+                ids_domain={'blk': 3},
+                vec_domain={'blk': [0.5, 0.6]},
             ),
             ids_num=3,
             vec_dim=2,
