@@ -1,0 +1,11 @@
+[MAIN]
+init-hook='import sys; sys.path.extend(["src", "."])'
+ignore=CVS,notebooks
+ignore-paths=^notebooks/.*$,^.*/notebooks/.*$
+
+[MESSAGES CONTROL]
+disable=
+    consider-using-from-import, c-extension-no-member
+
+[FORMAT]
+max-line-length=90
