@@ -123,10 +123,14 @@ def compute_metrics(...) -> dict:
 ### Multi-Line Wrapping & Package Namespaces
 
 #### One-or-Vertical Rule (No Line Bin-Packing):
-Never bin-pack multiple items across wrapped lines to fill the 80-character limit. For `from ... import ...` statements, `_lazy.attach(...)` symbol lists, and `submodules` lists:
+Never bin-pack multiple items across wrapped lines to fill the 80-character limit. This rule governs **all `from ... import ...` statements, `_lazy.attach(...)` symbol/submodule lists, function calls, function signatures, and collection literals** (`list`, `tuple`, `dict`, `set`):
 
-* **0 or 1 item (within 80 characters)**: Keep inline on a single line (e.g., `from .logger import Logger`, `'.logger': ['Logger'],`).
-* **2 or more items (or 1 item > 80 characters)**: Expand to multi-line with **strictly one item per line**, sorted alphabetically, with a **trailing comma** on every item (including the last).
+* **Inline when it fits**: Keep a call, signature, import, or collection on a single physical line when the full statement fits within **80 characters** (81–90 characters is acceptable when wrapping impairs readability; the hard ceiling remains 90 characters).
+* **One item per line when wrapped**: Whenever a call, signature, import, or non-matrix collection wraps across multiple lines (whether 2+ items fail to fit inline, or a single item exceeds 80 characters), place **strictly one argument, parameter, import, or collection item per line** with a **trailing comma** on every item (including the last) and the closing delimiter aligned with the statement's opening indentation. Never group multiple positional or keyword arguments on the same wrapped line. Compact 2D numeric/tensor row literals (e.g., `[[0, 1], [2, 0]]`) may keep each row on one line.
+* **No dangling chained assertions**: Never wrap a multi-argument call inside an assertion or expression with a dangling attribute/comparison tail (e.g., `assert fn(\n    ...\n).attr == expected`). Either fit the assertion inline (within 80/90 chars) or bind the call result to a local variable first (`out = fn(...)`, then `assert out.attr == expected`).
+* **Local sibling symmetry**: Format adjacent calls, signatures, or assertions that form a parallel group symmetrically—if one sibling wraps vertically or binds a local variable, apply the same layout to its immediate siblings whenever it improves scanability.
+* **Imports & `_lazy.attach` ordering**: For `from ... import ...`, `_lazy.attach(...)` symbol lists, and `submodules=[...]`, sort entries alphabetically whenever multi-line.
+* **Inline `# type: ignore` hygiene**: Place **strictly two spaces** before inline `# type: ignore` comments, and use them only where a test intentionally supplies invalid types/literals or invokes an untyped third-party runtime-synthesized constructor.
 
 #### Package `__init__.py` Namespaces (`__all__` & `landseg._lazy.attach`):
 * **`__all__` Formatting & Ordering**: Always format `__all__` multi-line with **one symbol per line** and trailing commas (even for single-item lists). Do not add `# group` category comments; sort entries in **flat ASCII alphabetical order** (`sorted()`), which naturally sequences `UPPER_SNAKE` constants, `PascalCase` classes/types, and `snake_case` functions/submodules.
@@ -395,7 +399,7 @@ class SessionConfigShape(typing.Protocol):
   * Never use file-level `# pylint: disable=missing-class-docstring`.
   * Never use `# pylint: disable=missing-function-docstring` in files without `typing.Protocol` definitions (never use it to skip documenting base classes, property containers, or `conftest.py` fixtures).
 * **Pragmatic Disables**: Only use disable pragmas when strictly warranted (e.g., scoped `missing-function-docstring` for `typing.Protocol` stubs). `# pylint: disable=protected-access` is prohibited across `tests/` and enforced by `tests/unit/test_architecture_guards.py`.
-* **Automated AST Enforcement & Root Fixes**: Address underlying typing, documentation, or modularization issues instead of masking diagnostics. Because `.pylintrc` (`max-line-length=90`) cannot catch 73–90 character docstrings, signature/`Public APIs:` drift, post-docstring blank lines, or reST markup, enforce these conventions via automated AST checks/tests alongside code review.
+* **Pylint & Pyright Static Checks**: Address underlying typing, documentation, or modularization issues instead of masking diagnostics. Run both `.venv\Scripts\pylint` (`10.00/10` target) and `.venv\Scripts\python -m pyright tests` (`0 errors` target alongside AST convention guards). Because `.pylintrc` (`max-line-length=90`) cannot catch 73–90 character docstrings, signature/`Public APIs:` drift, post-docstring blank lines, or reST markup, enforce these conventions via automated AST checks/tests alongside code review.
 
 ---
 
@@ -526,14 +530,14 @@ Before submitting code, verify adherence to this checklist:
 | :--- | :--- | :--- |
 | **Crown Copyright** | Verbatim 20-line header at lines 1–20 of every `.py` file | [Section 1](#1-crown-copyright--legal-compliance) |
 | **Imports** | 3 categories, lowercase headers, no blank lines between categories, no `np`/`pd` | [Section 2](#imports-organization) |
-| **Wrapping & `__all__`** | One-or-vertical (never bin-pack); flat ASCII-sorted `__all__`, no group comments | [Section 2](#multi-line-wrapping--package-namespaces) |
+| **Wrapping & `__all__`** | One-or-vertical across calls, signatures, collections, imports (no bin-packing); no dangling chained asserts; sibling symmetry; flat ASCII `__all__` | [Section 2](#multi-line-wrapping--package-namespaces) |
 | **Line Length** | Code $\le$ 80 chars (90 hard max); docstrings and comments target $\le$ 72 chars | [Section 2](#line-length-limits) |
 | **Vertical Spacing** | 2 blank lines top-level; 1 between methods; 0 after func/Protocol/dataclass docstrings | [Section 2](#vertical-spacing--blank-lines) |
 | **Section Delimiters** | `# ----- `[Symbol]` [action]`, 2 blank lines before, 0 after | [Section 2](#section-delimiters--script-ordering) |
 | **Comments** | Start with lowercase letter or `` `Symbol` ``, 1 space after `#` | [Section 2](#comments-formatting) |
 | **Docstrings** | `'''` quotes, single backticks; line 22 module doc (`Public APIs:` for packages/multi-export); Google-style public funcs; `Given/When/Then` tests | [Section 3](#3-documentation--docstring-specifications) |
 | **Typing Protocols** | Class docstring, compact body, no stub docstrings, isolated or block-scoped pylint disable | [Section 4](#typing-protocols) |
-| **Pylint** | No `missing-class-docstring` file disables; no `missing-function-docstring` outside protocols; AST checks | [Section 4](#pylint--code-quality-philosophy) |
+| **Pylint & Pyright** | No `missing-class-docstring` file disables; no `missing-function-docstring` outside protocols; 0 `pyright` errors; AST checks | [Section 4](#pylint--code-quality-philosophy) |
 | **Test Boundary** | Fast unit tests in `tests/unit/`; e2e pipelines in `tests/integration/` | [Section 5](#unit-vs-integration-boundary) |
 | **Fixtures** | Shared fixtures in `conftest.py` (with one-liners); test helpers in `_helper` functions | [Section 5](#fixture-scope--placement) |
 | **Path Handling** | Consistently use `pathlib.Path` over raw strings | [Section 5](#pathlib-contracts) |

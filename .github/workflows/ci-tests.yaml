@@ -30,6 +30,9 @@ jobs:
       - name: Lint test suites
         run: pylint tests/unit tests/integration
 
+      - name: Type-check test suites
+        run: pyright tests
+
       - name: Run architecture guards
         run: pytest -m architecture -q
 

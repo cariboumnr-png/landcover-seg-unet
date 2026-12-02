@@ -41,6 +41,7 @@ test = [
 dev = [
     "landseg[test]",
     "pylint>=3.0",
+    "pyright[nodejs]>=1.1",
 ]
 
 [tool.setuptools.packages.find]
@@ -80,3 +81,9 @@ exclude_lines = [
     "@typing.overload",
     "raise NotImplementedError",
 ]
+
+[tool.pyright]
+include = ["src", "tests"]
+extraPaths = ["src", "."]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
