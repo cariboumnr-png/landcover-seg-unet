@@ -76,6 +76,7 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   `-- run.py                    Bootstrap script for VM/Databricks executions
 |
 |-- tests/                        Suites de tests unitaires et d'intégration
+|   |-- README_fr.md              Index des suites, contrats et fixtures (EN : `README.md`)
 |   |-- conftest.py               Hooks racine, marqueurs de couche et fixtures légères
 |   |-- fixtures/                 Générateurs canoniques de rasters synthétiques et fixtures de domaine
 |   |-- integration/              Suites de pipelines multi-étapes et workflows bout en bout

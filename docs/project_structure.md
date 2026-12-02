@@ -76,6 +76,7 @@ adding or moving code over a fully exhaustive file listing.
 |   `-- run.py                    Bootstrap script for VM/Databricks executions
 |
 |-- tests/                        Unit and integration test suites
+|   |-- README.md                 Test suite index, contracts, and fixture reference (FR: `README_fr.md`)
 |   |-- conftest.py               Root hooks, layer markers, and lightweight fixtures
 |   |-- fixtures/                 Canonical synthetic raster and domain fixture builders
 |   |-- integration/              Multi-stage pipeline and E2E workflow suites
