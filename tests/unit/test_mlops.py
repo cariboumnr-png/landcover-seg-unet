@@ -23,6 +23,7 @@
 
 # standard imports
 import contextlib
+import dataclasses
 import json
 import pathlib
 import types
@@ -55,7 +56,10 @@ def test_build_model_meta_and_signature_contracts():
     '''
     cfg = _make_root_config(patch_size=16)
     dataspecs = _make_dummy_dataspecs(height_width=16)
-    meta = mlops.build_model_meta(config=cfg, dataspecs=dataspecs)
+    meta = mlops.build_model_meta(
+        config=dataclasses.asdict(cfg),
+        dataspecs=dataspecs,
+    )
 
     roundtrip = json.loads(json.dumps(meta))
     assert roundtrip['schema_id'] == mlops.MODEL_META_SCHEMA_ID
@@ -81,7 +85,8 @@ def test_build_model_meta_and_signature_contracts():
         },
     }
     schema_meta = mlops.build_model_meta(
-        config=cfg, prepared_schema=prepared_schema
+        config=dataclasses.asdict(cfg),
+        prepared_schema=prepared_schema,
     )
     assert 'original' not in schema_meta['class_counts']
     assert schema_meta['head_parent']['canopy'] == 'landcover'
@@ -94,9 +99,11 @@ def test_build_model_meta_and_signature_contracts():
     cfg_dom = _make_root_config(patch_size=16, conditioners=['film'])
     cfg_dom.models.conditioner_registry['film'].use_ids = False
     meta_dom = mlops.build_model_meta(
-        config=cfg_dom,
+        config=dataclasses.asdict(cfg_dom),
         dataspecs=_make_dummy_dataspecs(
-            height_width=16, domain_ids_num=4, domain_vec_dim=3
+            height_width=16,
+            domain_ids_num=4,
+            domain_vec_dim=3,
         ),
     )
     sig_dom, ex_dom = mlops.build_model_signature_and_example(meta_dom)
@@ -114,9 +121,14 @@ def test_pyfunc_save_load_roundtrip_and_predict_guards(tmp_path):
     cfg = _make_root_config(patch_size=16)
     dataspecs = _make_dummy_dataspecs(height_width=16)
     ckpt_fp = _persist_dummy_checkpoint(
-        tmp_path / 'model_ckpt.pt', cfg=cfg, dataspecs=dataspecs
+        tmp_path / 'model_ckpt.pt',
+        cfg=cfg,
+        dataspecs=dataspecs,
     )
-    model_meta = mlops.build_model_meta(config=cfg, dataspecs=dataspecs)
+    model_meta = mlops.build_model_meta(
+        config=dataclasses.asdict(cfg),
+        dataspecs=dataspecs,
+    )
     meta_fp = tmp_path / 'model_meta.json'
     meta_fp.write_text(json.dumps(model_meta), encoding='utf-8')
 
@@ -161,11 +173,17 @@ def _verify_pyfunc_inference(
         wrapper.predict(None, patch)
     with pytest.raises(KeyError, match='model_meta'):
         wrapper.load_context(
-            types.SimpleNamespace(artifacts={'checkpoint': str(ckpt_fp)})
+            typing.cast(
+                typing.Any,
+                types.SimpleNamespace(artifacts={'checkpoint': str(ckpt_fp)}),
+            )
         )
     wrapper.load_context(
-        types.SimpleNamespace(
-            artifacts={'checkpoint': str(ckpt_fp), 'model_meta': str(meta_fp)}
+        typing.cast(
+            typing.Any,
+            types.SimpleNamespace(
+                artifacts={'checkpoint': str(ckpt_fp), 'model_meta': str(meta_fp)}
+            ),
         )
     )
     df_out = wrapper.predict(
@@ -204,12 +222,10 @@ def test_storage_resolution_and_output_root_validation(
     fake_db = types.SimpleNamespace(
         widgets=types.SimpleNamespace(get=widget_store.__getitem__)
     )
-    assert mlops.resolve_exp_root(dbutils=fake_db) == pathlib.Path(
-        '/Volumes/cat/sch/vol/exp'
-    )
-    assert mlops.resolve_optuna_storage(dbutils=fake_db) == (
-        'sqlite:////local_disk0/study.db'
-    )
+    exp_p = mlops.resolve_exp_root(dbutils=fake_db)
+    assert exp_p == pathlib.Path('/Volumes/cat/sch/vol/exp')
+    opt_uri = mlops.resolve_optuna_storage(dbutils=fake_db)
+    assert opt_uri == 'sqlite:////local_disk0/study.db'
 
     target = tmp_path / 'new_exp' / 'nested'
     assert mlops.resolve_exp_root(target, create_if_missing=True) == target
@@ -220,9 +236,8 @@ def test_storage_resolution_and_output_root_validation(
     with pytest.raises(ValueError, match='/Volumes/'):
         mlops.validate_output_root('/unsupported/cluster/path')
     vol = '/Volumes/main/landcover/test_vol/run_01'
-    assert str(mlops.validate_output_root(vol, probe_write=False)).replace(
-        '\\', '/'
-    ) == vol
+    validated_vol = str(mlops.validate_output_root(vol, probe_write=False))
+    assert validated_vol.replace('\\', '/') == vol
 
     monkeypatch.delenv('DATABRICKS_RUNTIME_VERSION', raising=False)
     monkeypatch.delenv('DB_CLUSTER_ID', raising=False)
@@ -246,7 +261,9 @@ def test_sync_optuna_study_and_load_trials_without_orphan_ckpt(tmp_path):
     exp_root = tmp_path / 'exp'
 
     opt_study = optuna.create_study(
-        study_name=study_name, storage=storage_uri, direction='maximize'
+        study_name=study_name,
+        storage=storage_uri,
+        direction='maximize',
     )
     opt_study.set_user_attr('selection_metric', 'iou')
     scores = [0.55, 0.88]
@@ -276,22 +293,24 @@ def test_sync_optuna_study_and_load_trials_without_orphan_ckpt(tmp_path):
 
     opt_study.optimize(objective, n_trials=2)
     summary = mlops.sync_optuna_study(
-        study_name=study_name, exp_root=exp_root, storage=storage_uri
+        study_name=study_name,
+        exp_root=exp_root,
+        storage=storage_uri,
     )
     assert 'best_checkpoint' not in summary
     assert not (exp_root / 'artifacts' / 'checkpoints').exists()
-    assert pathlib.Path(summary['summary_file']) == (
-        artifacts.ArtifactPaths.from_exp_root(exp_root).sweeps.summary(
-            study_name
-        )
-    )
+    expected_summary = artifacts.ArtifactPaths.from_exp_root(
+        exp_root,
+    ).sweeps.summary(study_name)
+    assert pathlib.Path(summary['summary_file']) == expected_summary
 
     df = mlops.load_study_trials(exp_root=exp_root, study_name=study_name)
     assert len(df) == 2
 
     pathlib.Path(summary['trials_csv']).unlink()
     loaded_json = mlops.load_study_trials(
-        exp_root=exp_root, study_name=study_name
+        exp_root=exp_root,
+        study_name=study_name,
     )
     assert loaded_json['schema_id'] == 'sweep_summary/v0.1.0'
     assert loaded_json['best_trial']['value'] == pytest.approx(0.88)
@@ -309,12 +328,11 @@ def test_register_local_skip_missing_tracker_and_sqlite_binding(
         nested child `run_id` while keeping active parent run open.
     '''
     monkeypatch.setattr(runtime, 'is_databricks', lambda: False)
-    assert (
-        mlops.register_unity_catalog_model(
-            exp_root=tmp_path, entry_id='unused'
-        )
-        == 'SKIPPED_LOCAL'
+    local_res = mlops.register_unity_catalog_model(
+        exp_root=tmp_path,
+        entry_id='unused',
     )
+    assert local_res == 'SKIPPED_LOCAL'
 
     no_tracker = _create_catalog_fixture(
         tmp_path / 'missing_t',
@@ -335,7 +353,8 @@ def test_register_local_skip_missing_tracker_and_sqlite_binding(
     exp_name = 'nested_pub'
     if mlflow.get_experiment_by_name(exp_name) is None:
         mlflow.create_experiment(
-            exp_name, artifact_location=(tmp_path / 'mlruns').as_uri()
+            exp_name,
+            artifact_location=(tmp_path / 'mlruns').as_uri(),
         )
     mlflow.set_experiment(exp_name)
 
@@ -359,7 +378,8 @@ def test_register_local_skip_missing_tracker_and_sqlite_binding(
         assert active.info.run_id == parent_run.info.run_id
 
     client = mlflow.MlflowClient(
-        tracking_uri=tracking_uri, registry_uri=tracking_uri
+        tracking_uri=tracking_uri,
+        registry_uri=tracking_uri,
     )
     fetched = client.get_model_version(mv.name, mv.version)
     assert fetched.run_id == child_run_id
@@ -378,14 +398,18 @@ def test_register_databricks_tags_and_improvement_gate(
     Then: Skip regressed candidate and publish improved with lineage tags.
     '''
     setup = _create_catalog_fixture(
-        tmp_path, entry_id='anchor_e0', tracker_run_id='run-e0'
+        tmp_path,
+        entry_id='anchor_e0',
+        tracker_run_id='run-e0',
     )
     exp_root = setup['exp_root']
     art_paths = artifacts.ArtifactPaths.from_exp_root(exp_root)
     cat_mgr = study.BaselineCatalog(art_paths.catalog)
 
     reg_run, _, _ = _create_completed_run(
-        exp_root=exp_root, art_paths=art_paths, tracker_run_id='run-reg'
+        exp_root=exp_root,
+        art_paths=art_paths,
+        tracker_run_id='run-reg',
     )
     cat_mgr.append(
         entry_id='cand_regressed',
@@ -401,7 +425,9 @@ def test_register_databricks_tags_and_improvement_gate(
     )
 
     imp_run, _, _ = _create_completed_run(
-        exp_root=exp_root, art_paths=art_paths, tracker_run_id='run-imp'
+        exp_root=exp_root,
+        art_paths=art_paths,
+        tracker_run_id='run-imp',
     )
     cat_mgr.append(
         entry_id='cand_improved',
@@ -424,14 +450,12 @@ def test_register_databricks_tags_and_improvement_gate(
     calls: dict[str, typing.Any] = {}
     _install_mock_mlflow(monkeypatch, calls)
 
-    assert (
-        mlops.register_unity_catalog_model(
-            exp_root=exp_root,
-            entry_id='cand_regressed',
-            require_improvement=True,
-        )
-        == 'SKIPPED_NO_IMPROVEMENT'
+    gate_res = mlops.register_unity_catalog_model(
+        exp_root=exp_root,
+        entry_id='cand_regressed',
+        require_improvement=True,
     )
+    assert gate_res == 'SKIPPED_NO_IMPROVEMENT'
     assert 'register_tags' not in calls
 
     mv = mlops.register_unity_catalog_model(
@@ -461,7 +485,9 @@ def _install_mock_mlflow(
     monkeypatch.setattr(runtime, 'get_cluster_id', lambda: 'cluster-9')
     monkeypatch.setattr(runtime, 'get_runtime_version', lambda: '15.4.x')
     monkeypatch.setattr(
-        mlflow, 'set_tracking_uri', lambda uri: calls.update({'uri': uri})
+        mlflow,
+        'set_tracking_uri',
+        lambda uri: calls.update({'uri': uri}),
     )
     monkeypatch.setattr(
         mlflow,
@@ -470,7 +496,9 @@ def _install_mock_mlflow(
     )
     monkeypatch.setattr(mlflow, 'active_run', lambda: None)
     monkeypatch.setattr(
-        mlflow, 'set_tags', lambda d: calls.update({'run_tags': dict(d)})
+        mlflow,
+        'set_tags',
+        lambda d: calls.update({'run_tags': dict(d)}),
     )
 
     @contextlib.contextmanager
@@ -532,7 +560,8 @@ def _make_dummy_dataspecs(
                 band_map={'red': 0, 'green': 1, 'blue': 2},
             ),
             label_specs=core.Meta.Label(
-                ignore_index=255, array_key='label'
+                ignore_index=255,
+                array_key='label',
             ),
         ),
         heads=core.Heads(
@@ -712,7 +741,8 @@ def _dummy_dataspecs(height_width: int) -> core.DataSpecs:
                 band_map={'red': 0, 'green': 1, 'blue': 2},
             ),
             label_specs=core.Meta.Label(
-                ignore_index=255, array_key='label'
+                ignore_index=255,
+                array_key='label',
             ),
         ),
         heads=core.Heads(

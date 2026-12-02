@@ -1,6 +1,6 @@
 # ADR-0049: Introduce Unit Test System
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0073](ADR-0073-boundary-contract-test-system-overhaul.md)
 **Date:** 2026-07-08
 
 ## 1. Context

@@ -50,7 +50,6 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- runtime/                  Détection matériel, environnement plateforme, concurrence, logger, validateur, widgets interactifs
 |   |-- session/                  Construction, orchestration et moteurs runtime
 |   |-- study/                    Sweeps et analyse post-exécution
-|   |-- testing/                  Fixtures de test dédiées et factories de construction
 |   |-- visual/                   Colorisation par palettes, courbes d'entraînement, aperçus de prédiction, diagnostics et grilles spatiales
 |   |-- py.typed                  Marqueur d'annotations de type PEP 561
 |   |-- _constants.py             Constantes partagées
@@ -76,9 +75,12 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- generate_dummy_data.py    Local dummy dataset generator script
 |   `-- run.py                    Bootstrap script for VM/Databricks executions
 |
-|-- tests/                        Unit and integration test suites
-|   |-- conftest.py               Global test fixtures and setups
-|   `-- unit/                     Unit tests mirroring package structure
+|-- tests/                        Suites de tests unitaires et d'intégration
+|   |-- README_fr.md              Index des suites, contrats et fixtures (EN : `README.md`)
+|   |-- conftest.py               Hooks racine, marqueurs de couche et fixtures légères
+|   |-- fixtures/                 Générateurs canoniques de rasters synthétiques et fixtures de domaine
+|   |-- integration/              Suites de pipelines multi-étapes et workflows bout en bout
+|   `-- unit/                     Tests unitaires de frontière, gardes d'architecture et sous-systèmes (`geopipe/`, `models/`, `session/`)
 |
 |-- pyproject.toml                Package metadata and `landseg` console entry point
 |-- README.md                     Project overview
@@ -246,10 +248,6 @@ src/landseg/
 |   |-- baseline/                 Exécution, reprise et promotion d'études de référence multi-graines
 |   |-- catalog/                  Catalogue en ajout seul (v0.2.0) et comparaison d'entrées
 |   `-- sweep/                    Sweeps Optuna ancrés sur référence, préréglages et rejeu FixedTrial
-|
-|-- testing/
-|   |-- fixtures/                 Fixtures simulées de rasters synthétiques et jeux de données
-|   `-- factories/                Factories de construction de données de test et d'objets modèles
 |
 |-- visual/
 |   |-- color.py                  Palettes canoniques et colorisation catégorielle/continue

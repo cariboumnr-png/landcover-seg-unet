@@ -30,24 +30,22 @@ import torch
 # local imports
 import landseg.artifacts as artifacts
 import landseg.configs as configs
-import landseg.execution.pipelines as pipelines
-import landseg.execution.workflows.batch_ingest as batch_ingest
+import landseg.execution as execution
 
 
 # ----- cpu training reproducibility integration tests
 def test_seeded_cpu_training_reproducibility(
     tmp_path: pathlib.Path,
-    dummy_data_paths: typing.Any,
+    prepared_dummy_dataset,
 ):
     '''
     Given: Prepared dummy raster dataset and deterministic CPU training
         configs.
-    When: Running `ModelTraining` with seed `101` twice and seed `202`
-        once.
+    When: Running `model-train` with seed `101` twice and seed `202` once.
     Then: Matching seeds produce identical `step_results.json` metrics
         while different seeds diverge (ADR-0071 AC-2).
     '''
-    prep_root = _prepare_dummy_dataset(tmp_path, dummy_data_paths)
+    prep_root = prepared_dummy_dataset(tmp_path)
 
     try:
         steps_a = _run_seeded_training(
@@ -74,52 +72,6 @@ def test_seeded_cpu_training_reproducibility(
 
 
 # ----- private helpers
-def _prepare_dummy_dataset(
-    tmp_path: pathlib.Path,
-    dummy_data_paths: typing.Any,
-) -> pathlib.Path:
-    '''Run ETL stages once to produce prepared dummy data blocks.'''
-    schema = omegaconf.OmegaConf.structured(configs.RootConfig)
-    schema.execution.exp_root = str(tmp_path / 'etl_exp')
-    schema.execution.verbosity = 'silent'
-
-    grid_cfg = schema.data.world_grid
-    grid_cfg.mode = 'ref'
-    grid_cfg.output_dpath = str(tmp_path / 'world_grids')
-    grid_cfg.ref_fpath = dummy_data_paths.extent
-    grid_cfg.tile_size = (256, 256)
-    grid_cfg.tile_stride = (128, 128)
-
-    harm_cfg = schema.data.harmonization
-    harm_cfg.dataset_manifest = dummy_data_paths.manifest
-    harm_cfg.output_dpath = str(tmp_path / 'harmonized')
-
-    ingest_cfg = schema.data.ingestion
-    ingest_cfg.output_dpath = str(tmp_path / 'ingested_data')
-    ingest_cfg.rebuild = True
-
-    prep_root = tmp_path / 'prepared_data'
-    prep_cfg = schema.data.preparation
-    prep_cfg.output_dpath = str(prep_root)
-    prep_cfg.rebuild = True
-    prep_cfg.datasetview.valid_pxs = {'image': 0.05}
-    prep_cfg.datasetview.focal_target = None
-    prep_cfg.partition.val_ratio = 0.2
-    prep_cfg.partition.test_ratio = 0.1
-    prep_cfg.partition.buffer_step = 1
-    prep_cfg.scoring.reward = {0: 1.0}
-    prep_cfg.scoring.alpha = 1.0
-    prep_cfg.scoring.beta = 0.5
-    prep_cfg.hydration.max_skew_rate = 1.5
-
-    cfg = typing.cast(configs.RootConfig, omegaconf.OmegaConf.to_object(schema))
-    pipelines.WorldGridGeneration(cfg).run()
-    pipelines.DataHarmonization(cfg).run()
-    batch_ingest.execute_batch_ingest(cfg)
-    pipelines.DataPreparation(cfg).run()
-    return prep_root
-
-
 def _run_seeded_training(
     *,
     prep_root: pathlib.Path,
@@ -145,7 +97,8 @@ def _run_seeded_training(
     phase_0.start_epoch = 1
 
     cfg = typing.cast(configs.RootConfig, omegaconf.OmegaConf.to_object(schema))
-    pipelines.ModelTraining(cfg).run()
+    cfg.command = 'model-train'
+    execution.execute_command(cfg)
 
     run_paths = artifacts.resolve_session_run(exp_root, run_id='run_0001')
     assert run_paths.run_record.is_file()

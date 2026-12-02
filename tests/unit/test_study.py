@@ -70,12 +70,10 @@ def test_catalog_append_metrics_and_v010_compat(tmp_path):
     assert entry.schema_id == 'baseline_catalog_entry/v0.2.0'
     assert entry.representative_run['seed'] == 43
     assert entry.representative_run['run_folder'] == '../../results/run_0002'
-    assert entry.metrics_summary['iou']['mean'] == pytest.approx(
-        statistics.fmean([0.99, 0.50, 0.51])
-    )
-    assert entry.metrics_summary['iou']['std'] == pytest.approx(
-        statistics.stdev([0.99, 0.50, 0.51])
-    )
+    exp_mean = pytest.approx(statistics.fmean([0.99, 0.50, 0.51]))
+    exp_std = pytest.approx(statistics.stdev([0.99, 0.50, 0.51]))
+    assert entry.metrics_summary['iou']['mean'] == exp_mean
+    assert entry.metrics_summary['iou']['std'] == exp_std
     assert catalog.get('base_v1').as_dict == entry.as_dict
     assert catalog.resolve_entry_config(entry) == {
         'models': {'ch': 8},
@@ -127,7 +125,10 @@ def test_catalog_rejects_invariant_violations_and_compares_entries(tmp_path):
         config_override={'session': {'seed': 44}, 'models': {'ch': 16}},
     )
     r_failed = _make_completed_run(
-        results_root, seed=45, val_metric=0.50, status='FAILED'
+        results_root,
+        seed=45,
+        val_metric=0.50,
+        status='FAILED',
     )
 
     with pytest.raises(artifacts.ArtifactError, match='config_fingerprint'):
@@ -336,7 +337,9 @@ def test_run_sweep_summary_round_trip_and_direction_ranking(tmp_path):
     assert opt_study.trials[1].value == pytest.approx(0.83)
 
     summary = study.build_sweep_summary(
-        opt_study, sweep_cfg, sweeps_root=art.sweeps.root
+        opt_study,
+        sweep_cfg,
+        sweeps_root=art.sweeps.root,
     )
     written = study.persist_sweep_artifacts(summary, opt_study, art.sweeps)
     assert written['summary'] == art.sweeps.summary('anchored_s1')
@@ -352,7 +355,9 @@ def test_run_sweep_summary_round_trip_and_direction_ranking(tmp_path):
 
     rank_uri = f"sqlite:///{(tmp_path / 'rank.db').as_posix()}"
     min_s = optuna.create_study(
-        study_name='min_s', storage=rank_uri, direction='minimize'
+        study_name='min_s',
+        storage=rank_uri,
+        direction='minimize',
     )
     min_s.optimize(lambda t: [0.40, 0.12, 0.25][t.number], n_trials=3)
     assert [r['value'] for r in study.rank_trials('min_s', rank_uri)] == [
@@ -361,7 +366,9 @@ def test_run_sweep_summary_round_trip_and_direction_ranking(tmp_path):
         0.40,
     ]
     max_s = optuna.create_study(
-        study_name='max_s', storage=rank_uri, direction='maximize'
+        study_name='max_s',
+        storage=rank_uri,
+        direction='maximize',
     )
     max_s.optimize(lambda t: [0.40, 0.88, 0.25][t.number], n_trials=3)
     assert [r['value'] for r in study.rank_trials('max_s', rank_uri)] == [
@@ -402,7 +409,9 @@ def test_run_baseline_lifecycle_resume_and_sweep_promotion(
 
     with pytest.raises(RuntimeError, match='crash seed 30'):
         study.run_baseline(
-            cfg, crash_third, lambda _c, _k: {'iou': 0.5, 'gem': 0.4}
+            cfg,
+            crash_third,
+            lambda _c, _k: {'iou': 0.5, 'gem': 0.4},
         )
 
     resumed_seeds: list[int] = []
@@ -501,7 +510,9 @@ def _make_completed_run(
     ckpt = run.best_checkpoint('single_epoch')
     ckpt.write_bytes(b'pt-bytes')
     rec = session.RunRecord.start(
-        run=run, identity=identity, selection_metric_name='iou'
+        run=run,
+        identity=identity,
+        selection_metric_name='iou',
     )
     rec.finalize(
         status=status,  # type: ignore[arg-type]
@@ -562,7 +573,9 @@ def _create_anchor_entry(
             },
         )
         rec = session.RunRecord.start(
-            run=run, identity=ident, selection_metric_name='iou'
+            run=run,
+            identity=ident,
+            selection_metric_name='iou',
         )
         rec.finalize(
             status='COMPLETED',
@@ -687,7 +700,9 @@ def _persist_anchored_sweep(
     )
     art = artifacts.ArtifactPaths.from_config(sweep_cfg)
     summary = study.build_sweep_summary(
-        opt_study, sweep_cfg, sweeps_root=art.sweeps.root
+        opt_study,
+        sweep_cfg,
+        sweeps_root=art.sweeps.root,
     )
     study.persist_sweep_artifacts(summary, opt_study, art.sweeps)
 

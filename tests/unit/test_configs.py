@@ -206,21 +206,27 @@ def test_data_grid_harmonize_ingest_and_prepare_validation(tmp_path):
         ),
         (
             lambda d: setattr(
-                d.ingestion.datablocks, 'add_spectral', ['unknown']
+                d.ingestion.datablocks,
+                'add_spectral',
+                ['unknown'],
             ),
             configs.ConfigValidationError,
             'not in allowed range',
         ),
         (
             lambda d: setattr(
-                d.preparation.datasetview, 'features', {'topo': 123}
+                d.preparation.datasetview,
+                'features',
+                {'topo': 123},
             ),
             configs.ConfigValidationError,
             'Expected type',
         ),
         (
             lambda d: setattr(
-                d.preparation.datasetview, 'valid_pxs', {'image': 1.5}
+                d.preparation.datasetview,
+                'valid_pxs',
+                {'image': 1.5},
             ),
             configs.ConfigValidationError,
             '> maximum 1',
@@ -320,14 +326,16 @@ def test_session_config_modes_and_subsections():
     bad_optim.engine_optim.sched_cls = 'CosAnneal'
     bad_optim.engine_optim.sched_args = {}
     with pytest.raises(
-        configs.ConfigValidationError, match='missing T_max for CosAnneal'
+        configs.ConfigValidationError,
+        match='missing T_max for CosAnneal',
     ):
         bad_optim.engine_optim.validate()
 
     bad_task = configs.SessionConfig(seed=42)
     bad_task.engine_tasks.alpha_fn = 'invalid_fn'
     with pytest.raises(
-        configs.ConfigValidationError, match='Invalid loss alpha function'
+        configs.ConfigValidationError,
+        match='Invalid loss alpha function',
     ):
         bad_task.engine_tasks.validate()
 

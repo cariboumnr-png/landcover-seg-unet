@@ -21,8 +21,6 @@
 
 '''Integration tests for reproducible baselines (AC-5 and AC-6).'''
 
-# pylint: disable=protected-access
-
 # standard imports
 import pathlib
 import typing
@@ -30,19 +28,18 @@ import typing
 import pytest
 import torch
 # local imports
-import landseg.adapters.api as api
 import landseg.artifacts as artifacts
-import landseg.configs as configs
-import landseg.execution.pipelines as pipelines
-import landseg.execution.workflows.batch_ingest as batch_ingest
-import landseg.execution.workflows.study_baseline as study_baseline
+import landseg.execution as execution
+import landseg.session as session
 import landseg.study as study
 
 
 # ----- multi-seed baseline integration tests
 def test_study_baseline_e2e_idempotency_and_partial_resume(
     tmp_path: pathlib.Path,
-    dummy_data_paths: typing.Any,
+    prepared_dummy_dataset,
+    cpu_baseline_config_factory,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     '''
     Given: Prepared multi-head dummy dataset and CPU baseline setup.
@@ -52,10 +49,19 @@ def test_study_baseline_e2e_idempotency_and_partial_resume(
         one catalog entry (`n=3` for `iou` and `gem`), reuse on full
         rerun, and reuse colliding completed seeds on resume.
     '''
-    prep_root = _prepare_dummy_dataset(tmp_path, dummy_data_paths)
+    prep_root = prepared_dummy_dataset(tmp_path)
     try:
-        _verify_e2e_and_idempotent_rerun(tmp_path, prep_root)
-        _verify_partial_seed_resume(tmp_path, prep_root)
+        _verify_e2e_and_idempotent_rerun(
+            tmp_path,
+            prep_root,
+            cpu_baseline_config_factory,
+        )
+        _verify_partial_seed_resume(
+            tmp_path,
+            prep_root,
+            cpu_baseline_config_factory,
+            monkeypatch,
+        )
     finally:
         torch.use_deterministic_algorithms(False)
 
@@ -64,17 +70,18 @@ def test_study_baseline_e2e_idempotency_and_partial_resume(
 def _verify_e2e_and_idempotent_rerun(
     tmp_path: pathlib.Path,
     prep_root: pathlib.Path,
+    cpu_baseline_config_factory,
 ) -> None:
     '''Verify 3-seed execution, catalog aggregation, and rerun reuse.'''
     exp_root = tmp_path / 'exp_full'
-    cfg = _build_cpu_baseline_config(
+    cfg = cpu_baseline_config_factory(
         exp_root=exp_root,
         prep_root=prep_root,
         baseline_name='dummy_unet_v1',
         seeds=[42, 43, 44],
     )
 
-    entry = study_baseline.execute_study_baseline(cfg)
+    entry = execution.execute_command(cfg)
     runs_after_first = artifacts.SessionPaths.list_runs(exp_root / 'results')
     assert len(runs_after_first) == 6
     assert entry['baseline_name'] == 'dummy_unet_v1'
@@ -99,7 +106,7 @@ def _verify_e2e_and_idempotent_rerun(
             assert 'gem' in ev['target_metrics']
 
     # verify AC-6 identical rerun reuses catalog entry and creates no new runs
-    rerun = study_baseline.execute_study_baseline(cfg)
+    rerun = execution.execute_command(cfg)
     assert rerun['entry_id'] == entry['entry_id']
     assert (
         artifacts.SessionPaths.list_runs(exp_root / 'results')
@@ -111,10 +118,12 @@ def _verify_e2e_and_idempotent_rerun(
 def _verify_partial_seed_resume(
     tmp_path: pathlib.Path,
     prep_root: pathlib.Path,
+    cpu_baseline_config_factory,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Verify colliding COMPLETED seeds are reused after crash on seed 3.'''
     exp_root = tmp_path / 'exp_resume'
-    cfg = _build_cpu_baseline_config(
+    cfg = cpu_baseline_config_factory(
         exp_root=exp_root,
         prep_root=prep_root,
         baseline_name='dummy_resume_v1',
@@ -122,113 +131,35 @@ def _verify_partial_seed_resume(
     )
 
     trained_pass1: list[int] = []
+    orig_build = session.build_session_runner
 
-    def flaky_runner(seed_cfg: configs.RootConfig) -> artifacts.SessionPaths:
-        seed = int(seed_cfg.session.seed or 0)
-        trained_pass1.append(seed)
-        if seed == 103:
-            raise RuntimeError('injected failure on seed 103')
-        return study_baseline._run_seed_training(seed_cfg)
+    def _flaky_build_runner(**kwargs: typing.Any) -> typing.Any:
+        ctx = kwargs['context']
+        seed = int(ctx.seed or 0)
+        if kwargs.get('session_type') in ('continuous', 'curriculum'):
+            trained_pass1.append(seed)
+            if seed == 103:
+                raise RuntimeError('injected failure on seed 103')
+        return orig_build(**kwargs)
 
+    monkeypatch.setattr(session, 'build_session_runner', _flaky_build_runner)
     with pytest.raises(RuntimeError, match='injected failure on seed 103'):
-        study.run_baseline(
-            cfg,
-            flaky_runner,
-            study_baseline._evaluate_test_checkpoint,
-        )
+        execution.execute_command(cfg)
+    monkeypatch.undo()
 
     assert trained_pass1 == [101, 102, 103]
     runs_after_crash = artifacts.SessionPaths.list_runs(exp_root / 'results')
-    assert len(runs_after_crash) == 4
+    assert len(runs_after_crash) == 5
     first_seed_run_ids = _training_run_ids_by_seed(exp_root, runs_after_crash)
     assert set(first_seed_run_ids) == {101, 102}
 
-    entry = study_baseline.execute_study_baseline(cfg)
+    entry = execution.execute_command(cfg)
     runs_after_resume = artifacts.SessionPaths.list_runs(exp_root / 'results')
-    assert len(runs_after_resume) == 8
+    assert len(runs_after_resume) == 9
     entry_ids_by_seed = {r['seed']: r['run_id'] for r in entry['runs']}
     assert entry_ids_by_seed[101] == first_seed_run_ids[101]
     assert entry_ids_by_seed[102] == first_seed_run_ids[102]
     assert entry_ids_by_seed[103] not in runs_after_crash
-
-
-def _prepare_dummy_dataset(
-    tmp_path: pathlib.Path,
-    dummy_data_paths: typing.Any,
-) -> pathlib.Path:
-    '''Run ETL pipeline stages once to produce prepared dummy data.'''
-    schema = api.WorldGridConfigurator(experiment_root=tmp_path / 'etl').cfg
-    schema.execution.verbosity = 'silent'
-
-    grid_cfg = schema.data.world_grid
-    grid_cfg.mode = 'ref'
-    grid_cfg.output_dpath = str(tmp_path / 'world_grids')
-    grid_cfg.ref_fpath = dummy_data_paths.extent
-    grid_cfg.tile_size = (256, 256)
-    grid_cfg.tile_stride = (128, 128)
-
-    harm_cfg = schema.data.harmonization
-    harm_cfg.dataset_manifest = dummy_data_paths.manifest
-    harm_cfg.output_dpath = str(tmp_path / 'harmonized')
-
-    ingest_cfg = schema.data.ingestion
-    ingest_cfg.output_dpath = str(tmp_path / 'ingested_data')
-    ingest_cfg.rebuild = True
-
-    prep_root = tmp_path / 'prepared_data'
-    prep_cfg = schema.data.preparation
-    prep_cfg.output_dpath = str(prep_root)
-    prep_cfg.rebuild = True
-    prep_cfg.datasetview.valid_pxs = {'image': 0.05}
-    prep_cfg.datasetview.focal_target = None
-    prep_cfg.partition.val_ratio = 0.2
-    prep_cfg.partition.test_ratio = 0.1
-    prep_cfg.partition.buffer_step = 1
-    prep_cfg.scoring.reward = {0: 1.0}
-    prep_cfg.scoring.alpha = 1.0
-    prep_cfg.scoring.beta = 0.5
-    prep_cfg.hydration.max_skew_rate = 1.5
-
-    pipelines.WorldGridGeneration(schema).run()
-    pipelines.DataHarmonization(schema).run()
-    batch_ingest.execute_batch_ingest(schema)
-    pipelines.DataPreparation(schema).run()
-    return prep_root
-
-
-def _build_cpu_baseline_config(
-    *,
-    exp_root: pathlib.Path,
-    prep_root: pathlib.Path,
-    baseline_name: str,
-    seeds: list[int],
-) -> configs.RootConfig:
-    '''Build a fast CPU `study-baseline` RootConfig via public API.'''
-    builder = api.StudyBaselineConfigurator(
-        experiment_root=exp_root,
-        upstream_dpath=prep_root,
-        deterministic=True,
-    )
-    builder.set_baseline(
-        baseline_name,
-        seeds=seeds,
-        comparison_class='data_baseline',
-        allow_dirty=True,
-    )
-    builder.set_model(body='unet', bottleneck='conv', base_channel=4)
-    builder.set_data_loading(batch_size=2, patch_size=16)
-    builder.set_runtime(
-        max_epochs=1,
-        active_heads=None,
-        patience_epoch=None,
-        track_heads=None,
-    )
-    builder.set_device('cpu')
-
-    root = builder.running_root_config
-    root.execution.verbosity = 'silent'
-    root.session.engine.engine_exec.use_amp = False
-    return root
 
 
 def _training_run_ids_by_seed(

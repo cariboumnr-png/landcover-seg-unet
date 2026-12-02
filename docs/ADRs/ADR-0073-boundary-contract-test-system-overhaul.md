@@ -1,6 +1,6 @@
 # ADR-0073: Boundary-Contract Test System Overhaul
 
-**Status:** Proposed<br>
+**Status:** Accepted — Implemented<br>
 **Date:** 2026-12-01<br>
 **Supersedes:** [ADR-0049](ADR-0049-introduce-unit-test-system.md)<br>
 **Related:**

@@ -123,10 +123,14 @@ def compute_metrics(...) -> dict:
 ### Retours à la ligne et espaces de noms de paquets
 
 #### Règle « Un seul ou vertical » (pas de remplissage de ligne) :
-Ne remplissez jamais plusieurs lignes en entassant des éléments jusqu'à la limite de 80 caractères. Pour les instructions `from ... import ...`, les listes de symboles de `_lazy.attach(...)` et les listes `submodules` :
+Ne remplissez jamais plusieurs lignes en entassant des éléments jusqu'à la limite de 80 caractères. Cette règle s'applique à **toutes les instructions `from ... import ...`, listes de symboles/sous-modules `_lazy.attach(...)`, appels de fonction, signatures de fonction et littéraux de collection** (`list`, `tuple`, `dict`, `set`) :
 
-* **0 ou 1 élément (dans la limite de 80 caractères)** : Gardez-le sur une seule ligne (p. ex., `from .logger import Logger`, `'.logger': ['Logger'],`).
-* **2 éléments ou plus (ou 1 élément > 80 caractères)** : Passez en mode multiligne avec **strictement un élément par ligne**, trié par ordre alphabétique, avec une **virgule finale** sur chaque élément (y compris le dernier).
+* **Sur une ligne si possible** : Gardez un appel, une signature, un import ou une collection sur une seule ligne physique lorsque l'instruction tient dans **80 caractères** (81 à 90 caractères restent acceptables si le découpage nuit à la lisibilité ; le plafond strict demeure 90 caractères).
+* **Un élément par ligne en multiligne** : Dès qu'un appel, une signature, un import ou une collection non matricielle s'étend sur plusieurs lignes (plusieurs éléments ou un élément > 80 caractères), placez **strictement un argument, paramètre, import ou élément par ligne** avec une **virgule finale** sur chaque ligne (y compris la dernière) et le délimiteur fermant aligné sur l'indentation de départ. N'alignez jamais plusieurs arguments sur une même ligne enveloppée. Les littéraux matriciels 2D compacts (p. ex., `[[0, 1], [2, 0]]`) peuvent garder une ligne par rangée.
+* **Aucune assertion chaînée suspendue** : N'enveloppez jamais un appel multi-arguments dans une assertion avec une queue suspendue (p. ex., `assert fn(\n    ...\n).attr == attendu`). Faites tenir l'assertion sur une seule ligne (dans 80/90 caractères) ou affectez d'abord le résultat dans une variable locale (`out = fn(...)`, puis `assert out.attr == attendu`).
+* **Symétrie locale entre éléments frères** : Formatez symétriquement les appels, signatures ou assertions parallèles adjacents — si l'un doit passer en format vertical ou extraire une variable locale, appliquez la même structure à ses voisins immédiats lorsque cela améliore la lisibilité.
+* **Ordre des imports et `_lazy.attach`** : Pour `from ... import ...`, les listes de symboles `_lazy.attach(...)` et `submodules=[...]`, triez les entrées par ordre alphabétique dès qu'elles passent en multiligne.
+* **Hygiène `# type: ignore`** : Placez **strictement deux espaces** avant tout commentaire `# type: ignore` en fin de ligne, et n'y recourez que pour tester intentionnellement un type/littéral invalide ou appeler un constructeur tiers non typé synthétisé à l'exécution.
 
 #### Espaces de noms `__init__.py` (`__all__` et `landseg._lazy.attach`) :
 * **Formatage et ordre de `__all__`** : Formatez toujours `__all__` en multiligne avec **un symbole par ligne** et des virgules finales (même pour une liste à un seul élément). N'ajoutez pas de commentaires de catégorie `# group` ; triez les entrées par **ordre alphabétique ASCII plat** (`sorted()`), ce qui ordonne naturellement les constantes `UPPER_SNAKE`, les classes/types `PascalCase` et les fonctions/sous-modules `snake_case`.
@@ -394,8 +398,8 @@ class SessionConfigShape(typing.Protocol):
 * **Aucun contournement des règles de docstrings** :
   * N'utilisez jamais `# pylint: disable=missing-class-docstring` au niveau du fichier.
   * N'utilisez jamais `# pylint: disable=missing-function-docstring` dans des fichiers ne contenant aucune définition `typing.Protocol` (ne l'utilisez jamais pour omettre la documentation de classes de base, de conteneurs de propriétés ou de fixtures `conftest.py`).
-* **Désactivations pragmatiques uniquement** : N'utilisez les directives de désactivation que lorsqu'elles sont rigoureusement justifiées (p. ex., `# pylint: disable=protected-access` dans les tests unitaires inspectant l'état interne, ou `missing-function-docstring` ciblé pour les signatures de `typing.Protocol`).
-* **Vérifications AST automatisées et correction à la source** : Corrigez les problèmes sous-jacents de typage, de documentation ou de modularité plutôt que de masquer des diagnostics. Comme `.pylintrc` (`max-line-length=90`) ne peut détecter les docstrings de 73 à 90 caractères, les dérives entre signatures et `Args:`/`Public APIs:`, les lignes vides après docstrings ni le balisage reST, complétez la revue de code par des vérifications ou tests AST automatisés.
+* **Désactivations pragmatiques uniquement** : N'utilisez les directives de désactivation que lorsqu'elles sont rigoureusement justifiées (p. ex., `missing-function-docstring` ciblé pour les signatures de `typing.Protocol`). La directive `# pylint: disable=protected-access` est interdite dans `tests/` et contrôlée par `tests/unit/test_architecture_guards.py`.
+* **Vérifications Pylint, Pyright et AST** : Corrigez les problèmes sous-jacents de typage, de documentation ou de modularité plutôt que de masquer des diagnostics. Exécutez `.venv\Scripts\pylint` (objectif `10.00/10`) et `.venv\Scripts\python -m pyright tests` (objectif `0` erreur avec les gardes AST). Comme `.pylintrc` (`max-line-length=90`) ne peut détecter les docstrings de 73 à 90 caractères, les dérives entre signatures et `Args:`/`Public APIs:`, les lignes vides après docstrings ni le balisage reST, complétez la revue de code par des vérifications ou tests AST automatisés.
 
 ---
 
@@ -406,13 +410,14 @@ class SessionConfigShape(typing.Protocol):
 La suite de tests impose une séparation structurelle stricte :
 
 * `tests/unit/` :
-  * Tests unitaires rapides, isolés et déterministes.
+  * Tests unitaires rapides, isolés et déterministes basés sur les contrats de frontière.
   * Valident la logique métier pure, les transformations mathématiques, les schémas de configuration et les contrats d'étapes isolées.
+  * **Frontières d'importation** : Les suites `tests/unit/test_*.py` de premier niveau n'importent que des espaces de noms `landseg.<pkg>` à 2 segments ou `landseg.adapters.{api,cli}` ; les suites par sous-système (`tests/unit/{geopipe,models,session}/`) peuvent en plus importer uniquement les façades `__init__.py` de leur propre paquet. L'accès aux membres privés et les pragmas `protected-access` sont interdits.
   * **Interdit dans les tests unitaires** : Opérations d'I/O disque lourdes, dispatch de pipelines multi-étapes, requêtes réseau externes ou orchestration inter-sous-systèmes.
 * `tests/integration/` :
-  * Workflows de bout en bout et pipelines d'exécution multi-étapes.
+  * Workflows de bout en bout et pipelines d'exécution multi-étapes n'important que des espaces de noms `landseg.<pkg>` à 2 segments ou `landseg.adapters.{api,cli}`.
   * Valident l'exécution des pipelines, la création d'artefacts sur disque et l'orchestration à l'exécution.
-  * Doivent être alimentés par des données synthétiques canoniques générées via `landseg.testing.dummy_data`.
+  * Doivent être alimentés par des données synthétiques canoniques fournies via `tests/fixtures/` (`dummy_data_paths`).
 
 ### Pas de « Mock Theater »
 
@@ -422,11 +427,12 @@ La suite de tests impose une séparation structurelle stricte :
 
 ### Portée et emplacement des fixtures
 
-* **Fixtures partagées** : Doivent résider strictement dans les fichiers `conftest.py` selon la hiérarchie appropriée :
-  * `tests/conftest.py` : Fixtures au niveau racine.
+* **Fixtures partagées** : Doivent résider strictement dans les modules de fixtures et fichiers `conftest.py` selon la hiérarchie appropriée :
+  * `tests/conftest.py` : Hooks racine, attribution des marqueurs de couche et fixtures légères.
+  * `tests/fixtures/` : Générateurs partagés de rasters synthétiques et de fixtures de domaine (`dummy_data_paths`).
   * `tests/unit/conftest.py` : Fixtures transversales aux tests unitaires.
   * `tests/unit/<sous-système>/conftest.py` : Fixtures partagées propres à un sous-système.
-  * `tests/integration/conftest.py` : Fixtures de données pour les tests d'intégration.
+  * `tests/integration/conftest.py` : Fixtures de configuration, jeux de données et exécution pour l'intégration.
 * **Aucune fixture locale au script** : Ne définissez **PAS** de fonctions `@pytest.fixture` au sein des fichiers `test_*.py` individuels.
 * **Fonctions auxiliaires privées de configuration** : Convertissez la logique de configuration locale ou de génération d'objets en fonctions auxiliaires privées préfixées par un tiret bas (`_`), placées sous la section `# ----- private helpers` en bas du script de test.
 
@@ -438,7 +444,7 @@ La suite de tests impose une séparation structurelle stricte :
 ### Centralisation des tests d'imports paresseux
 
 * N'ajoutez pas de tests unitaires individuels pour vérifier la résolution des imports paresseux dans les modules `__init__.py` individuels.
-* Les imports paresseux à l'échelle du package sont testés de manière centralisée dans `tests/unit/test_lazy_imports.py`.
+* Les imports paresseux à l'échelle du package, les niveaux de dépendance et les règles de frontière des tests sont vérifiés de manière centralisée dans `tests/unit/test_architecture_guards.py`.
 
 ### Exécution ciblée des tests
 
@@ -524,14 +530,14 @@ Avant de soumettre du code, vérifiez le respect de cette liste de contrôle :
 | :--- | :--- | :--- |
 | **Droit d'auteur de la Couronne** | En-tête textuel de 20 lignes aux lignes 1 à 20 de chaque fichier `.py` | [Section 1](#1-droit-dauteur-de-la-couronne-et-conformité-légale) |
 | **Imports** | 3 catégories, en-têtes en minuscules, aucune ligne vide entre catégories, pas d'alias `np`/`pd` | [Section 2](#organisation-des-imports) |
-| **Retours à la ligne et `__all__`** | Un seul ou vertical (pas de remplissage) ; `__all__` trié en ASCII plat sans commentaires de groupe | [Section 2](#retours-à-la-ligne-et-espaces-de-noms-de-paquets) |
+| **Retours à la ligne et `__all__`** | Un seul ou vertical (appels, signatures, collections, imports — pas de remplissage) ; pas d'assertion chaînée suspendue ; symétrie locale ; `__all__` trié en ASCII plat | [Section 2](#retours-à-la-ligne-et-espaces-de-noms-de-paquets) |
 | **Longueur de ligne** | Code $\le$ 80 caractères (plafond 90) ; docstrings et commentaires cible $\le$ 72 caractères | [Section 2](#limites-de-longueur-de-ligne) |
 | **Espacement vertical** | 2 lignes vides au niveau racine ; 1 entre méthodes ; 0 après docstring fonction/Protocol/dataclass | [Section 2](#espacement-vertical-et-lignes-vides) |
 | **Délimiteurs de section** | `# ----- `[Symbol]` [action]`, 2 lignes vides avant, 0 après | [Section 2](#délimiteurs-de-section-et-ordonnancement-des-scripts) |
 | **Commentaires** | Débutent par une minuscule ou `` `Symbol` ``, 1 espace après `#` | [Section 2](#formatage-des-commentaires) |
 | **Docstrings** | Guillemets `'''`, apostrophes inversées simples ; docstring ligne 22 (`Public APIs:` paquets/multi-exports) ; Google-style ; tests `Given/When/Then` | [Section 3](#3-spécifications-de-documentation-et-docstrings) |
 | **Protocoles de typage** | Docstring de classe, corps compact, pas de docstring sur stubs, pragma isolé ou ciblé | [Section 4](#protocoles-de-typage) |
-| **Pylint** | Aucun `missing-class-docstring` ; pas de `missing-function-docstring` hors protocoles ; vérifications AST | [Section 4](#philosophie-pylint-et-qualité-du-code) |
+| **Pylint & Pyright** | Aucun `missing-class-docstring` ; pas de `missing-function-docstring` hors protocoles ; 0 erreur `pyright` ; vérifications AST | [Section 4](#philosophie-pylint-et-qualité-du-code) |
 | **Frontière de test** | Tests unitaires rapides dans `tests/unit/` ; pipelines bout en bout dans `tests/integration/` | [Section 5](#frontière-tests-unitaires-vs-intégration) |
 | **Fixtures** | Fixtures partagées dans `conftest.py` (avec une ligne) ; utilitaires de test dans fonctions `_helper` | [Section 5](#portée-et-emplacement-des-fixtures) |
 | **Gestion des chemins** | Utilisation systématique de `pathlib.Path` plutôt que des chaînes brutes | [Section 5](#contrats-pathlib) |

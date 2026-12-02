@@ -233,10 +233,12 @@ def test_geopipe_and_training_configurators_fluent_builders(
     dh = api.DataHarmonizationConfigurator(experiment_root=str(tmp_path))
     dh.set_grid(tile_size=512, tile_stride=64).set_dataset_manifest(
         dataset_manifest=str(manifest_json)
-    ).set_resampling(continuous='bilinear', categorical='nearest')
-    assert dh.running_root_config.data.harmonization.dataset_manifest == str(
-        manifest_json
+    ).set_resampling(
+        continuous='bilinear',
+        categorical='nearest',
     )
+    dh_manifest = dh.running_root_config.data.harmonization.dataset_manifest
+    assert dh_manifest == str(manifest_json)
 
     di = api.DataIngestionConfigurator(experiment_root=str(tmp_path))
     di.set_rebuild(rebuild=True).set_harmonization_run(target=1).set_feature_engineering(
@@ -244,9 +246,8 @@ def test_geopipe_and_training_configurators_fluent_builders(
         add_spectral=['ndvi'],
     ).set_collision_policy('overwrite')
     assert di.running_root_config.data.ingestion.rebuild is True
-    assert di.running_root_config.data.ingestion.datablocks.collision_policy == (
-        'overwrite'
-    )
+    policy = di.running_root_config.data.ingestion.datablocks.collision_policy
+    assert policy == 'overwrite'
 
     dp = api.DataPreparationConfigurator(experiment_root=str(tmp_path))
     dp.set_features(features={'s2': 'rgb'}).set_targets(
@@ -254,7 +255,10 @@ def test_geopipe_and_training_configurators_fluent_builders(
     ).set_partition(
         validation_blocks_ratio=0.15,
         test_holdout_blocks_ratio=0.05,
-    ).set_oversampling(target_head='lc', reward_classes={1: 2.0}).set_rebuild(
+    ).set_oversampling(
+        target_head='lc',
+        reward_classes={1: 2.0},
+    ).set_rebuild(
         rebuild=True
     )
     assert dp.running_root_config.data.preparation.partition.val_ratio == 0.15
@@ -275,12 +279,19 @@ def test_geopipe_and_training_configurators_fluent_builders(
         experiment_root=tmp_path,
         seed=99,
         deterministic=True,
-    ).set_model(body='unet', bottleneck='conv', base_channel=64).set_optimization(
+    ).set_model(
+        body='unet',
+        bottleneck='conv',
+        base_channel=64,
+    ).set_optimization(
         optimizer='AdamW',
         learning_rate=1e-3,
         weight_decay=1e-4,
         scheduler='CosAnneal',
-    ).set_data_loading(batch_size=16, patch_size=256).set_domain_source(
+    ).set_data_loading(
+        batch_size=16,
+        patch_size=256,
+    ).set_domain_source(
         category_domain='dom_1',
         continuous_domain=None,
     ).set_tasks(
@@ -315,17 +326,13 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
     prep_out.mkdir()
 
     wg_dec = api.WorldGridConfigurator(output_dpath=grid_out)
-    assert wg_dec.running_root_config.data.world_grid.output_dpath == str(
-        grid_out
-    )
+    assert wg_dec.running_root_config.data.world_grid.output_dpath == str(grid_out)
 
     dh_dec = api.DataHarmonizationConfigurator(
         output_dpath=harm_out,
         upstream_dpath=grid_out,
     )
-    assert dh_dec.running_root_config.data.world_grid.output_dpath == str(
-        grid_out
-    )
+    assert dh_dec.running_root_config.data.world_grid.output_dpath == str(grid_out)
 
     ts_dec = api.TrainingSessionConfigurator(
         output_dpath=results_out,
@@ -337,15 +344,13 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
         track_heads=None,
     ).set_seed(42)
     assert ts_dec.running_root_config.session.output_dpath == str(results_out)
-    assert ts_dec.running_root_config.data.preparation.output_dpath == str(
-        prep_out
-    )
+    prep_out_val = ts_dec.running_root_config.data.preparation.output_dpath
+    assert prep_out_val == str(prep_out)
 
     exp = tmp_path / 'my_exp'
     wg_e2e = api.WorldGridConfigurator.from_experiment_root(exp)
-    assert wg_e2e.running_root_config.data.world_grid.output_dpath == str(
-        exp / 'artifacts' / 'world_grids'
-    )
+    wg_out = wg_e2e.running_root_config.data.world_grid.output_dpath
+    assert wg_out == str(exp / 'artifacts' / 'world_grids')
     ts_e2e = api.TrainingSessionConfigurator.from_experiment_root(exp)
     ts_e2e.set_output(tmp_path / 'custom_res').set_upstream(
         tmp_path / 'custom_prep'
@@ -355,9 +360,8 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
         patience_epoch=None,
         track_heads=None,
     ).set_seed(42)
-    assert ts_e2e.running_root_config.session.output_dpath == str(
-        tmp_path / 'custom_res'
-    )
+    res_out = ts_e2e.running_root_config.session.output_dpath
+    assert res_out == str(tmp_path / 'custom_res')
 
 
 def test_study_sweep_and_baseline_configurators_and_linkage(tmp_path):
@@ -434,7 +438,12 @@ def test_study_sweep_and_baseline_configurators_and_linkage(tmp_path):
         active_heads=None,
         patience_epoch=None,
         track_heads=None,
-    ).set_sweep('my_study', 'quick', 25, direction='minimize')
+    ).set_sweep(
+        'my_study',
+        'quick',
+        25,
+        direction='minimize',
+    )
 
     sweep_root = sweep_builder.running_root_config
     assert sweep_root.study.sweep.baseline_entry_id == 'entry_a1'

@@ -161,10 +161,14 @@ def test_hardware_device_and_environment_info(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: True)
     monkeypatch.setattr(
-        torch.cuda, 'get_device_name', lambda idx: 'NVIDIA RTX 4090'
+        torch.cuda,
+        'get_device_name',
+        lambda idx: 'NVIDIA RTX 4090',
     )
     monkeypatch.setattr(
-        torch.cuda, 'get_device_capability', lambda idx: (8, 9)
+        torch.cuda,
+        'get_device_capability',
+        lambda idx: (8, 9),
     )
     assert runtime.resolve_device('auto') == 'cuda'
     assert runtime.get_device_name('cuda:0') == 'NVIDIA RTX 4090'
@@ -203,7 +207,9 @@ def test_resolve_amp_dtype_cuda_variants(
     '''
     monkeypatch.setattr(torch.cuda, 'get_device_name', lambda idx: name)
     monkeypatch.setattr(
-        torch.cuda, 'get_device_capability', lambda idx: capability
+        torch.cuda,
+        'get_device_capability',
+        lambda idx: capability,
     )
     assert runtime.resolve_amp_dtype('cuda:0') is expected
 
@@ -355,7 +361,9 @@ def test_notebook_widgets_and_require_widget(
 
     widgets.text('output_root', str(tmp_path / 'vol'))
     resolved = runtime.require_widget(
-        'output_root', validator=pathlib.Path, widgets=widgets
+        'output_root',
+        validator=pathlib.Path,
+        widgets=widgets,
     )
     assert resolved == tmp_path / 'vol'
 

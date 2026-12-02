@@ -146,10 +146,11 @@ def test_generate_training_curves_variants(tmp_path: pathlib.Path):
     assert visual.generate_training_curves(summary_steps, summary_fp).is_file()
 
     loss_only_fp = tmp_path / 'plots' / 'loss_only.png'
-    assert visual.generate_training_curves(
+    loss_only_out = visual.generate_training_curves(
         [{'epoch_in_phase': 1, 'training': {'total_objective': 1.5}}],
         loss_only_fp,
-    ).is_file()
+    )
+    assert loss_only_out.is_file()
 
     with pytest.raises(ValueError, match='No training step records found'):
         visual.generate_training_curves([], tmp_path / 'empty.png')
@@ -168,12 +169,14 @@ def test_prediction_previews_and_render_helpers(tmp_path: pathlib.Path):
     previews_dir = tmp_path / 'previews'
     target = previews_dir / 'h1_preview.png'
 
-    assert not visual.generate_prediction_previews(
-        None, specs, {'h1': target}
+    none_figs = visual.generate_prediction_previews(None, specs, {'h1': target})
+    assert not none_figs
+    empty_figs = visual.generate_prediction_previews(
+        core.InferStepResults(),
+        specs,
+        {'h1': target},
     )
-    assert not visual.generate_prediction_previews(
-        core.InferStepResults(), specs, {'h1': target}
-    )
+    assert not empty_figs
 
     infer_inputs = torch.zeros((4, 32, 32), dtype=torch.float32)
     infer_inputs[2] = 1.0
@@ -184,7 +187,9 @@ def test_prediction_previews_and_render_helpers(tmp_path: pathlib.Path):
         infer_errors={'h1': torch.ones((32, 32), dtype=torch.long)},
     )
     figs = visual.generate_prediction_previews(
-        full_infer, specs, {'h1': target}
+        full_infer,
+        specs,
+        {'h1': target},
     )
     assert figs['h1'] == target and target.is_file()
 
@@ -193,22 +198,37 @@ def test_prediction_previews_and_render_helpers(tmp_path: pathlib.Path):
         infer_inputs=torch.zeros((1, 32, 32), dtype=torch.float32),
         infer_preds={'h1': torch.ones((32, 32), dtype=torch.long)},
     )
-    assert visual.generate_prediction_previews(
-        unlabeled, specs, {'h1': unlabeled_fp}
-    )['h1'].is_file()
+    unlabeled_figs = visual.generate_prediction_previews(
+        unlabeled,
+        specs,
+        {'h1': unlabeled_fp},
+    )
+    assert unlabeled_figs['h1'].is_file()
 
     with pytest.raises(ValueError, match='Missing output for head'):
         visual.generate_prediction_previews(unlabeled, specs, {})
 
+    _assert_qualitative_and_render_helpers(tmp_path, target)
+
+
+def _assert_qualitative_and_render_helpers(
+    tmp_path: pathlib.Path,
+    target: pathlib.Path,
+) -> None:
+    '''Assert qualitative preview figure output and PNG render errors.'''
     img = numpy.zeros((32, 32, 3), dtype=numpy.float32)
     gt = numpy.zeros((32, 32), dtype=numpy.int32)
     pred = numpy.ones((32, 32), dtype=numpy.int32)
     qual_fp = tmp_path / 'qual.png'
-    assert visual.plot_qualitative_predictions(
-        img, gt, pred, (pred != gt).astype(numpy.int32),
+    qual_fig = visual.plot_qualitative_predictions(
+        img,
+        gt,
+        pred,
+        (pred != gt).astype(numpy.int32),
         save_path=qual_fp,
         show=False,
-    ) is not None
+    )
+    assert qual_fig is not None
     assert qual_fp.is_file()
 
     visual.render_prediction_preview([target])
@@ -231,42 +251,47 @@ def test_confusion_matrix_and_per_class_metrics(tmp_path: pathlib.Path):
     Then: Save PNGs and raise `ValueError`/`TypeError` on invalid shapes.
     '''
     cm_fp = tmp_path / 'cm.png'
-    assert visual.plot_confusion_matrix(
+    cm_fig = visual.plot_confusion_matrix(
         torch.tensor([[50, 10], [5, 35]], dtype=torch.int64),
         normalize=True,
         save_path=cm_fp,
         show=False,
-    ) is not None
+    )
+    assert cm_fig is not None
     assert cm_fp.is_file()
 
     cm_lbl_fp = tmp_path / 'cm_labels.png'
-    assert visual.plot_confusion_matrix(
+    cm_lbl_fig = visual.plot_confusion_matrix(
         numpy.array([[10, 2], [1, 9]], dtype=numpy.int32),
         class_names=['Water', 'Forest'],
         normalize=False,
         save_path=cm_lbl_fp,
         show=False,
-    ) is not None
+    )
+    assert cm_lbl_fig is not None
     assert cm_lbl_fp.is_file()
 
     with pytest.raises(ValueError, match='square'):
         visual.plot_confusion_matrix(numpy.zeros((3, 4)))
 
     pc_fp = tmp_path / 'per_class.png'
-    assert visual.plot_per_class_metrics(
+    pc_dict_fig = visual.plot_per_class_metrics(
         {'Water': 0.88, 'Forest': 0.76},
         metric_name='IoU',
         save_path=pc_fp,
         show=False,
-    ) is not None
+    )
+    assert pc_dict_fig is not None
     assert pc_fp.is_file()
-    assert visual.plot_per_class_metrics(
+
+    pc_tensor_fig = visual.plot_per_class_metrics(
         torch.tensor([0.9, 0.75], dtype=torch.float32),
         class_names=['A', 'B'],
         show=False,
-    ) is not None
+    )
+    assert pc_tensor_fig is not None
     with pytest.raises(TypeError, match='Unsupported'):
-        visual.plot_per_class_metrics('invalid_string_payload')
+        visual.plot_per_class_metrics('invalid_string_payload')  # type: ignore
 
 
 def test_spatial_grid_frequencies_and_composite(tmp_path: pathlib.Path):
@@ -276,55 +301,65 @@ def test_spatial_grid_frequencies_and_composite(tmp_path: pathlib.Path):
     Then: Render and save figures while rejecting invalid dimensions/bands.
     '''
     grid_fp = tmp_path / 'grid.png'
-    assert visual.plot_grid_layout(
+    grid_fig = visual.plot_grid_layout(
         {'rows': 3, 'cols': 4},
         aoi_splits={'train': [(0, 0)], 'val': [(2, 0)], 'test': [(3, 2)]},
         save_path=grid_fp,
         show=False,
-    ) is not None
+    )
+    assert grid_fig is not None
     assert grid_fp.is_file()
-    assert visual.plot_grid_layout(
+
+    tile_fig = visual.plot_grid_layout(
         {'rows': 2, 'cols': 2},
         aoi_splits={'train': ['tile_0_0'], 'val': ['tile_0_1']},
         show=False,
-    ) is not None
+    )
+    assert tile_fig is not None
     assert visual.plot_grid_layout(['a', 'b', 'c'], show=False) is not None
 
     freq_fp = tmp_path / 'freq.png'
-    assert visual.plot_class_frequencies(
+    freq_fig = visual.plot_class_frequencies(
         {'0': 150000, '1': 45000, '2': 2000},
         class_names=['Water', 'Forest', 'Urban'],
         save_path=freq_fp,
         show=False,
-    ) is not None
+    )
+    assert freq_fig is not None
     assert freq_fp.is_file()
     assert visual.plot_class_frequencies({}, show=False) is not None
 
     rng = numpy.random.default_rng(0)
     comp_fp = tmp_path / 'comp.png'
-    assert visual.plot_spectral_composite(
+    chw_fig = visual.plot_spectral_composite(
         rng.random((4, 32, 32), dtype=numpy.float32),
         bands=(2, 1, 0),
         save_path=comp_fp,
         show=False,
-    ) is not None
+    )
+    assert chw_fig is not None
     assert comp_fp.is_file()
-    assert visual.plot_spectral_composite(
+
+    hwc_fig = visual.plot_spectral_composite(
         rng.random((32, 32, 4), dtype=numpy.float32),
         bands=(0, 1, 2),
         show=False,
-    ) is not None
-    assert visual.plot_spectral_composite(
+    )
+    assert hwc_fig is not None
+
+    tensor_fig = visual.plot_spectral_composite(
         torch.from_numpy(rng.random((4, 32, 32), dtype=numpy.float32)),
         bands=(3, 2, 1),
         show=False,
-    ) is not None
+    )
+    assert tensor_fig is not None
 
     with pytest.raises(ValueError, match='3D'):
         visual.plot_spectral_composite(numpy.zeros((32, 32), dtype=numpy.float32))
     with pytest.raises(IndexError, match='exceed'):
         visual.plot_spectral_composite(
-            numpy.zeros((3, 32, 32), dtype=numpy.float32), bands=(0, 1, 5)
+            numpy.zeros((3, 32, 32), dtype=numpy.float32),
+            bands=(0, 1, 5),
         )
 
 

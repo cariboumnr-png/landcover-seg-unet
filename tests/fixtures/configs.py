@@ -89,7 +89,9 @@ def make_unet_backbone_config(
     import landseg.configs.schema.models.backbones as backbones_mod
 
     conv_params = backbones_mod.ConvParams(
-        norm=None, gn_groups=None, p_drop=0.0
+        norm=None,
+        gn_groups=None,
+        p_drop=0.0,
     )
     transformer_params = backbones_mod.Transformer(
         num_heads=1,
@@ -119,7 +121,8 @@ def make_unet_backbone_config(
         transformer_params=transformer_params,
     )
     return backbones_mod.UNetBackboneConfig(
-        body=body_cfg, bottleneck=btnk_cfg
+        body=body_cfg,
+        bottleneck=btnk_cfg,
     )
 
 
