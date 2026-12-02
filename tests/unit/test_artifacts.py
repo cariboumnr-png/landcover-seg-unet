@@ -193,9 +193,9 @@ def test_knowledge_catalog_and_sweep_paths(tmp_path):
 # ----- lifecycle policy and controller
 def test_controller_json_npz_csv_pt_envelopes(tmp_path):
     '''
-    Given: `Controller` instances across JSON, NPZ, CSV, and PT envelopes.
+    Given: `Controller` instances across JSON, NPZ, CSV, PT, and YAML.
     When: Persisting, fetching, and tampering with payloads.
-    Then: Enforce SHA-256 hashes, schema IDs, and round-trip integrity.
+    Then: Enforce LF text writes, SHA-256, schema IDs, and round-trips.
     '''
     json_fp = tmp_path / 'data.json'
     ctrl_json = artifacts.Controller[dict](
@@ -208,6 +208,7 @@ def test_controller_json_npz_csv_pt_envelopes(tmp_path):
 
     payload = {'schema_id': 'test_schema/v0.1.0', 'values': [1, 2, 3]}
     ctrl_json.persist(payload)
+    assert b'\r\n' not in json_fp.read_bytes()
     assert ctrl_json.is_valid is True and len(ctrl_json.sha256) == 64
     assert ctrl_json.fetch() == payload
 
@@ -225,10 +226,18 @@ def test_controller_json_npz_csv_pt_envelopes(tmp_path):
     with pytest.raises(ValueError, match='Cannot save empty dict'):
         ctrl_npz.persist({})
 
-    ctrl_csv = artifacts.Controller[pandas.DataFrame](tmp_path / 'table.csv')
+    csv_fp = tmp_path / 'table.csv'
+    ctrl_csv = artifacts.Controller[pandas.DataFrame](csv_fp)
     ctrl_csv.persist(pandas.DataFrame({'a': [1, 2], 'b': ['x', 'y']}))
+    assert b'\r\n' not in csv_fp.read_bytes()
     loaded_csv = ctrl_csv.fetch()
     assert loaded_csv is not None and list(loaded_csv['a']) == [1, 2]
+
+    yaml_fp = tmp_path / 'config.yaml'
+    ctrl_yaml = artifacts.Controller[dict](yaml_fp)
+    ctrl_yaml.persist({'a': 1, 'b': 2})
+    assert b'\r\n' not in yaml_fp.read_bytes()
+    assert ctrl_yaml.fetch() == {'a': 1, 'b': 2}
 
     ctrl_pt = artifacts.Controller[torch.Tensor](tmp_path / 'tensor.pt')
     t_in = torch.randn(4, 4)

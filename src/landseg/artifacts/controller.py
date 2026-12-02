@@ -351,10 +351,10 @@ class Controller(typing.Generic[T]):
     def _json_write(fp: pathlib.Path, src: typing.Any):
         '''Write JSON data or formatted JSON string to disk.'''
         if isinstance(src, str): # special case: formatted JSON string
-            with open(fp, 'w', encoding='UTF-8') as file:
+            with open(fp, 'w', encoding='UTF-8', newline='\n') as file:
                 file.write(src)
         else:
-            with open(fp, 'w', encoding='UTF-8') as file:
+            with open(fp, 'w', encoding='UTF-8', newline='\n') as file:
                 json.dump(src, file, indent=4, default=str)
 
     @staticmethod
@@ -366,9 +366,9 @@ class Controller(typing.Generic[T]):
     def _csv_write(fp: pathlib.Path, src: typing.Any) -> None:
         '''Write DataFrame or CSV formatted string to disk.'''
         if isinstance(src, pandas.DataFrame):
-            src.to_csv(fp)
+            src.to_csv(fp, lineterminator='\n')
         elif isinstance(src, str):
-            with open(fp, 'w', encoding='UTF-8') as file:
+            with open(fp, 'w', encoding='UTF-8', newline='\n') as file:
                 file.write(src)
         else:
             raise ValueError(f'Unsupported CSV source type: {type(src)}')
@@ -444,7 +444,7 @@ class Controller(typing.Generic[T]):
                 'tag:yaml.org,2002:str', str(data)
             ),
         )
-        with open(fp, 'w', encoding='utf-8') as f:
+        with open(fp, 'w', encoding='utf-8', newline='\n') as f:
             yaml.dump(src, f, Dumper=_Dumper, sort_keys=False)
 
 
