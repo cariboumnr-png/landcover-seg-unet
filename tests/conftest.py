@@ -46,7 +46,10 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         if rel_parts[0] == 'integration':
             item.add_marker(pytest.mark.integration)
         elif rel_parts[0] == 'unit':
-            if fpath.name in _ARCH_TEST_FILES:
+            if (
+                fpath.name in _ARCH_TEST_FILES
+                and item.get_closest_marker('slow') is None
+            ):
                 item.add_marker(pytest.mark.architecture)
             item.add_marker(pytest.mark.unit)
 

@@ -23,6 +23,7 @@
 
 # standard imports
 import ast
+import functools
 import importlib
 import pathlib
 import pkgutil
@@ -106,6 +107,16 @@ _WALL_FORBIDDEN: dict[str, set[str]] = {
         'rasterio',
     },
     'adapters': {'mlflow', 'optuna', 'rasterio', 'torch'},
+    'visual': {'hydra', 'mlflow', 'omegaconf', 'optuna', 'rasterio'},
+    'study': {'hydra', 'matplotlib', 'mlflow', 'rasterio'},
+    'testing': {
+        'hydra',
+        'matplotlib',
+        'mlflow',
+        'omegaconf',
+        'optuna',
+        'torch',
+    },
 }
 
 _ALLOWED_TEST_FACADES = frozenset({
@@ -113,6 +124,7 @@ _ALLOWED_TEST_FACADES = frozenset({
     'landseg.adapters.cli',
 })
 _SUBSYSTEM_SUITES = frozenset({'geopipe', 'models', 'session'})
+_MAX_TEST_FILE_LINES = 1000
 
 
 # ----- private discovery helpers
@@ -122,16 +134,10 @@ def _discover_lazy_modules() -> list[types.ModuleType]:
     prefix = landseg.__name__ + '.'
     for _, modname, ispkg in pkgutil.walk_packages(landseg.__path__, prefix):
         if ispkg:
-            try:
-                mod = importlib.import_module(modname)
-                if '__getattr__' in mod.__dict__ and hasattr(mod, '__all__'):
-                    modules.append(mod)
-            except Exception:  # pylint: disable=broad-exception-caught
-                pass
+            mod = importlib.import_module(modname)
+            if '__getattr__' in mod.__dict__ and hasattr(mod, '__all__'):
+                modules.append(mod)
     return modules
-
-
-_LAZY_MODULES = _discover_lazy_modules()
 
 
 # ----- tier dependency and isolation guards
@@ -181,20 +187,20 @@ def test_src_cross_package_imports_target_public_surfaces():
 # ----- boundary wall purity guards
 def test_package_boundary_walls():
     '''
-    Given: Pure boundary packages (`core`, `configs`, `models`, `adapters`).
-    When: Inspecting top-level runtime imports outside `TYPE_CHECKING`.
+    Given: Pure boundary packages (`core`, `configs`, `models`,
+        `adapters`, `visual`, `study`, `testing`).
+    When: Inspecting runtime imports across AST outside `TYPE_CHECKING`.
     Then: Forbidden heavyweight or cross-layer libraries are absent.
     '''
     violations: list[str] = []
     for pkg, forbidden in _WALL_FORBIDDEN.items():
         for py_fpath in sorted((_SRC_ROOT / pkg).rglob('*.py')):
             tree = _parse_file(py_fpath)
-            for node in tree.body:
-                for mod in _node_import_names(node):
-                    top = mod.split('.')[0]
-                    if top in forbidden:
-                        rel = py_fpath.relative_to(_SRC_ROOT)
-                        violations.append(f'{rel}: {mod}')
+            for mod in _iter_runtime_imports(tree):
+                top = mod.split('.')[0]
+                if top in forbidden:
+                    rel = py_fpath.relative_to(_SRC_ROOT)
+                    violations.append(f'{rel}: {mod}')
     assert not violations
 
 
@@ -215,7 +221,7 @@ def test_no_glob_in_visual_mlops_or_model_train_notebook():
     hits = [
         str(p)
         for p in targets
-        if 'glob(' in p.read_text(encoding='utf-8')
+        if 'glob(' in _read_text(p)
     ]
     assert hits == []
 
@@ -235,7 +241,7 @@ def test_checkpoint_globs_confined_to_artifacts_and_session():
     for py_fpath in sorted(_SRC_ROOT.rglob('*.py')):
         if any(py_fpath.is_relative_to(root) for root in allowed_roots):
             continue
-        content = py_fpath.read_text(encoding='utf-8')
+        content = _read_text(py_fpath)
         for pat in patterns:
             if pat in content:
                 violations.append(f'{py_fpath}: {pat}')
@@ -253,7 +259,7 @@ def test_run_record_filename_confined_to_artifacts():
         str(py_fpath)
         for py_fpath in sorted(_SRC_ROOT.rglob('*.py'))
         if not py_fpath.is_relative_to(allowed_root)
-        and 'run_record.json' in py_fpath.read_text(encoding='utf-8')
+        and 'run_record.json' in _read_text(py_fpath)
     ]
     assert not violations
 
@@ -299,21 +305,37 @@ def test_study_sweep_notebook_import_boundaries_and_structure():
 
 
 # ----- lazy package export guards
-@pytest.mark.parametrize('module', _LAZY_MODULES, ids=lambda m: m.__name__)
-def test_package_lazy_imports(module: types.ModuleType):
+@pytest.mark.slow
+def test_package_lazy_imports():
     '''
-    Given: Package module in `landseg` implementing lazy `__getattr__`.
+    Given: All package modules in `landseg` implementing lazy `__getattr__`.
     When: Accessing every symbol declared in `__all__`.
     Then: Resolve attributes and raise `AttributeError` on invalid.
     '''
-    assert hasattr(module, '__all__'), f'{module.__name__} missing __all__'
-    for symbol in module.__all__:
-        attr = getattr(module, symbol, None)
-        assert attr is not None, (
-            f'Failed to resolve symbol {symbol!r} in {module.__name__}'
-        )
-    with pytest.raises(AttributeError, match='has no attribute'):
-        _ = getattr(module, '_non_existent_invalid_symbol_')
+    modules = _discover_lazy_modules()
+    assert modules
+    failures: list[str] = []
+    for module in modules:
+        if not hasattr(module, '__all__'):
+            failures.append(f'{module.__name__}: missing __all__')
+            continue
+        for symbol in module.__all__:
+            if getattr(module, symbol, None) is None:
+                failures.append(
+                    f'{module.__name__}: failed to resolve {symbol!r}'
+                )
+        try:
+            _ = getattr(module, '_non_existent_invalid_symbol_')
+        except AttributeError as err:
+            if 'has no attribute' not in str(err):
+                failures.append(
+                    f'{module.__name__}: unexpected AttributeError {err}'
+                )
+        else:
+            failures.append(
+                f'{module.__name__}: missing AttributeError for invalid symbol'
+            )
+    assert not failures
 
 
 def test_package_all_lists_are_ascii_sorted():
@@ -346,9 +368,24 @@ def test_crown_copyright_header_present():
     '''
     violations: list[str] = []
     for py_fpath in _iter_repo_python_files():
-        lines = py_fpath.read_text(encoding='utf-8').splitlines()
+        lines = _read_text(py_fpath).splitlines()
         if len(lines) < 20 or _CROWN_MARKER not in lines[1]:
             violations.append(str(py_fpath.relative_to(_REPO_ROOT)))
+    assert not violations
+
+
+def test_test_files_under_line_ceiling():
+    '''
+    Given: All `test_*.py` modules under `tests/`.
+    When: Counting physical lines per test file.
+    Then: Keep every test module strictly under 1,000 lines.
+    '''
+    violations: list[str] = []
+    for py_fpath in sorted(_TESTS_ROOT.rglob('test_*.py')):
+        line_count = len(_read_text(py_fpath).splitlines())
+        if line_count >= _MAX_TEST_FILE_LINES:
+            rel = py_fpath.relative_to(_REPO_ROOT)
+            violations.append(f'{rel}: {line_count} lines')
     assert not violations
 
 
@@ -396,7 +433,7 @@ def test_all_tests_have_given_when_then_docstrings():
     '''
     Given: All `test_*` functions under `tests/`.
     When: Inspecting function docstrings via AST.
-    Then: Every test function documents its `Given` behavior contract.
+    Then: Every test function documents `Given`, `When`, and `Then`.
     '''
     violations: list[str] = []
     for py_fpath in sorted(_TESTS_ROOT.rglob('test_*.py')):
@@ -405,7 +442,7 @@ def test_all_tests_have_given_when_then_docstrings():
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if node.name.startswith('test_'):
                     doc = (ast.get_docstring(node) or '').lower()
-                    if 'given' not in doc:
+                    if not all(kw in doc for kw in ('given', 'when', 'then')):
                         rel = py_fpath.relative_to(_REPO_ROOT)
                         violations.append(f'{rel}:{node.name}')
     assert not violations
@@ -414,12 +451,11 @@ def test_all_tests_have_given_when_then_docstrings():
 # ----- test boundary surface guard
 def test_all_test_suites_enforce_boundary_surfaces_and_no_protected_access():
     '''
-    Given: All test suites and fixture files under `tests/`.
-    When: Inspecting directory layout, `landseg.*` imports, and pylint
-        pragmas across unit and integration suites.
-    Then: Enforce zero `protected-access`, top-level facade imports on
-        top-level unit/integration suites, own-package `__init__.py`
-        facades on subsystem suites, and exact unit subdir layout.
+    Given: All test suites, conftest modules, and fixtures under `tests/`.
+    When: Inspecting directory layout, `landseg.*` imports, private
+        attribute accesses, and pylint pragmas.
+    Then: Enforce zero `protected-access` or private `._` lookups, strict
+        facade imports across tests and fixtures, and exact unit layout.
     '''
     violations: list[str] = []
     unit_root = _TESTS_ROOT / 'unit'
@@ -438,18 +474,27 @@ def test_all_test_suites_enforce_boundary_surfaces_and_no_protected_access():
         if py_fpath.name == 'test_architecture_guards.py':
             continue
         rel = py_fpath.relative_to(_REPO_ROOT)
-        text = py_fpath.read_text(encoding='utf-8')
+        text = _read_text(py_fpath)
         if 'protected-access' in text:
             violations.append(f'{rel}: protected-access pragma')
-        rel_parts = py_fpath.relative_to(_TESTS_ROOT).parts
-        is_suite = (
-            rel_parts[0] == 'integration'
-            or (rel_parts[0] == 'unit' and py_fpath.name != '__init__.py')
-        )
-        if not is_suite:
+        if py_fpath.name == '__init__.py':
             continue
+        rel_parts = py_fpath.relative_to(_TESTS_ROOT).parts
         own_pkg = _suite_own_package(rel_parts)
-        tree = ast.parse(text)
+        tree = _parse_file(py_fpath)
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr.startswith('_')
+                and not node.attr.startswith('__')
+                and not (
+                    isinstance(node.value, ast.Name)
+                    and node.value.id in {'self', 'cls'}
+                )
+            ):
+                violations.append(
+                    f'{rel}:{node.lineno}: private attr {node.attr}'
+                )
         for mod in _iter_landseg_imports(tree):
             _check_test_import(rel, mod, own_pkg, violations)
     assert not violations
@@ -484,9 +529,16 @@ def _check_test_import(
 
 
 # ----- private helpers
+@functools.lru_cache(maxsize=None)
+def _read_text(py_fpath: pathlib.Path) -> str:
+    '''Read and cache UTF-8 source text for a file path.'''
+    return py_fpath.read_text(encoding='utf-8')
+
+
+@functools.lru_cache(maxsize=None)
 def _parse_file(py_fpath: pathlib.Path) -> ast.Module:
-    '''Parse a UTF-8 Python source file into an AST module.'''
-    return ast.parse(py_fpath.read_text(encoding='utf-8'))
+    '''Parse and cache an AST module for a Python source file.'''
+    return ast.parse(_read_text(py_fpath))
 
 
 def _iter_repo_python_files() -> list[pathlib.Path]:
@@ -499,8 +551,25 @@ def _node_import_names(node: ast.AST) -> list[str]:
     if isinstance(node, ast.Import):
         return [alias.name for alias in node.names]
     if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+        if node.module == 'landseg':
+            return [
+                f'landseg.{alias.name}'
+                for alias in node.names
+                if alias.name != '*'
+            ]
         return [node.module]
     return []
+
+
+def _iter_runtime_imports(node: ast.AST) -> list[str]:
+    '''Collect runtime module imports across AST skipping `TYPE_CHECKING`.'''
+    found: list[str] = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.If) and 'TYPE_CHECKING' in ast.unparse(child.test):
+            continue
+        found.extend(_node_import_names(child))
+        found.extend(_iter_runtime_imports(child))
+    return found
 
 
 def _iter_landseg_imports(tree: ast.Module) -> list[str]:

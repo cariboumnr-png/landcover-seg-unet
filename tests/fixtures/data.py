@@ -82,41 +82,42 @@ def make_disk_dataspecs(
             Disk-backed `DataSpecs` contract object.
     '''
     # pylint: disable=import-outside-toplevel
+    import json
     import numpy
+    import landseg.artifacts as artifacts_mod
     import landseg.core as core_mod
-    import landseg.geopipe.ingest.blocks.assembler as assembler
 
     rng = numpy.random.default_rng(0)
-    raster_data = assembler.RasterReadOutput(
-        image_array=rng.random(
-            (4, height_width, height_width),
-            dtype=numpy.float32,
-        ),
-        image_nodata=numpy.nan,
-        image_band_map={'red': 0, 'green': 1, 'blue': 2, 'dem': 3},
-        image_padded_dem=None,
-        label_array=rng.integers(
-            1,
-            3,
-            size=(2, height_width, height_width),
-            dtype=numpy.int64,
-        ),
-        label_nodata=255,
-        label_specs=_default_label_specs(),
+    image = rng.random(
+        (4, height_width, height_width),
+        dtype=numpy.float32,
     )
+    label = rng.integers(
+        1,
+        3,
+        size=(2, height_width, height_width),
+        dtype=numpy.int64,
+    )
+    valid_mask = numpy.ones((height_width, height_width), dtype=bool)
     split_paths: dict[str, pathlib.Path] = {}
     for split, name in (
         ('train', 'train_block'),
         ('val', 'val_block'),
         ('test', 'test_block'),
     ):
-        block = assembler.build_data_block(
-            name,
-            raster_data,
-            ignore_index=255,
-        )
+        manifest = {
+            'block_name': name,
+            'has_label': True,
+            'image_band_map': {'red': 0, 'green': 1, 'blue': 2, 'dem': 3},
+        }
         fpath = block_dir / f'{name}.npz'
-        block.save(fpath)
+        artifacts_mod.savez_compressed(
+            fpath,
+            image=image,
+            label=label,
+            valid_mask=valid_mask,
+            manifest_json=json.dumps(manifest, separators=(',', ':')),
+        )
         split_paths[split] = fpath
 
     return _build_dataspecs(
@@ -127,24 +128,6 @@ def make_disk_dataspecs(
 
 
 # ----- private helpers
-def _default_label_specs() -> dict[str, typing.Any]:
-    '''Return canonical two-head categorical label specifications.'''
-    return {
-        'head_1': {
-            'num_cls': 2,
-            'ignore_cls': (255,),
-            'index_base': 1,
-            'class_name': {'1': 'bg', '2': 'fg'},
-        },
-        'head_2': {
-            'num_cls': 3,
-            'ignore_cls': (255,),
-            'index_base': 1,
-            'class_name': {'1': 'c0', '2': 'c1', '3': 'c2'},
-        },
-    }
-
-
 def _build_dataspecs(
     *,
     core_mod: typing.Any,

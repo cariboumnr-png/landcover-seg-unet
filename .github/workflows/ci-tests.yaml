@@ -27,14 +27,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Lint test suites
-        run: pylint tests/unit tests/integration
+      - name: Lint test suites (strict 10.00)
+        run: pylint tests
 
-      - name: Type-check test suites
-        run: pyright tests
+      - name: Lint source package (0 errors, >= 9.90)
+        run: pylint -j 0 --fail-under=9.9 --fail-on=E src/landseg
+
+      - name: Type-check source and test suites
+        run: pyright src tests
 
       - name: Run architecture guards
-        run: pytest -m architecture -q
+        run: pytest tests/unit/test_architecture_guards.py -m architecture -q
 
       - name: Run unit tests
         run: pytest tests/unit -q

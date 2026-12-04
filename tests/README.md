@@ -9,10 +9,10 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 ## Quick-Run Commands
 
 ```powershell
-# 1. Static architecture, dependency-tier, header, and test-boundary guards (~1s)
-.\.venv\Scripts\pytest -m architecture -q
+# 1. Static architecture, dependency-tier, header, and test-boundary guards (~5s)
+.\.venv\Scripts\pytest tests/unit/test_architecture_guards.py -m architecture -q
 
-# 2. Full unit suite (23 suites)
+# 2. Full unit suite (23 suites, including slow PEP 562 lazy-import probe)
 .\.venv\Scripts\pytest tests/unit -q
 
 # 3. Targeted subsystem / suite execution during active work
@@ -21,9 +21,10 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 # 4. Integration suite (9 real synthetic raster & multi-stage workflow suites)
 .\.venv\Scripts\pytest tests/integration -q
 
-# 5. Lint and static type checks (10.00/10 pylint, 0 pyright errors)
-.\.venv\Scripts\pylint tests/
-.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe tests
+# 5. Lint and static type checks (10.00/10 tests, >= 9.90 src, 0 pyright errors)
+.\.venv\Scripts\pylint tests
+.\.venv\Scripts\pylint -j 0 --fail-under=9.9 --fail-on=E src/landseg
+.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests
 ```
 
 ---
@@ -34,7 +35,7 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 
 | Suite | Target | Verified Behaviour & Key Invariants |
 | :--- | :--- | :--- |
-| [test_architecture_guards.py](unit/test_architecture_guards.py) | Repo-wide `src/` & `tests/` | Validates package dependency tiers, forbidden third-party imports, notebook import walls, PEP 562 lazy `__init__.py` exports, 20-line Crown headers, `np`/`pd` alias ban, GWT docstrings, `< 1,000`-line ceiling, zero `protected-access`, and test import boundaries. |
+| [test_architecture_guards.py](unit/test_architecture_guards.py) | Repo-wide `src/` & `tests/` | Validates package dependency tiers, forbidden third-party imports, notebook import walls, PEP 562 lazy `__init__.py` exports (`slow` unit probe), 20-line Crown headers, `np`/`pd` alias ban, GWT docstrings, `< 1,000`-line ceiling, zero `protected-access` / `._` lookups, and test/fixture import boundaries. |
 
 ### Top-Level Boundary Unit Suites (`tests/unit/test_*.py`)
 

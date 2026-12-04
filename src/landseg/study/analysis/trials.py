@@ -31,7 +31,7 @@ import optuna.trial
 # ----- public functions
 def rank_trials(
     study_name: str,
-    storage: str | None,
+    storage: str,
     *,
     top_k: int | None = None,
     ascending: bool | None = None,

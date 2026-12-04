@@ -24,13 +24,12 @@
 from __future__ import annotations
 
 # standard imports
+import dataclasses
 import pathlib
 import typing
 
 if typing.TYPE_CHECKING:
     import landseg.configs as configs
-    import landseg.configs.schema.models.backbones as backbones_schema
-    import landseg.configs.schema.models.conditioners as conditioners_schema
 
 
 # ----- public builders
@@ -69,7 +68,7 @@ def make_unet_backbone_config(
     body_type: str = 'unet',
     base_ch: int = 4,
     bottleneck: typing.Literal['conv', 'hybrid', 'transformer'] = 'conv',
-) -> backbones_schema.UNetBackboneConfig:
+) -> typing.Any:
     '''
     Build a micro-sized `UNetBackboneConfig` for fast CPU tests.
 
@@ -82,29 +81,38 @@ def make_unet_backbone_config(
             Bottleneck variant (`'conv'`, `'hybrid'`, or `'transformer'`).
 
     Returns:
-        backbones_schema.UNetBackboneConfig:
-            Constructed backbone configuration.
+        typing.Any:
+            Constructed `UNetBackboneConfig` instance.
     '''
     # pylint: disable=import-outside-toplevel
-    import landseg.configs.schema.models.backbones as backbones_mod
+    import landseg.configs as configs_mod
 
-    conv_params = backbones_mod.ConvParams(
+    models_cfg = configs_mod.ModelsConfig()
+    template_key = (
+        body_type if body_type in models_cfg.model_body_registry else 'unet'
+    )
+    body_tpl = models_cfg.model_body_registry[template_key]
+    conv_params = dataclasses.replace(
+        body_tpl.encoder_conv_params,
         norm=None,
         gn_groups=None,
         p_drop=0.0,
     )
-    transformer_params = backbones_mod.Transformer(
-        num_heads=1,
-        mlp_ratio=2.0,
-        dropout=0.0,
-        attn_dropout=0.0,
-    )
-    body_cfg = backbones_mod.UNetBodyConfig(
+    body_cfg = dataclasses.replace(
+        body_tpl,
         body=body_type,
         base_ch=base_ch,
         encoder_conv_params=conv_params,
         nodes_conv_params=conv_params,
         decoder_conv_params=conv_params,
+    )
+    trans_tpl = models_cfg.bottleneck_registry['transformer']
+    trans_params = dataclasses.replace(
+        trans_tpl.transformer_params,
+        num_heads=1,
+        mlp_ratio=2.0,
+        dropout=0.0,
+        attn_dropout=0.0,
     )
     match bottleneck:
         case 'conv':
@@ -113,17 +121,19 @@ def make_unet_backbone_config(
             n_conv, n_transformer = 1, 1
         case 'transformer':
             n_conv, n_transformer = None, 1
-    btnk_cfg = backbones_mod.BottleneckConfig(
+    btnk_cfg = dataclasses.replace(
+        models_cfg.bottleneck_registry[bottleneck],
         variant=bottleneck,
         num_conv_blocks=n_conv,
         conv_params=conv_params,
         num_transformer_blocks=n_transformer,
-        transformer_params=transformer_params,
+        transformer_params=trans_params,
     )
-    return backbones_mod.UNetBackboneConfig(
-        body=body_cfg,
-        bottleneck=btnk_cfg,
-    )
+    models_cfg.model_body = 'unet'
+    models_cfg.model_body_registry['unet'] = body_cfg
+    models_cfg.bottleneck = bottleneck
+    models_cfg.bottleneck_registry[bottleneck] = btnk_cfg
+    return models_cfg.unet_backbone_config
 
 
 def make_domain_target_config(
@@ -133,9 +143,9 @@ def make_domain_target_config(
     use_vec: bool = False,
     ids_embd_dims: int = 4,
     vec_proj_dims: int = 4,
-    vec_proj_config: conditioners_schema.ProjectionConfig | None = None,
-    conditioner_config: conditioners_schema.ConditionerAdapter | None = None,
-) -> conditioners_schema.DomainTargetConfig:
+    vec_proj_config: dict[str, typing.Any] | None = None,
+    conditioner_config: dict[str, typing.Any] | None = None,
+) -> typing.Any:
     '''
     Build a domain conditioning target configuration.
 
@@ -156,31 +166,28 @@ def make_domain_target_config(
             Optional conditioner adapter config.
 
     Returns:
-        conditioners_schema.DomainTargetConfig:
+        typing.Any:
             Configured `FiLM` or `Concat` domain target schema.
     '''
     # pylint: disable=import-outside-toplevel,too-many-arguments
-    import landseg.configs.schema.models.conditioners as cond_mod
+    import landseg.configs as configs_mod
 
-    if (
+    models_cfg = configs_mod.ModelsConfig()
+    is_film = (
         name == 'film'
-        or (conditioner_config and 'hidden_dim' in conditioner_config)
-    ):
-        return cond_mod.FiLM(
-            name=name,
-            use_ids=use_ids,
-            use_vec=use_vec,
-            ids_embd_dims=ids_embd_dims if use_ids else 0,
-            vec_proj_dims=vec_proj_dims if use_vec else 0,
-            vec_proj_config=vec_proj_config or {'use_mlp': False},
-            conditioner_config=conditioner_config or {'hidden_dim': 32},
-        )
-    return cond_mod.Concat(
+        or bool(conditioner_config and 'hidden_dim' in conditioner_config)
+    )
+    tpl = models_cfg.conditioner_registry['film' if is_film else 'concat']
+    resolved_cond = conditioner_config or (
+        {'hidden_dim': 32} if is_film else {}
+    )
+    return dataclasses.replace(
+        tpl,
         name=name,
         use_ids=use_ids,
         use_vec=use_vec,
         ids_embd_dims=ids_embd_dims if use_ids else 0,
         vec_proj_dims=vec_proj_dims if use_vec else 0,
         vec_proj_config=vec_proj_config or {'use_mlp': False},
-        conditioner_config=conditioner_config or {},
+        conditioner_config=resolved_cond,
     )

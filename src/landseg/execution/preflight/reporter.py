@@ -130,7 +130,7 @@ def export_preflight_report(
     result_list = results if isinstance(results, list) else [results]
 
     now = datetime.datetime.now()
-    uid = f'{now.strftime("%Y%m%d_%H%M%S")}_{uuid.uuid4().hex[:6]}'
+    uid = f'{now.strftime("%Y%m%d_%H%M%S_%f")}_{uuid.uuid4().hex[:6]}'
 
     effective_exp_root = _resolve_report_root(root_config, exp_root)
     report_dir = effective_exp_root / 'preflight'

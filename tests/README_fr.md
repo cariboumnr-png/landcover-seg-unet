@@ -9,10 +9,10 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 ## Commandes d'exécution rapide
 
 ```powershell
-# 1. Gardes d'architecture, niveaux de dépendances et règles AST (~1 s)
-.\.venv\Scripts\pytest -m architecture -q
+# 1. Gardes statiques d'architecture, dépendances et règles AST (~5 s)
+.\.venv\Scripts\pytest tests/unit/test_architecture_guards.py -m architecture -q
 
-# 2. Suite unitaire complète (23 suites)
+# 2. Suite unitaire complète (23 suites, incluant la sonde paresseuse PEP 562)
 .\.venv\Scripts\pytest tests/unit -q
 
 # 3. Exécution ciblée d'un sous-système ou fichier pendant le développement
@@ -21,9 +21,10 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 # 4. Suite d'intégration (9 workflows multi-étapes sur rasters synthétiques réels)
 .\.venv\Scripts\pytest tests/integration -q
 
-# 5. Vérifications Pylint et Pyright (10.00/10 pylint, 0 erreur pyright)
-.\.venv\Scripts\pylint tests/
-.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe tests
+# 5. Vérifications Pylint et Pyright (10.00/10 tests, >= 9.90 src, 0 erreur pyright)
+.\.venv\Scripts\pylint tests
+.\.venv\Scripts\pylint -j 0 --fail-under=9.9 --fail-on=E src/landseg
+.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests
 ```
 
 ---
@@ -34,7 +35,7 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 
 | Suite | Cible | Comportement vérifié et invariants clés |
 | :--- | :--- | :--- |
-| [test_architecture_guards.py](unit/test_architecture_guards.py) | Tout `src/` et `tests/` | Valide la hiérarchie des dépendances, les imports tiers interdits, l'isolation des notebooks, les exports paresseux PEP 562, les en-têtes de la Couronne (20 lignes), l'interdiction des alias `np`/`pd`, les docstrings GWT, la limite `< 1 000` lignes, l'absence de `protected-access` et les frontières d'importation des tests. |
+| [test_architecture_guards.py](unit/test_architecture_guards.py) | Tout `src/` et `tests/` | Valide la hiérarchie des dépendances, les imports tiers interdits, l'isolation des notebooks, les exports paresseux PEP 562 (sonde unitaire `slow`), les en-têtes de la Couronne (20 lignes), l'interdiction des alias `np`/`pd`, les docstrings GWT, la limite `< 1 000` lignes, l'absence de `protected-access` / `._` et les frontières d'importation des tests/fixtures. |
 
 ### Suites unitaires de frontière de premier niveau (`tests/unit/test_*.py`)
 

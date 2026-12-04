@@ -318,7 +318,7 @@ def _calculate_tile_bounds(
 
     tile_transform = (
         t.Affine.translation(min_x, max_y)
-        * t.Affine.scale(ctx.res_x, -ctx.res_y)
+        @ t.Affine.scale(ctx.res_x, -ctx.res_y)
     )
 
     return (min_x, max_y, width, height, tile_transform)
@@ -384,7 +384,7 @@ def _calculate_mosaic_layout(
 
     transform = (
         t.Affine.translation(min_x, max_y)
-        * t.Affine.scale(res_x, -res_y)
+        @ t.Affine.scale(res_x, -res_y)
     )
 
     return _MosaicLayout(
