@@ -398,7 +398,7 @@ class SessionConfigShape(typing.Protocol):
 * **No Docstring Suppression Abuse**:
   * Never use file-level `# pylint: disable=missing-class-docstring`.
   * Never use `# pylint: disable=missing-function-docstring` in files without `typing.Protocol` definitions (never use it to skip documenting base classes, property containers, or `conftest.py` fixtures).
-* **Pragmatic Disables**: Only use disable pragmas when strictly warranted (e.g., scoped `missing-function-docstring` for `typing.Protocol` stubs). `# pylint: disable=protected-access` is prohibited across `tests/` and enforced by `tests/unit/test_architecture_guards.py`.
+* **Pragmatic Disables**: Only use disable pragmas when strictly warranted (e.g., scoped `missing-function-docstring` for `typing.Protocol` stubs). `# pylint: disable=protected-access` is prohibited across `tests/` and enforced by `tests/unit/test_00_guards.py`.
 * **Pylint & Pyright Static Checks**: Address underlying typing, documentation, or modularization issues instead of masking diagnostics. Run both `.venv\Scripts\pylint` (`10.00/10` target) and `.venv\Scripts\python -m pyright tests` (`0 errors` target alongside AST convention guards). Because `.pylintrc` (`max-line-length=90`) cannot catch 73–90 character docstrings, signature/`Public APIs:` drift, post-docstring blank lines, or reST markup, enforce these conventions via automated AST checks/tests alongside code review.
 
 ---
@@ -444,7 +444,7 @@ The test suite enforces a strict structural boundary:
 ### Centralized Lazy Import Testing
 
 * Do not add individual unit tests for `__init__.py` lazy import resolution inside subsystem test modules.
-* Package-wide lazy imports, architectural dependency tiers, and test boundary rules are tested centrally in `tests/unit/test_architecture_guards.py`.
+* Package-wide lazy imports, architectural dependency tiers, and test boundary rules are tested centrally in `tests/unit/test_00_guards.py`.
 
 ### Targeted Test Execution
 

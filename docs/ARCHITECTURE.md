@@ -299,17 +299,17 @@ tests/
 ├── conftest.py                      # Deterministic seeds, synthetic fixtures, tmp artifact roots
 ├── fixtures/                        # Synthetic GeoTIFFs, minimal RootConfigs, protocol stubs
 ├── unit/                            # Fast, deterministic boundary contract tests
-│   ├── test_architecture_guards.py  # AST check enforcing public-surface imports & tier rules
+│   ├── test_00_guards.py            # AST check enforcing public-surface imports & tier rules
 │   ├── test_core.py                 # Section 4.1 contract
 │   ├── test_configs.py              # Section 4.2 contract
 │   ├── test_runtime.py              # Section 4.3 contract
 │   ├── test_artifacts.py            # Section 4.4 contract
 │   ├── test_knowledge.py            # Section 4.5 contract
 │   ├── test_mlops.py                # Section 4.9 contract
-│   ├── test_execution.py            # Section 4.10 contract (with stubbed engines)
 │   ├── test_adapters.py             # Section 4.11 contract
 │   ├── test_study.py                # Section 4.12 contract
 │   ├── test_visual.py               # Section 4.13 contract
+│   ├── execution/                   # Section 4.10 contract (3 files: preflight/ETL, model/session, study)
 │   ├── geopipe/                     # Section 4.6 layered suite (5 files)
 │   ├── models/                      # Section 4.7 layered suite (3 files)
 │   └── session/                     # Section 4.8 layered suite (3 files)

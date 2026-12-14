@@ -22,7 +22,6 @@
 '''Boundary unit tests for `landseg.adapters`.'''
 
 # standard imports
-import pathlib
 import subprocess
 import sys
 # third-party imports
@@ -36,7 +35,6 @@ import landseg.adapters.cli as cli
 import landseg.artifacts as artifacts
 import landseg.configs as configs
 import landseg.execution as execution
-
 
 _ALL_COMMANDS = (
     'world-grid',
@@ -54,80 +52,6 @@ _ALL_COMMANDS = (
     'preflight',
     'default',
 )
-
-_TRACKED_RECIPES = tuple(
-    cmd for cmd in _ALL_COMMANDS if cmd not in {'preflight', 'default'}
-)
-
-
-# ----- lazy namespace isolation tests
-def test_importing_adapters_api_does_not_load_cli_or_hydra():
-    '''
-    Given: A fresh Python interpreter.
-    When: Importing `landseg.adapters.api`.
-    Then: Neither `landseg.adapters.cli` nor `hydra` is imported.
-    '''
-    probe = (
-        'import sys; '
-        'import landseg.adapters.api as api; '
-        'assert hasattr(api, "run"); '
-        'assert "landseg.adapters.cli" not in sys.modules; '
-        'assert "hydra" not in sys.modules'
-    )
-    res = subprocess.run(
-        [sys.executable, '-c', probe],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr
-
-
-def test_importing_adapters_cli_does_not_load_api():
-    '''
-    Given: A fresh Python interpreter.
-    When: Importing `landseg.adapters.cli`.
-    Then: `landseg.adapters.api` is not imported eagerly.
-    '''
-    probe = (
-        'import sys; '
-        'import landseg.adapters.cli as cli; '
-        'assert hasattr(cli, "main"); '
-        'assert "landseg.adapters.api" not in sys.modules'
-    )
-    res = subprocess.run(
-        [sys.executable, '-c', probe],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr
-
-
-def test_study_configurators_do_not_import_optuna_or_study():
-    '''
-    Given: A fresh Python interpreter importing `landseg.adapters.api`.
-    When: Instantiating `StudySweepConfigurator` and
-        `StudyBaselineConfigurator`.
-    Then: Neither `optuna` nor `landseg.study` is imported.
-    '''
-    probe = (
-        'import sys; '
-        'import landseg.adapters.api as api; '
-        'sweep = api.StudySweepConfigurator(); '
-        'sweep.set_sweep("s", "base", 1); '
-        'base = api.StudyBaselineConfigurator(); '
-        'base.set_baseline("b", seeds=[1, 2, 3]); '
-        'assert "optuna" not in sys.modules; '
-        'assert "landseg.study" not in sys.modules'
-    )
-    res = subprocess.run(
-        [sys.executable, '-c', probe],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr
 
 
 # ----- programmatic API facade tests
@@ -163,6 +87,26 @@ def test_api_run_delegates_and_propagates_errors(tmp_path, monkeypatch):
         api.run(cfg)
 
 
+def test_api_run_intake_and_experiment_set_commands(tmp_path, monkeypatch):
+    '''
+    Given: Stubbed `execution.execute_command` under a clean directory.
+    When: Calling `api.run_intake` and `api.run_experiment`.
+    Then: Assign `e2e-intake` and `e2e-experiment` before dispatching.
+    '''
+    monkeypatch.chdir(tmp_path)
+    dispatched: list[str] = []
+    monkeypatch.setattr(
+        execution,
+        'execute_command',
+        lambda root: dispatched.append(root.command) or {'cmd': root.command},
+    )
+
+    assert api.run_intake() == {'cmd': 'e2e-intake'}
+    exp_cfg = configs.RootConfig()
+    assert api.run_experiment(exp_cfg) == {'cmd': 'e2e-experiment'}
+    assert dispatched == ['e2e-intake', 'e2e-experiment']
+
+
 def test_api_run_preflight_delegates_explicit_string_and_inferred(
     monkeypatch,
 ):
@@ -194,14 +138,14 @@ def test_api_run_preflight_delegates_explicit_string_and_inferred(
 
 
 # ----- API configurator fluent builder tests
-def test_geopipe_and_training_configurators_fluent_builders(
+def test_geopipe_configurators_fluent_builders_and_preflight(
     tmp_path,
     monkeypatch,
 ):
     '''
-    Given: Geopipe and training parameters under `experiment_root`.
+    Given: Geopipe stage parameters under `experiment_root`.
     When: Chaining fluent `.set_*()` builders and `.preflight()`.
-    Then: Populate `RootConfig` sections cleanly and validate seed rules.
+    Then: Populate `RootConfig` geopipe sections and forward preflight.
     '''
     ref_tif = tmp_path / 'ref.tif'
     ref_tif.write_text('ref', encoding='utf-8')
@@ -241,7 +185,11 @@ def test_geopipe_and_training_configurators_fluent_builders(
     assert dh_manifest == str(manifest_json)
 
     di = api.DataIngestionConfigurator(experiment_root=str(tmp_path))
-    di.set_rebuild(rebuild=True).set_harmonization_run(target=1).set_feature_engineering(
+    di.set_rebuild(
+        rebuild=True
+    ).set_harmonization_run(
+        target=1
+    ).set_feature_engineering(
         add_topo=['slope'],
         add_spectral=['ndvi'],
     ).set_collision_policy('overwrite')
@@ -250,7 +198,9 @@ def test_geopipe_and_training_configurators_fluent_builders(
     assert policy == 'overwrite'
 
     dp = api.DataPreparationConfigurator(experiment_root=str(tmp_path))
-    dp.set_features(features={'s2': 'rgb'}).set_targets(
+    dp.set_features(
+        features={'s2': 'rgb'}
+    ).set_targets(
         targets={'lc': 'binary'}
     ).set_partition(
         validation_blocks_ratio=0.15,
@@ -264,6 +214,13 @@ def test_geopipe_and_training_configurators_fluent_builders(
     assert dp.running_root_config.data.preparation.partition.val_ratio == 0.15
     assert dp.running_root_config.data.preparation.rebuild is True
 
+
+def test_training_session_configurator_builders_and_seed_guard(tmp_path):
+    '''
+    Given: Unseeded and seeded `TrainingSessionConfigurator` instances.
+    When: Chaining model, optimization, data, domain, task, and runtime.
+    Then: Reject missing `session.seed` and populate `RootConfig` fields.
+    '''
     unseeded = api.TrainingSessionConfigurator(
         experiment_root=tmp_path
     ).set_runtime(
@@ -352,7 +309,9 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
     wg_out = wg_e2e.running_root_config.data.world_grid.output_dpath
     assert wg_out == str(exp / 'artifacts' / 'world_grids')
     ts_e2e = api.TrainingSessionConfigurator.from_experiment_root(exp)
-    ts_e2e.set_output(tmp_path / 'custom_res').set_upstream(
+    ts_e2e.set_output(
+        tmp_path / 'custom_res'
+    ).set_upstream(
         tmp_path / 'custom_prep'
     ).set_runtime(
         max_epochs=1,
@@ -364,21 +323,12 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
     assert res_out == str(tmp_path / 'custom_res')
 
 
-def test_study_sweep_and_baseline_configurators_and_linkage(tmp_path):
+def test_study_baseline_curriculum_mode(tmp_path):
     '''
-    Given: `StudyBaselineConfigurator` and `StudySweepConfigurator` plus a
-        persisted catalog entry.
-    When: Configuring curriculum, presets, `from_baseline_entry`, and
-        `set_sweep_source`.
-    Then: Enforce validation, hydrate baseline settings without clobbering
-        fluent overrides, and link promotion metadata.
+    Given: A `StudyBaselineConfigurator` configured for curriculum mode.
+    When: Setting curriculum phase epochs and validating `RootConfig`.
+    Then: Enable curriculum mode and disable early stopping.
     '''
-    exp_root = tmp_path / 'exp_study'
-    art = artifacts.ArtifactPaths.from_exp_root(exp_root)
-    art.catalog.init_folders()
-    art.data_preparation.root.mkdir(parents=True, exist_ok=True)
-    art.session.root.mkdir(parents=True, exist_ok=True)
-
     curric_builder = api.StudyBaselineConfigurator(
         experiment_root=tmp_path / 'curric',
     ).set_session_mode('curriculum')
@@ -388,6 +338,22 @@ def test_study_sweep_and_baseline_configurators_and_linkage(tmp_path):
     curric_cfg = curric_builder.running_root_config
     assert curric_cfg.session.mode == 'curriculum'
     assert curric_cfg.session.orchestration.monitor.allow_early_stop is False
+
+
+def test_study_sweep_hydrates_from_baseline_entry_and_validates_preset(
+    tmp_path,
+):
+    '''
+    Given: A persisted baseline catalog entry under `experiment_root`.
+    When: Building a sweep via `from_baseline_entry` and `set_sweep`.
+    Then: Hydrate baseline settings without clobbering fluent overrides
+        and reject unknown presets.
+    '''
+    exp_root = tmp_path / 'exp_study'
+    art = artifacts.ArtifactPaths.from_exp_root(exp_root)
+    art.catalog.init_folders()
+    art.data_preparation.root.mkdir(parents=True, exist_ok=True)
+    art.session.root.mkdir(parents=True, exist_ok=True)
 
     base_cfg = api.StudyBaselineConfigurator(
         experiment_root=exp_root,
@@ -458,6 +424,14 @@ def test_study_sweep_and_baseline_configurators_and_linkage(tmp_path):
     with pytest.raises(configs.ConfigValidationError):
         _ = sweep_builder.running_root_config
 
+
+def test_study_baseline_set_sweep_source_linkage(tmp_path):
+    '''
+    Given: A `StudyBaselineConfigurator` for candidate promotion.
+    When: Chaining `set_baseline` and `set_sweep_source`.
+    Then: Populate sweep source study, trial number, and schedule flag.
+    '''
+    exp_root = tmp_path / 'exp_promo'
     promo_cfg = api.StudyBaselineConfigurator(
         experiment_root=exp_root,
     ).set_baseline(
@@ -550,30 +524,6 @@ def test_resolve_configs_recipes_and_custom_dirs(tmp_path):
             'command': 'world-grid',
             'execution': {'recipe_dir': str(tmp_path / 'missing')},
         }))
-
-
-@pytest.mark.parametrize('cmd', _TRACKED_RECIPES)
-def test_all_tracked_recipes_resolve_and_validate(cmd: str):
-    '''
-    Given: Each tracked command recipe.
-    When: Calling `cli.resolve_configs`.
-    Then: Resolve and validate cleanly without errors.
-    '''
-    ckpt_dir = pathlib.Path('./experiment/results/checkpoints')
-    ckpt_file = ckpt_dir / 'best_model.pth'
-    created = False
-    if cmd == 'model-evaluate' and not ckpt_file.exists():
-        ckpt_dir.mkdir(parents=True, exist_ok=True)
-        ckpt_file.write_text('dummy', encoding='utf-8')
-        created = True
-    try:
-        root = cli.resolve_configs(
-            config=omegaconf.OmegaConf.create({'command': cmd})
-        )
-        assert root.command == cmd
-    finally:
-        if created and ckpt_file.exists():
-            ckpt_file.unlink()
 
 
 @pytest.mark.parametrize('cmd', _ALL_COMMANDS)

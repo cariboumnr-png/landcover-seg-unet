@@ -37,7 +37,7 @@ jobs:
         run: pyright src tests
 
       - name: Run architecture guards
-        run: pytest tests/unit/test_architecture_guards.py -m architecture -q
+        run: pytest tests/unit/test_00_guards.py -m architecture -q
 
       - name: Run unit tests
         run: pytest tests/unit -q

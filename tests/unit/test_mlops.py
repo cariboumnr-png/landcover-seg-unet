@@ -48,11 +48,11 @@ import landseg.study as study
 
 
 # ----- pyfunc model packaging and inference
-def test_build_model_meta_and_signature_contracts():
+def test_build_model_meta_from_dataspecs_and_prepared_schema():
     '''
-    Given: `RootConfig` and `DataSpecs` or `prepared_schema` payloads.
-    When: Calling `build_model_meta` and `build_model_signature_and_example`.
-    Then: Emit JSON-serializable metadata and expose conditioning inputs.
+    Given: `RootConfig` paired with `DataSpecs` or a `prepared_schema`.
+    When: Calling `mlops.build_model_meta`.
+    Then: Emit JSON-serializable metadata excluding `original` stats.
     '''
     cfg = _make_root_config(patch_size=16)
     dataspecs = _make_dummy_dataspecs(height_width=16)
@@ -91,6 +91,18 @@ def test_build_model_meta_and_signature_contracts():
     assert 'original' not in schema_meta['class_counts']
     assert schema_meta['head_parent']['canopy'] == 'landcover'
 
+
+def test_build_model_signature_plain_and_conditioned():
+    '''
+    Given: Plain and FiLM-conditioned `model_meta` dictionaries.
+    When: Calling `mlops.build_model_signature_and_example`.
+    Then: Expose expected image and domain conditioning input schemas.
+    '''
+    cfg = _make_root_config(patch_size=16)
+    meta = mlops.build_model_meta(
+        config=dataclasses.asdict(cfg),
+        dataspecs=_make_dummy_dataspecs(height_width=16),
+    )
     sig_plain, ex_plain = mlops.build_model_signature_and_example(meta)
     assert [inp.name for inp in sig_plain.inputs] == ['image']
     assert [out.name for out in sig_plain.outputs] == ['landcover', 'canopy']
@@ -111,47 +123,21 @@ def test_build_model_meta_and_signature_contracts():
     assert ex_dom['vec_domain'].shape == (1, 3)
 
 
-def test_pyfunc_save_load_roundtrip_and_predict_guards(tmp_path):
+def test_pyfunc_save_load_inference_parity(tmp_path):
     '''
     Given: A persisted checkpoint and `model_meta.json` saved via MLflow.
-    When: Predicting via `mlflow.pyfunc.load_model` and `LandsegPyfuncModel`.
-    Then: Match direct model inference and fail fast on invalid inputs.
+    When: Loading with `mlflow.pyfunc.load_model` and predicting.
+    Then: Match direct PyTorch `eval()` outputs on dict and array inputs.
     '''
     torch.manual_seed(7)
     cfg = _make_root_config(patch_size=16)
     dataspecs = _make_dummy_dataspecs(height_width=16)
-    ckpt_fp = _persist_dummy_checkpoint(
-        tmp_path / 'model_ckpt.pt',
+    pyfunc_dir, ckpt_fp = _save_pyfunc_bundle(
+        tmp_path,
         cfg=cfg,
         dataspecs=dataspecs,
     )
-    model_meta = mlops.build_model_meta(
-        config=dataclasses.asdict(cfg),
-        dataspecs=dataspecs,
-    )
-    meta_fp = tmp_path / 'model_meta.json'
-    meta_fp.write_text(json.dumps(model_meta), encoding='utf-8')
 
-    sig, example = mlops.build_model_signature_and_example(model_meta)
-    pyfunc_dir = tmp_path / 'mlflow_pyfunc'
-    mlflow.pyfunc.save_model(
-        path=str(pyfunc_dir),
-        python_model=mlops.LandsegPyfuncModel(device='cpu'),
-        artifacts={'checkpoint': str(ckpt_fp), 'model_meta': str(meta_fp)},
-        signature=sig,
-        input_example=example,
-    )
-    _verify_pyfunc_inference(pyfunc_dir, ckpt_fp, meta_fp, cfg, dataspecs)
-
-
-def _verify_pyfunc_inference(
-    pyfunc_dir: pathlib.Path,
-    ckpt_fp: pathlib.Path,
-    meta_fp: pathlib.Path,
-    cfg: configs.RootConfig,
-    dataspecs: core.DataSpecs,
-) -> None:
-    '''Assert PyFunc load roundtrip parity and input validation guards.'''
     loaded = mlflow.pyfunc.load_model(str(pyfunc_dir))
     patch = numpy.random.default_rng(123).normal(
         size=(2, 3, 16, 16)
@@ -168,7 +154,22 @@ def _verify_pyfunc_inference(
             assert numpy.allclose(pred_dict[head], ref_arr, atol=1e-6)
             assert numpy.allclose(pred_arr[head], ref_arr, atol=1e-6)
 
+
+def test_pyfunc_model_context_and_input_guards(tmp_path):
+    '''
+    Given: A `LandsegPyfuncModel` wrapper with checkpoint and meta files.
+    When: Calling `predict` before load, omitting `model_meta`, passing a
+        `DataFrame`, or passing a 3D array.
+    Then: Enforce load/artifact/shape guards and support `DataFrame` input.
+    '''
+    ckpt_fp, meta_fp, _ = _persist_checkpoint_and_meta(
+        tmp_path,
+        cfg=_make_root_config(patch_size=16),
+        dataspecs=_make_dummy_dataspecs(height_width=16),
+    )
+
     wrapper = mlops.LandsegPyfuncModel(device='cpu')
+    patch = numpy.zeros((2, 3, 16, 16), dtype=numpy.float32)
     with pytest.raises(RuntimeError, match='not loaded'):
         wrapper.predict(None, patch)
     with pytest.raises(KeyError, match='model_meta'):
@@ -182,7 +183,10 @@ def _verify_pyfunc_inference(
         typing.cast(
             typing.Any,
             types.SimpleNamespace(
-                artifacts={'checkpoint': str(ckpt_fp), 'model_meta': str(meta_fp)}
+                artifacts={
+                    'checkpoint': str(ckpt_fp),
+                    'model_meta': str(meta_fp),
+                },
             ),
         )
     )
@@ -198,15 +202,14 @@ def _verify_pyfunc_inference(
 
 
 # ----- storage resolution and sweep sync
-def test_storage_resolution_and_output_root_validation(
+def test_resolve_exp_root_and_optuna_storage(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
     '''
-    Given: Explicit args, env vars, fake `dbutils`, and Databricks paths.
-    When: Calling `resolve_exp_root`, `resolve_optuna_storage`, and
-        `validate_output_root`.
-    Then: Resolve targets accurately and block `/Workspace` or bad paths.
+    Given: Explicit args, env vars, Databricks flags, and fake `dbutils`.
+    When: Calling `resolve_exp_root` and `resolve_optuna_storage`.
+    Then: Apply precedence rules and create missing directories if asked.
     '''
     assert mlops.resolve_exp_root('/custom/exp') == pathlib.Path('/custom/exp')
     monkeypatch.setenv('LANDSEG_EXP_ROOT', '/env/exp')
@@ -233,6 +236,21 @@ def test_storage_resolution_and_output_root_validation(
 
     monkeypatch.setenv('DATABRICKS_RUNTIME_VERSION', '15.4')
     assert mlops.resolve_optuna_storage() == 'sqlite:////tmp/optuna.db'
+    monkeypatch.delenv('DATABRICKS_RUNTIME_VERSION', raising=False)
+    monkeypatch.delenv('DB_CLUSTER_ID', raising=False)
+    assert mlops.resolve_optuna_storage() == 'sqlite:///optuna.db'
+
+
+def test_validate_output_root_local_and_databricks(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: Local and Databricks output root path candidates.
+    When: Calling `mlops.validate_output_root`.
+    Then: Accept writable local or `/Volumes/` paths and block invalid ones.
+    '''
+    monkeypatch.setenv('DATABRICKS_RUNTIME_VERSION', '15.4')
     with pytest.raises(ValueError, match='/Volumes/'):
         mlops.validate_output_root('/unsupported/cluster/path')
     vol = '/Volumes/main/landcover/test_vol/run_01'
@@ -241,7 +259,6 @@ def test_storage_resolution_and_output_root_validation(
 
     monkeypatch.delenv('DATABRICKS_RUNTIME_VERSION', raising=False)
     monkeypatch.delenv('DB_CLUSTER_ID', raising=False)
-    assert mlops.resolve_optuna_storage() == 'sqlite:///optuna.db'
     with pytest.raises(ValueError, match='output_root'):
         mlops.validate_output_root('')
     with pytest.raises(ValueError, match='Workspace'):
@@ -266,32 +283,10 @@ def test_sync_optuna_study_and_load_trials_without_orphan_ckpt(tmp_path):
         direction='maximize',
     )
     opt_study.set_user_attr('selection_metric', 'iou')
-    scores = [0.55, 0.88]
-
-    def objective(trial: optuna.Trial) -> float:
-        run = artifacts.SessionPaths.allocate_run(
-            exp_root / 'results'
-        ).init_pipeline_folders()
-        best_pt = run.best_checkpoint('cont_epoch')
-        last_pt = run.last_checkpoint('cont_epoch')
-        score = scores[trial.number]
-        best_pt.write_bytes(b'weights')
-        last_pt.write_bytes(b'last')
-        cat = session.CheckpointCatalog(run=run)
-        cat.record_save(
-            'cont',
-            last_fpath=last_pt,
-            epoch=1,
-            best_fpath=best_pt,
-            metric=score,
-        )
-        cat.mark_phase_completed('cont')
-        cat.persist()
-        trial.set_user_attr('run_folder', str(run.effective_run_folder))
-        trial.set_user_attr('selection_metric', 'iou')
-        return score
-
-    opt_study.optimize(objective, n_trials=2)
+    opt_study.optimize(
+        _make_sync_trial_objective(exp_root, [0.55, 0.88]),
+        n_trials=2,
+    )
     summary = mlops.sync_optuna_study(
         study_name=study_name,
         exp_root=exp_root,
@@ -317,15 +312,14 @@ def test_sync_optuna_study_and_load_trials_without_orphan_ckpt(tmp_path):
 
 
 # ----- catalog driven registry and publication gating
-def test_register_local_skip_missing_tracker_and_sqlite_binding(
+def test_register_skips_local_and_rejects_missing_tracker_run_id(
     tmp_path,
     monkeypatch,
 ):
     '''
-    Given: Local runtime, missing `tracker_run_id`, and SQLite MLflow runs.
-    When: Calling `register_unity_catalog_model`.
-    Then: Skip when no URI, fail fast without `tracker_run_id`, and bind
-        nested child `run_id` while keeping active parent run open.
+    Given: Local runtime without URI and an entry missing `tracker_run_id`.
+    When: Calling `mlops.register_unity_catalog_model`.
+    Then: Return `SKIPPED_LOCAL` locally and fail fast on missing run ID.
     '''
     monkeypatch.setattr(runtime, 'is_databricks', lambda: False)
     local_res = mlops.register_unity_catalog_model(
@@ -346,6 +340,13 @@ def test_register_local_skip_missing_tracker_and_sqlite_binding(
             tracking_uri=f"sqlite:///{(tmp_path / 'unused.db').as_posix()}",
         )
 
+
+def test_register_binds_nested_sqlite_run_and_preserves_parent(tmp_path):
+    '''
+    Given: An active parent MLflow run with a logged nested child run.
+    When: Calling `register_unity_catalog_model` against SQLite registry.
+    Then: Bind model version to child `run_id`, set tags, keep parent open.
+    '''
     db_fpath = tmp_path / 'nested_registry.db'
     tracking_uri = f'sqlite:///{db_fpath.as_posix()}'
     mlflow.set_tracking_uri(tracking_uri)
@@ -406,38 +407,27 @@ def test_register_databricks_tags_and_improvement_gate(
     art_paths = artifacts.ArtifactPaths.from_exp_root(exp_root)
     cat_mgr = study.BaselineCatalog(art_paths.catalog)
 
-    reg_run, _, _ = _create_completed_run(
+    _append_candidate_entry(
+        cat_mgr=cat_mgr,
         exp_root=exp_root,
         art_paths=art_paths,
-        tracker_run_id='run-reg',
-    )
-    cat_mgr.append(
         entry_id='cand_regressed',
         baseline_name='tuned_reg',
         spec_fingerprint='fp_reg',
-        comparison_class='tuning_experiment',
-        representative_policy='best_seed',
-        selection_metric='iou',
-        evaluation_metrics=['iou'],
-        seed_evaluations=[(reg_run, {'iou': 0.65})],
+        tracker_run_id='run-reg',
+        iou=0.65,
         supersedes='anchor_e0',
         source_sweep={'study_name': 'quick_s1', 'trial_number': 4},
     )
-
-    imp_run, _, _ = _create_completed_run(
+    _append_candidate_entry(
+        cat_mgr=cat_mgr,
         exp_root=exp_root,
         art_paths=art_paths,
-        tracker_run_id='run-imp',
-    )
-    cat_mgr.append(
         entry_id='cand_improved',
         baseline_name='tuned_imp',
         spec_fingerprint='fp_imp',
-        comparison_class='tuning_experiment',
-        representative_policy='best_seed',
-        selection_metric='iou',
-        evaluation_metrics=['iou'],
-        seed_evaluations=[(imp_run, {'iou': 0.79})],
+        tracker_run_id='run-imp',
+        iou=0.79,
         supersedes='anchor_e0',
         source_sweep={
             'study_name': 'quick_s1',
@@ -476,6 +466,70 @@ def test_register_databricks_tags_and_improvement_gate(
 
 
 # ----- private helpers
+def _make_sync_trial_objective(
+    exp_root: pathlib.Path,
+    scores: list[float],
+) -> typing.Callable[[optuna.Trial], float]:
+    '''Return an Optuna objective recording checkpoint catalogs per trial.'''
+    def _objective(trial: optuna.Trial) -> float:
+        run = artifacts.SessionPaths.allocate_run(
+            exp_root / 'results'
+        ).init_pipeline_folders()
+        best_pt = run.best_checkpoint('cont_epoch')
+        last_pt = run.last_checkpoint('cont_epoch')
+        score = scores[trial.number]
+        best_pt.write_bytes(b'weights')
+        last_pt.write_bytes(b'last')
+        cat = session.CheckpointCatalog(run=run)
+        cat.record_save(
+            'cont',
+            last_fpath=last_pt,
+            epoch=1,
+            best_fpath=best_pt,
+            metric=score,
+        )
+        cat.mark_phase_completed('cont')
+        cat.persist()
+        trial.set_user_attr('run_folder', str(run.effective_run_folder))
+        trial.set_user_attr('selection_metric', 'iou')
+        return score
+
+    return _objective
+
+
+def _append_candidate_entry(  # pylint: disable=too-many-arguments
+    *,
+    cat_mgr: study.BaselineCatalog,
+    exp_root: pathlib.Path,
+    art_paths: artifacts.ArtifactPaths,
+    entry_id: str,
+    baseline_name: str,
+    spec_fingerprint: str,
+    tracker_run_id: str,
+    iou: float,
+    supersedes: str,
+    source_sweep: dict[str, typing.Any],
+) -> None:
+    '''Create a completed run and append a candidate entry to `cat_mgr`.'''
+    run, _, _ = _create_completed_run(
+        exp_root=exp_root,
+        art_paths=art_paths,
+        tracker_run_id=tracker_run_id,
+    )
+    cat_mgr.append(
+        entry_id=entry_id,
+        baseline_name=baseline_name,
+        spec_fingerprint=spec_fingerprint,
+        comparison_class='tuning_experiment',
+        representative_policy='best_seed',
+        selection_metric='iou',
+        evaluation_metrics=['iou'],
+        seed_evaluations=[(run, {'iou': iou})],
+        supersedes=supersedes,
+        source_sweep=source_sweep,
+    )
+
+
 def _install_mock_mlflow(
     monkeypatch: pytest.MonkeyPatch,
     calls: dict[str, typing.Any],
@@ -592,6 +646,51 @@ def _build_test_model(cfg: configs.RootConfig, dataspecs: core.DataSpecs):
         enable_clamp=cfg.models.numeric_safety.enable_clamp,
         clamp_range=tuple(cfg.models.numeric_safety.clamp_range),
     )
+
+
+def _persist_checkpoint_and_meta(
+    tmp_path: pathlib.Path,
+    *,
+    cfg: configs.RootConfig,
+    dataspecs: core.DataSpecs,
+) -> tuple[pathlib.Path, pathlib.Path, dict[str, typing.Any]]:
+    '''Persist a dummy checkpoint and matching `model_meta.json` file.'''
+    ckpt_fp = _persist_dummy_checkpoint(
+        tmp_path / 'model_ckpt.pt',
+        cfg=cfg,
+        dataspecs=dataspecs,
+    )
+    model_meta = mlops.build_model_meta(
+        config=dataclasses.asdict(cfg),
+        dataspecs=dataspecs,
+    )
+    meta_fp = tmp_path / 'model_meta.json'
+    meta_fp.write_text(json.dumps(model_meta), encoding='utf-8')
+    return ckpt_fp, meta_fp, model_meta
+
+
+def _save_pyfunc_bundle(
+    tmp_path: pathlib.Path,
+    *,
+    cfg: configs.RootConfig,
+    dataspecs: core.DataSpecs,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    '''Save a PyFunc model directory and return `(pyfunc_dir, ckpt_fp)`.'''
+    ckpt_fp, meta_fp, model_meta = _persist_checkpoint_and_meta(
+        tmp_path,
+        cfg=cfg,
+        dataspecs=dataspecs,
+    )
+    sig, example = mlops.build_model_signature_and_example(model_meta)
+    pyfunc_dir = tmp_path / 'mlflow_pyfunc'
+    mlflow.pyfunc.save_model(
+        path=str(pyfunc_dir),
+        python_model=mlops.LandsegPyfuncModel(device='cpu'),
+        artifacts={'checkpoint': str(ckpt_fp), 'model_meta': str(meta_fp)},
+        signature=sig,
+        input_example=example,
+    )
+    return pyfunc_dir, ckpt_fp
 
 
 def _persist_dummy_checkpoint(

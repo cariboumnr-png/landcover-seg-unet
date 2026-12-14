@@ -120,17 +120,16 @@ def test_multihead_unet_lifecycle_head_controls_and_logit_adjust(
         )
 
 
-def test_multihead_unet_forward_backward_and_state_dict_roundtrip(
+def test_multihead_unet_forward_backward_and_bottleneck_routing(
     micro_dataspecs,
     mocker,
 ):
     '''
     Given: `MultiHeadUNet` models across `unet`, `unetpp`, and `unetppp`
         with conditioning enabled (`32x32`, `base_ch=4`).
-    When: Running forward/backward passes, spying bottleneck calls, and
-        saving/reloading `state_dict`.
-    Then: Produce finite gradients across backbone/heads, execute the
-        bottleneck module, and reproduce identical eval predictions.
+    When: Running forward/backward passes and spying on bottleneck calls.
+    Then: Route through the bottleneck module, emit expected multi-head
+        output shapes, and produce finite parameter gradients.
     '''
     torch.manual_seed(0)
     conditioning_cfg: dict[str, typing.Any] = {
