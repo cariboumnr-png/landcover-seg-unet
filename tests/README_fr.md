@@ -21,10 +21,10 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 # 4. Suite d'intégration (9 workflows multi-étapes sur rasters synthétiques réels)
 .\.venv\Scripts\pytest tests/integration -q
 
-# 5. Vérifications Pylint et Pyright (10.00/10 tests, >= 9.90 src, 0 erreur pyright)
-.\.venv\Scripts\pylint tests
+# 5. Vérifications Pylint et Pyright (10.00/10 tests et scripts, >= 9.90 src, 0 erreur pyright)
+.\.venv\Scripts\pylint tests scripts
 .\.venv\Scripts\pylint -j 0 --fail-under=9.9 --fail-on=E src/landseg
-.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests
+.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests scripts
 ```
 
 ---
@@ -35,7 +35,7 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 
 | Suite | Cible | Comportement vérifié et invariants clés |
 | :--- | :--- | :--- |
-| [test_00_guards.py](unit/test_00_guards.py) | Tout `src/` et `tests/` | Valide la hiérarchie des dépendances, les imports tiers interdits, l'isolation des notebooks, les exports paresseux PEP 562 (sonde unitaire `slow`), les en-têtes de la Couronne (20 lignes), l'interdiction des alias `np`/`pd`, les docstrings GWT, la limite `< 1 000` lignes, l'absence de `protected-access` / `._` et les frontières d'importation des tests/fixtures. |
+| [test_00_guards.py](unit/test_00_guards.py) | Tout `src/`, `scripts/`, `notebooks/` et `tests/` | Valide la hiérarchie des dépendances, les imports tiers interdits, les façades à 2 segments dans tous les notebooks et `scripts/`, les exports paresseux PEP 562 (sonde unitaire `slow`), les en-têtes de la Couronne (20 lignes), l'interdiction des alias `np`/`pd`, les docstrings GWT, la limite `< 1 000` lignes, l'absence de `protected-access` / `._` et les frontières d'importation des tests/fixtures. |
 
 ### Suites unitaires de frontière de premier niveau (`tests/unit/test_*.py`)
 

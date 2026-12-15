@@ -21,10 +21,10 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 # 4. Integration suite (9 real synthetic raster & multi-stage workflow suites)
 .\.venv\Scripts\pytest tests/integration -q
 
-# 5. Lint and static type checks (10.00/10 tests, >= 9.90 src, 0 pyright errors)
-.\.venv\Scripts\pylint tests
+# 5. Lint and static type checks (10.00/10 tests & scripts, >= 9.90 src, 0 pyright errors)
+.\.venv\Scripts\pylint tests scripts
 .\.venv\Scripts\pylint -j 0 --fail-under=9.9 --fail-on=E src/landseg
-.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests
+.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests scripts
 ```
 
 ---
@@ -35,7 +35,7 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 
 | Suite | Target | Verified Behaviour & Key Invariants |
 | :--- | :--- | :--- |
-| [test_00_guards.py](unit/test_00_guards.py) | Repo-wide `src/` & `tests/` | Validates package dependency tiers, forbidden third-party imports, notebook import walls, PEP 562 lazy `__init__.py` exports (`slow` unit probe), 20-line Crown headers, `np`/`pd` alias ban, GWT docstrings, `< 1,000`-line ceiling, zero `protected-access` / `._` lookups, and test/fixture import boundaries. |
+| [test_00_guards.py](unit/test_00_guards.py) | Repo-wide `src/`, `scripts/`, `notebooks/`, & `tests/` | Validates package dependency tiers, forbidden third-party imports, 2-segment facade imports across all notebooks and `scripts/`, PEP 562 lazy `__init__.py` exports (`slow` unit probe), 20-line Crown headers, `np`/`pd` alias ban, GWT docstrings, `< 1,000`-line ceiling, zero `protected-access` / `._` lookups, and test/fixture import boundaries. |
 
 ### Top-Level Boundary Unit Suites (`tests/unit/test_*.py`)
 

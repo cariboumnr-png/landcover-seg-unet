@@ -1,6 +1,6 @@
 ## Current Project Structure
 
-Last updated: 2026-11-29
+Last updated: 2026-12-15
 
 This document summarizes the repository's current package layout and the main
 responsibility of each area. It favors the working boundaries that matter when
@@ -11,8 +11,10 @@ adding or moving code over a fully exhaustive file listing.
 |-- docs/                         Project documentation, diagrams, and ADRs
 |   |-- ADRs/                     Architecture decision records
 |   |-- images/                   Documentation images
+|   |-- ARCHITECTURE.md           First-class module boundaries and TDD contracts
 |   |-- data_preparation.md       Data preparation guide
 |   |-- preflight_readiness.md    Pre-flight readiness and diagnostic guide
+|   |-- repo_conventions.md       Coding standards, docstrings, and hygiene rules
 |   |-- workflow_chart.md         High-level workflow chart
 |   `-- project_structure.md      This file
 |
@@ -50,6 +52,7 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- runtime/                  Hardware detection, platform environment, concurrency, logger, validator, interactive widgets
 |   |-- session/                  Runtime session construction, orchestration, and engines
 |   |-- study/                    Sweep and post-run study analysis utilities
+|   |-- testing/                  Synthetic geospatial raster and dataset generators
 |   |-- visual/                   Palette colorization, training curves, prediction previews, diagnostic heatmaps, spatial layouts
 |   |-- py.typed                  PEP 561 type annotation marker
 |   |-- _constants.py             Shared constants
@@ -80,7 +83,7 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- conftest.py               Root hooks, layer markers, and lightweight fixtures
 |   |-- fixtures/                 Canonical synthetic raster and domain fixture builders
 |   |-- integration/              Multi-stage pipeline and E2E workflow suites
-|   `-- unit/                     Boundary-contract unit suites, arch guards, and subsystem suites (`geopipe/`, `models/`, `session/`)
+|   `-- unit/                     Boundary-contract unit suites, arch guards, and subsystem suites (`execution/`, `geopipe/`, `models/`, `session/`)
 |
 |-- pyproject.toml                Package metadata and `landseg` console entry point
 |-- README.md                     Project overview
@@ -105,7 +108,7 @@ src/landseg/
 |   |-- ledger.py                 Fingerprint calculation and run collision detection
 |   |-- paths/                    Side-effect-free artifact path handles and session resolver
 |   |-- policy.py                 Artifact lifecycle rules
-|   `-- storage/                  Sequential archive persistence (npzio)
+|   `-- storage/                  Sequential archive persistence (npzio) and local scratch staging
 |
 |-- configs/
 |   |-- hydra/
@@ -249,6 +252,11 @@ src/landseg/
 |   |-- catalog/                  Append-only baseline catalog (v0.2.0) and entry comparison
 |   `-- sweep/                    Baseline-anchored Optuna sweeps, presets, and FixedTrial replay
 |
+|-- testing/
+|   |-- pre_harmonize.py          Synthetic pre-harmonization GeoTIFF and manifest generator
+|   |-- pre_mosaic.py             Synthetic multi-tile GeoTIFF generator for mosaic demos
+|   `-- tiff.py                   Low-level synthetic GeoTIFF writer helpers
+|
 |-- visual/
 |   |-- color.py                  Canonical palettes and categorical/continuous colorization
 |   |-- curves.py                 Multi-head loss and metric curve plotting
@@ -297,10 +305,9 @@ src/landseg/
   presence and path readiness but does not guarantee execution success. True
   execution gating is enforced by configuration schema validation (`configs/schema/`)
   and stage runtime context builders (`build_*_context`).
-- Cross-subsystem consumers (`execution/`, `scripts/`, `notebooks/`) interact with
-  `geopipe/`, `knowledge/`, `session/`, and `visual/` strictly via top-level lazy
-  package facades (`landseg.<pkg>`), keeping `runtime/validator.py` as the sole
-  zero-dependency leaf exception.
+- Cross-package consumers (`execution/`, `scripts/`, `notebooks/`, `tests/`)
+  import strictly via 2-segment lazy package facades (`landseg.<pkg>`, plus
+  `landseg.adapters.{api,cli}`), enforced by `tests/unit/test_00_guards.py`.
 - Package `__init__.py` facades delegate PEP 562 lazy resolution (`__getattr__`
   and `__dir__`) to `landseg._lazy.attach`, keeping `src/landseg/__init__.py`
   restricted to package metadata and empty markers free of exports.

@@ -46,6 +46,10 @@ Actuellement utilisable:
   Registry (`landseg.mlops`, ADR-0066)
 - Visualisation sans interface : courbes d'entraînement, aperçus de prédiction,
   diagnostics d'évaluation et graphiques spatiaux (`landseg.visual`, ADR-0069)
+- Études de référence reproductibles multi-graines, `BaselineCatalog` en ajout
+  seul, sweeps Optuna ancrés sur référence, promotion de candidats `FixedTrial`
+  et publication filtrée vers Unity Catalog (`landseg.study`, `landseg.mlops`,
+  ADR-0071, ADR-0072)
 
 Encore en maturation:
 
@@ -56,11 +60,14 @@ Encore en maturation:
 
 ## Documentation
 
+- [Vue d'ensemble de l'architecture](./docs/ARCHITECTURE.md)
 - [Structure du depot](./docs/project_structure_fr.md)
+- [Conventions du dépôt](./docs/repo_conventions_fr.md)
 - [Schema du workflow](./docs/workflow_chart_fr.md)
 - [Guide de preparation des donnees](./docs/data_preparation_fr.md)
 - [Guide de preparation avant vol](./docs/preflight_readiness_fr.md)
 - [Notebooks interactifs](./notebooks/README_fr.md)
+- [Référence de la suite de tests](./tests/README_fr.md)
 - [Decisions d'architecture](./docs/ADRs/)
 
 ## Concepts Cles
@@ -325,6 +332,17 @@ d'apercus, les exports d'evaluation et les rapports de comparaison.
 
 Recemment complete ou stabilise :
 
+- Refonte du système de tests par contrats de frontière ([ADR-0073](./docs/ADRs/ADR-0073-boundary-contract-test-system-overhaul.md)) :
+  suites à deux couches orientées contrats, gardes AST des niveaux de
+  dépendances et façades dans `tests/unit/test_00_guards.py`, données
+  synthétiques isolées et CI automatisée (`pylint`, `pyright`, `pytest`).
+- Sweeps ancrés sur référence et promotion de candidats ([ADR-0072](./docs/ADRs/ADR-0072-baseline-anchored-sweeps-and-candidate-promotion.md)) :
+  `SweepPaths`, `BaselineCatalog` v0.2.0, `SweepSummary` (`sweep_summary/v0.1.0`),
+  rejeu `FixedTrial` vers `study-baseline` et publication filtrée par
+  amélioration dans Unity Catalog.
+- Études de référence reproductibles et catalogue de modèles ([ADR-0071](./docs/ADRs/ADR-0071-reproducible-baseline-studies-and-model-catalog.md)) :
+  exécution déterministe multi-graines `study-baseline`, isolation du jeu `test`
+  et traçabilité dans le catalogue en ajout seul `BaselineCatalog`.
 - Poignées de chemins d'artefacts et résolution finale des checkpoints ([ADR-0070](./docs/ADRs/ADR-0070-artifact-path-handles-and-final-checkpoint-resolution.md)) :
   poignées `artifacts.paths` sans effets de bord avec `allocate_run` explicite,
   résolution de session par marqueurs `resolve_session_run`,
