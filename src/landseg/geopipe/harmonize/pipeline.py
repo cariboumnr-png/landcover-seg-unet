@@ -21,6 +21,8 @@
 
 '''Data harmonization pipeline execution entrypoint.'''
 
+# standard imports
+import typing
 # local imports
 import landseg.artifacts as artifacts
 import landseg.geopipe.contracts as contracts
@@ -36,8 +38,8 @@ def run_data_harmonization(
     artifacts_paths: artifacts.HarmonizationPaths,
     config: contracts.HarmonizationPipelineConfig,
     *,
-    logger: harmonize_logger.HarmonizationLogger
-):
+    logger: harmonize_logger.HarmonizationLogger,
+) -> None:
     '''
     Execute the data harmonization pipeline stage.
 
@@ -64,7 +66,9 @@ def run_data_harmonization(
         return
 
     # set up generator and run for each source
-    logger.info(f'[START] Harmonizing data onto grid: {context.grid.affine_identity}')
+    logger.info(
+        f'[START] Harmonizing data onto grid: {context.grid.affine_identity}'
+    )
 
     processor = harmonize_processor.harmonizer(
         context.compiled_dataset_manifest,
@@ -77,14 +81,7 @@ def run_data_harmonization(
         continuous_resampling=config.resampling_continuous,
     )
 
-    processed: harmonize_processor.HarmonizedRasters
-    while True:
-        try:
-            log_message = next(processor)
-            logger.info(log_message)
-        except StopIteration as s:
-            processed = s.value
-            break
+    processed = _drain_harmonizer(processor, logger)
 
     # generate valid feature pixel mask if feature raster is provided
     feature_raster = processed.finalized.get('features')
@@ -103,3 +100,20 @@ def run_data_harmonization(
 
     for name, path in processed.finalized.items():
         logger.add_finalized_raster(name, path)
+
+
+# ----- private helpers
+def _drain_harmonizer(
+    processor: typing.Generator[
+        str,
+        None,
+        harmonize_processor.HarmonizedRasters,
+    ],
+    logger: harmonize_logger.HarmonizationLogger,
+) -> harmonize_processor.HarmonizedRasters:
+    '''Log harmonizer progress messages and return finalized rasters.'''
+    while True:
+        try:
+            logger.info(next(processor))
+        except StopIteration as stop:
+            return stop.value
