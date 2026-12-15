@@ -39,6 +39,7 @@ _SELF_PATH = pathlib.Path(__file__).resolve()
 _REPO_ROOT = _SELF_PATH.parents[2]
 _SRC_ROOT = _REPO_ROOT / 'src' / 'landseg'
 _TESTS_ROOT = _REPO_ROOT / 'tests'
+_SCRIPTS_ROOT = _REPO_ROOT / 'scripts'
 _NOTEBOOKS_ROOT = _REPO_ROOT / 'notebooks'
 
 
@@ -98,7 +99,7 @@ _WALL_FORBIDDEN: dict[str, frozenset[str]] = {
 # artifact ownership and notebook boundaries
 _NO_GLOB_PACKAGES = ('visual', 'mlops')
 _STUDY_NOTEBOOKS = ('03_study_baseline.ipynb', '03_study_sweep.ipynb')
-_NO_GLOB_NOTEBOOKS = ('02_model_train.ipynb', *_STUDY_NOTEBOOKS)
+_ALL_NOTEBOOKS = tuple(p.name for p in sorted(_NOTEBOOKS_ROOT.glob('*.ipynb')))
 _ALLOWED_NOTEBOOK_IMPORTS = frozenset({
     'landseg.adapters.api',
     'landseg.artifacts',
@@ -184,14 +185,14 @@ def test_package_boundary_walls():
 # ----- artifact path ownership and notebook guards
 def test_no_glob_in_visual_mlops_or_notebooks():
     '''
-    Given: `visual`, `mlops`, and training/study notebooks.
+    Given: `visual`, `mlops`, and all repository notebooks.
     When: Scanning source text for `glob(`.
     Then: Zero ad-hoc globbing remains in any of those targets.
     '''
     targets: list[pathlib.Path] = []
     for pkg in _NO_GLOB_PACKAGES:
         targets.extend(_src_py_files(pkg))
-    for nb_name in _NO_GLOB_NOTEBOOKS:
+    for nb_name in _ALL_NOTEBOOKS:
         targets.append(_NOTEBOOKS_ROOT / nb_name)
     hits = [
         str(_rel(p))
@@ -250,12 +251,12 @@ def test_artifact_string_literals_confined(restricted: frozenset[str]):
     assert not violations
 
 
-@pytest.mark.parametrize('nb_name', _STUDY_NOTEBOOKS)
-def test_study_notebook_import_boundaries_and_structure(nb_name: str):
+@pytest.mark.parametrize('nb_name', _ALL_NOTEBOOKS)
+def test_notebook_import_boundaries_and_structure(nb_name: str):
     '''
-    Given: A study notebook JSON document under `notebooks/`.
-    When: Parsing code cells via AST for `landseg` imports.
-    Then: Restrict `landseg` imports to allowed top-level facades.
+    Given: A notebook JSON document under `notebooks/`.
+    When: Parsing code cells via AST for imports and aliases.
+    Then: Enforce 2-segment facades, study walls, and no `np`/`pd`.
     '''
     nb_fpath = _NOTEBOOKS_ROOT / nb_name
     assert nb_fpath.is_file()
@@ -264,20 +265,35 @@ def test_study_notebook_import_boundaries_and_structure(nb_name: str):
     assert nb['cells']
 
     imported_landseg: list[str] = []
+    alias_violations: list[str] = []
     for cell in nb['cells']:
         if cell.get('cell_type') != 'code':
             continue
         tree = ast.parse(''.join(cell.get('source', [])))
         for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if (alias.name, alias.asname) in _FORBIDDEN_ALIASES:
+                        alias_violations.append(
+                            f'{alias.name} as {alias.asname}'
+                        )
             for mod in _node_import_names(node):
                 if mod.startswith('landseg'):
                     imported_landseg.append(mod)
 
+    assert not alias_violations
     assert imported_landseg
-    disallowed = [
-        m for m in imported_landseg if m not in _ALLOWED_NOTEBOOK_IMPORTS
+    deep = [
+        m
+        for m in imported_landseg
+        if len(m.split('.')) >= 3 and m not in _ALLOWED_TEST_FACADES
     ]
-    assert not disallowed
+    assert not deep
+    if nb_name in _STUDY_NOTEBOOKS:
+        disallowed = [
+            m for m in imported_landseg if m not in _ALLOWED_NOTEBOOK_IMPORTS
+        ]
+        assert not disallowed
 
 
 # ----- lazy package export guards
@@ -337,7 +353,7 @@ def test_package_all_lists_are_ascii_sorted():
 # ----- repository convention guards
 def test_crown_copyright_header_present():
     '''
-    Given: All Python files in `src/landseg/` and `tests/`.
+    Given: All Python files in `src/landseg/`, `scripts/`, and `tests/`.
     When: Reading the first 20 lines of each file.
     Then: Every file carries the Ontario Crown Copyright header block.
     '''
@@ -365,7 +381,7 @@ def test_test_files_under_line_ceiling():
 
 def test_no_abbreviated_numpy_or_pandas_aliases():
     '''
-    Given: All Python files in `src/landseg/` and `tests/`.
+    Given: All Python files in `src/landseg/`, `scripts/`, and `tests/`.
     When: Inspecting AST `import` statements.
     Then: Zero files alias `numpy as np` or `pandas as pd`.
     '''
@@ -415,7 +431,7 @@ def test_all_tests_have_given_when_then_docstrings():
     assert not violations
 
 
-# ----- test boundary surface guards
+# ----- test and script boundary surface guards
 def test_unit_suite_directory_layout():
     '''
     Given: Subdirectories under `tests/unit/`.
@@ -471,6 +487,22 @@ def test_tests_enforce_import_boundaries():
     assert not violations
 
 
+def test_scripts_enforce_import_boundaries():
+    '''
+    Given: All Python modules under `scripts/`.
+    When: Inspecting `landseg.*` imports via AST.
+    Then: Imports stay confined to top-level public facades.
+    '''
+    violations: list[str] = []
+    for py_fpath in _script_py_files():
+        rel = _rel(py_fpath)
+        for mod in _iter_landseg_imports(_parse_file(py_fpath)):
+            violation = _check_test_import(rel, mod, None)
+            if violation is not None:
+                violations.append(violation)
+    assert not violations
+
+
 # ----- private helpers
 def _rel(fpath: pathlib.Path) -> pathlib.Path:
     '''Return a repository-relative path for violation reporting.'''
@@ -497,14 +529,24 @@ def _src_py_files(pkg: str | None = None) -> tuple[pathlib.Path, ...]:
 
 
 @functools.lru_cache(maxsize=None)
+def _script_py_files() -> tuple[pathlib.Path, ...]:
+    '''Return sorted Python files under `scripts/`.'''
+    return tuple(sorted(_SCRIPTS_ROOT.rglob('*.py')))
+
+
+@functools.lru_cache(maxsize=None)
 def _test_module_files() -> tuple[pathlib.Path, ...]:
     '''Return sorted `test_*.py` modules under `tests/`.'''
     return tuple(sorted(_TESTS_ROOT.rglob('test_*.py')))
 
 
 def _iter_repo_python_files() -> list[pathlib.Path]:
-    '''Return all Python files under `src/landseg/` and `tests/`.'''
-    return [*_src_py_files(), *sorted(_TESTS_ROOT.rglob('*.py'))]
+    '''Return Python files across `src/`, `scripts/`, and `tests/`.'''
+    return [
+        *_src_py_files(),
+        *_script_py_files(),
+        *sorted(_TESTS_ROOT.rglob('*.py')),
+    ]
 
 
 def _iter_guarded_test_files() -> list[pathlib.Path]:

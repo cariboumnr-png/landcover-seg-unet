@@ -83,7 +83,7 @@ exclude_lines = [
 ]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 extraPaths = ["src", "."]
 pythonVersion = "3.12"
 typeCheckingMode = "basic"
