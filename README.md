@@ -40,6 +40,9 @@ Currently usable:
   (`landseg.mlops`, ADR-0066)
 - Headless visualization: training curves, prediction previews, evaluation
   diagnostics, and spatial plots (`landseg.visual`, ADR-0069)
+- Reproducible multi-seed baseline studies, append-only `BaselineCatalog`,
+  baseline-anchored Optuna sweeps, `FixedTrial` candidate promotion, and gated
+  Unity Catalog publication (`landseg.study`, `landseg.mlops`, ADR-0071, ADR-0072)
 
 Still maturing:
 
@@ -50,11 +53,14 @@ Still maturing:
 
 ## Documentation
 
+- [Architecture overview](./docs/ARCHITECTURE.md)
 - [Repository structure](./docs/project_structure.md)
+- [Repository conventions](./docs/repo_conventions.md)
 - [Workflow chart](./docs/workflow_chart.md)
 - [Data preparation guide](./docs/data_preparation.md)
 - [Pre-flight readiness guide](./docs/preflight_readiness.md)
 - [Interactive notebooks](./notebooks/README.md)
+- [Test suite reference](./tests/README.md)
 - [Architecture decision records](./docs/ADRs/)
 
 ## Core Concepts
@@ -307,6 +313,17 @@ generation, evaluation exports, and comparison reports.
 
 Recently completed or stabilized:
 
+- Boundary-contract test system overhaul ([ADR-0073](./docs/ADRs/ADR-0073-boundary-contract-test-system-overhaul.md)):
+  two-layer boundary-contract suites, AST dependency-tier and facade guards in
+  `tests/unit/test_00_guards.py`, isolated `tmp_path_factory` synthetic data,
+  and automated `pylint` / `pyright` / `pytest` CI.
+- Baseline-anchored sweeps and candidate promotion ([ADR-0072](./docs/ADRs/ADR-0072-baseline-anchored-sweeps-and-candidate-promotion.md)):
+  `SweepPaths`, `BaselineCatalog` v0.2.0, `SweepSummary` (`sweep_summary/v0.1.0`),
+  `FixedTrial` promotion to `study-baseline`, and improvement-gated Unity
+  Catalog registration.
+- Reproducible baseline studies and model catalog ([ADR-0071](./docs/ADRs/ADR-0071-reproducible-baseline-studies-and-model-catalog.md)):
+  deterministic multi-seed `study-baseline` execution, held-out `test` isolation,
+  and append-only `BaselineCatalog` provenance.
 - Artifact path handles and final checkpoint resolution ([ADR-0070](./docs/ADRs/ADR-0070-artifact-path-handles-and-final-checkpoint-resolution.md)):
   side-effect-free `artifacts.paths` handles with explicit `allocate_run`,
   schema-marker `resolve_session_run`, `session.CheckpointCatalog` resolving

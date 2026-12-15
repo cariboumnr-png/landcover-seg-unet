@@ -72,6 +72,8 @@ def prepare_world_grid(
         gid = geo_core.GridLayout.generate_gid(
             config.tile_size, config.tile_stride
         )
+        if not config.output_dpath:
+            raise ValueError('No output dirpath configured')
         grid_fpath = pathlib.Path(config.output_dpath) / f'{gid}.json'
 
     policy = (

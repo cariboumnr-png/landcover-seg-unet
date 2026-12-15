@@ -1,0 +1,4 @@
+knowledge/*.json text eol=lf
+knowledge/*.csv text eol=lf
+knowledge/**/*.json text eol=lf
+knowledge/**/*.csv text eol=lf

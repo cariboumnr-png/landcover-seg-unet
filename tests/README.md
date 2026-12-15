@@ -9,10 +9,10 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 ## Quick-Run Commands
 
 ```powershell
-# 1. Static architecture, dependency-tier, header, and test-boundary guards (~1s)
-.\.venv\Scripts\pytest -m architecture -q
+# 1. Static architecture, dependency-tier, header, and test-boundary guards (~5s)
+.\.venv\Scripts\pytest tests/unit/test_00_guards.py -m architecture -q
 
-# 2. Full unit suite (23 suites)
+# 2. Full unit suite (24 suites, including slow PEP 562 lazy-import probe)
 .\.venv\Scripts\pytest tests/unit -q
 
 # 3. Targeted subsystem / suite execution during active work
@@ -21,9 +21,10 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 # 4. Integration suite (9 real synthetic raster & multi-stage workflow suites)
 .\.venv\Scripts\pytest tests/integration -q
 
-# 5. Lint and static type checks (10.00/10 pylint, 0 pyright errors)
-.\.venv\Scripts\pylint tests/
-.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe tests
+# 5. Lint and static type checks (10.00/10 tests & scripts, >= 9.90 src, 0 pyright errors)
+.\.venv\Scripts\pylint tests scripts
+.\.venv\Scripts\pylint -j 0 --fail-under=9.9 --fail-on=E src/landseg
+.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests scripts
 ```
 
 ---
@@ -34,7 +35,7 @@ The test suite enforces `docs/ARCHITECTURE.md` boundaries and [ADR-0073](../docs
 
 | Suite | Target | Verified Behaviour & Key Invariants |
 | :--- | :--- | :--- |
-| [test_architecture_guards.py](unit/test_architecture_guards.py) | Repo-wide `src/` & `tests/` | Validates package dependency tiers, forbidden third-party imports, notebook import walls, PEP 562 lazy `__init__.py` exports, 20-line Crown headers, `np`/`pd` alias ban, GWT docstrings, `< 1,000`-line ceiling, zero `protected-access`, and test import boundaries. |
+| [test_00_guards.py](unit/test_00_guards.py) | Repo-wide `src/`, `scripts/`, `notebooks/`, & `tests/` | Validates package dependency tiers, forbidden third-party imports, 2-segment facade imports across all notebooks and `scripts/`, PEP 562 lazy `__init__.py` exports (`slow` unit probe), 20-line Crown headers, `np`/`pd` alias ban, GWT docstrings, `< 1,000`-line ceiling, zero `protected-access` / `._` lookups, and test/fixture import boundaries. |
 
 ### Top-Level Boundary Unit Suites (`tests/unit/test_*.py`)
 
@@ -50,9 +51,17 @@ Each top-level unit suite imports strictly 2-segment `landseg.<pkg>` or `landseg
 | [test_mlops.py](unit/test_mlops.py) | `landseg.mlops` | Tests `model_meta` construction, MLflow PyFunc signature & roundtrip inference parity, Databricks/local URI helpers, Optuna sync, and gated catalog registration. |
 | [test_study.py](unit/test_study.py) | `landseg.study` | Verifies append-only `BaselineCatalog` append/resume/comparison, anchored Optuna sweeps, trial ranking, and candidate promotion. |
 | [test_visual.py](unit/test_visual.py) | `landseg.visual` | Tests headless palette colorization, training curves, prediction previews, confusion matrices, per-class bars, and spatial/spectral plots. |
-| [test_execution.py](unit/test_execution.py) | `landseg.execution` | Verifies command dispatch, preflight evaluation, atomic/batch ETL pipeline stages, and `model-train` / `model-evaluate` contracts. |
-| [test_execution_workflows.py](unit/test_execution_workflows.py) | `landseg.execution` | Verifies `diagnose-overfit`, `study-analysis`, `study-baseline`, and `study-sweep` orchestration and truthful terminal status sync across sinks. |
-| [test_adapters.py](unit/test_adapters.py) | `landseg.adapters` | Tests fluent configurators, decoupled vs. experiment-root path wiring, Hydra CLI resolution, and lazy import isolation. |
+| [test_adapters.py](unit/test_adapters.py) | `landseg.adapters` | Tests fluent configurators, decoupled vs. experiment-root path wiring, programmatic API facades, and Hydra CLI resolution. |
+
+### Grouped Execution Boundary Unit Suites (`tests/unit/execution/`)
+
+Grouped by command domain and dependency weight while still importing strictly 2-segment `landseg.execution` public facades.
+
+| Suite | Package Boundary | Verified Behaviour & Key Invariants |
+| :--- | :--- | :--- |
+| [test_preflight_etl.py](unit/execution/test_preflight_etl.py) | `landseg.execution` | Verifies command dispatch, preflight evaluation, and atomic/batch ETL pipeline stages (`world-grid`, `data-harmonize`, `data-ingest`, `data-prepare`). |
+| [test_model_session.py](unit/execution/test_model_session.py) | `landseg.execution` | Verifies `model-train`, `model-evaluate`, and `diagnose-overfit` validation, seeding order, checkpoint loading, and terminal report persistence. |
+| [test_study_workflows.py](unit/execution/test_study_workflows.py) | `landseg.execution` | Verifies `study-analysis`, `study-baseline` (promotion), and `study-sweep` orchestration plus truthful terminal status sync across sinks. |
 
 ### Subsystem Boundary Unit Suites (`tests/unit/{geopipe,models,session}/`)
 

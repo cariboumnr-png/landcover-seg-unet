@@ -45,7 +45,6 @@ pytest_cache/
 .pytest_cache/
 .mypy_cache/
 ruff_cache/
-*.pylintrc
 
 # Logs from tools / dev
 *.log

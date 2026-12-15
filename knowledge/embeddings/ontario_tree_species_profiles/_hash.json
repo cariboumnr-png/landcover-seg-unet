@@ -2,6 +2,6 @@
     "root": "knowledge\\embeddings\\ontario_tree_species_profiles",
     "species_embeddings.pt": "6a91d41ac6b02043ea232bc57f1f48f65282d59ff3817a84d240b4e54e8dae3e",
     "species_similarity_matrix.pt": "d2f362c313351bcf98c325303039cb102c2123847706f077958ec838ddb93d06",
-    "species_metadata.json": "82a52a07257954d634be5137e9c6328c5c1c52386564be45b7e9d96599972a5c",
-    "species_similarity_matrix.csv": "14a9ee4fc0b4d8f6a5387d1dbf00d423bf699544c2083f85b0e8d033fc7e4c11"
+    "species_metadata.json": "18b5fe095e93c60a8f69acd172d56075ae89966924d3bb28b54afe723656baa7",
+    "species_similarity_matrix.csv": "39afd7f595a99c70d8ad41ef2023f4c56f9f26f9327536b1d233d26193c3cb5e"
 }

@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Last updated: 2026-11-30**
+**Last updated: 2026-12-15**
 
 `landseg` is a modular geospatial semantic segmentation platform for multi-spectral and multi-task land-cover mapping. The system separates spatial data engineering, neural architecture assembly, training/evaluation execution, experiment artifact lifecycle, and user-facing entry points into strictly bounded first-class packages.
 
@@ -215,7 +215,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 - **Responsibility:** Drives stateful model training, validation, and evaluation over prepared datasets with deterministic checkpointing and observer instrumentation.
 - **Subsystems & Expected Behavior:**
   - **`contracts`:** Defines phase schemas (`phases`), batch/dataset interfaces (`data`), and observer event hooks (`observer`).
-  - **`data`:** Builds dataset views, collates multi-input/multi-head batches (`collate`), and manages continual-learning replay buffers (`memory`, `ADR-0052`).
+  - **`data`:** Builds dataset views, collates multi-input/multi-head batches (`collate`), and infers RAM-aware split preload and block-level LRU caching strategies (`memory`).
   - **`engine`:** Executes forward/backward optimization steps, learning-rate schedules, multitask and ecological regularization losses (`ADR-0017`, `ADR-0043`, `ADR-0053`), and extended validation metrics (`ADR-0042`).
   - **`orchestration`:** Exposes generator-based phase execution (`ADR-0028`), dispatches lifecycle events to callbacks/dashboards (`ADR-0031`, `ADR-0033`), and guarantees deterministic checkpoint save/resume state recovery.
 - **Boundary Wall:** Operates on `ModelProtocol` instances and prepared dataset views; never performs geospatial warping, preflight lineage checks, or MLOps registry promotion.
@@ -299,17 +299,17 @@ tests/
 ├── conftest.py                      # Deterministic seeds, synthetic fixtures, tmp artifact roots
 ├── fixtures/                        # Synthetic GeoTIFFs, minimal RootConfigs, protocol stubs
 ├── unit/                            # Fast, deterministic boundary contract tests
-│   ├── test_architecture_guards.py  # AST check enforcing public-surface imports & tier rules
+│   ├── test_00_guards.py            # AST check enforcing public-surface imports & tier rules
 │   ├── test_core.py                 # Section 4.1 contract
 │   ├── test_configs.py              # Section 4.2 contract
 │   ├── test_runtime.py              # Section 4.3 contract
 │   ├── test_artifacts.py            # Section 4.4 contract
 │   ├── test_knowledge.py            # Section 4.5 contract
 │   ├── test_mlops.py                # Section 4.9 contract
-│   ├── test_execution.py            # Section 4.10 contract (with stubbed engines)
 │   ├── test_adapters.py             # Section 4.11 contract
 │   ├── test_study.py                # Section 4.12 contract
 │   ├── test_visual.py               # Section 4.13 contract
+│   ├── execution/                   # Section 4.10 contract (3 files: preflight/ETL, model/session, study)
 │   ├── geopipe/                     # Section 4.6 layered suite (5 files)
 │   ├── models/                      # Section 4.7 layered suite (3 files)
 │   └── session/                     # Section 4.8 layered suite (3 files)
@@ -333,5 +333,5 @@ tests/
 | **Artifacts & Storage** | `ADR-0002`, `ADR-0007`, `ADR-0014`, `ADR-0063`, `ADR-0067`, `ADR-0070` | Grid-keyed caching, artifact lifecycle, single-file envelopes, auxiliary roots |
 | **Geopipe ETL** | `ADR-0050`–`ADR-0051`, `ADR-0054`–`ADR-0057`, `ADR-0059`, `ADR-0062`, `ADR-0065` | Harmonization, canonical blocks, dynamic dataset semantics, incremental ingestion |
 | **Models & Losses** | `ADR-0015`, `ADR-0017`, `ADR-0040`–`ADR-0041`, `ADR-0043`, `ADR-0053` | Transformer bottlenecks, multi-head outputs, spectral/spatial/ecological losses |
-| **Session & Studies** | `ADR-0018`–`ADR-0028`, `ADR-0030`–`ADR-0036`, `ADR-0052`, `ADR-0058`, `ADR-0071`–`ADR-0072` | Generator runner, observer callbacks, replay buffer, baseline & sweep studies |
+| **Session & Studies** | `ADR-0018`–`ADR-0028`, `ADR-0030`–`ADR-0036`, `ADR-0058`, `ADR-0071`–`ADR-0072` | Generator runner, observer callbacks, baseline & sweep studies |
 | **Execution & Quality** | `ADR-0048`–`ADR-0049`, `ADR-0060`, `ADR-0064`, `ADR-0066`, `ADR-0068`, `ADR-0073` | Explicit dependencies, preflight validation, cloud raster hardening, boundary-contract testing |

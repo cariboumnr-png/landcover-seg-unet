@@ -25,6 +25,7 @@
 import pathlib
 import statistics
 import types
+import typing
 # third-party imports
 import optuna
 import pytest
@@ -37,11 +38,12 @@ import landseg.study as study
 
 
 # ----- baseline catalog and entry comparison
-def test_catalog_append_metrics_and_v010_compat(tmp_path):
+def test_catalog_append_computes_metrics_and_matches_entry(tmp_path):
     '''
-    Given: Completed multi-seed runs and v0.2.0 / v0.1.0 catalog entries.
-    When: Appending entries, resolving configs, and reading `index.json`.
-    Then: Compute mean/std, pick validation median seed, and support v0.1.0.
+    Given: Three completed multi-seed runs with distinct validation scores.
+    When: Appending a catalog entry and querying `get`, `resolve_entry_config`,
+        and `find_matching_entry`.
+    Then: Compute mean/std, pick validation median seed, and match specs.
     '''
     exp_root = tmp_path / 'exp'
     cat_paths = artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
@@ -51,13 +53,11 @@ def test_catalog_append_metrics_and_v010_compat(tmp_path):
     r43 = _make_completed_run(exp_root / 'results', seed=43, val_metric=0.80)
     r44 = _make_completed_run(exp_root / 'results', seed=44, val_metric=0.86)
 
-    entry = catalog.append(
+    entry = _append_catalog_entry(
+        catalog,
         entry_id='base_v1',
         baseline_name='unet_base',
         spec_fingerprint='spec_fp_1',
-        comparison_class='data_baseline',
-        representative_policy='median_seed',
-        selection_metric='iou',
         evaluation_metrics=['iou', 'gem'],
         seed_evaluations=[
             (r42, {'iou': 0.99, 'gem': 0.90}),
@@ -85,7 +85,25 @@ def test_catalog_append_metrics_and_v010_compat(tmp_path):
         data_identity=entry.data_identity,
         framework_version='v0.7.0',
     )
-    assert match is not None and match.entry_id == 'base_v1'
+    assert match is not None
+    assert match.entry_id == 'base_v1'
+
+
+def test_catalog_resolves_legacy_v010_entry_config(tmp_path):
+    '''
+    Given: A persisted v0.1.0 catalog entry lacking `resolved_config`.
+    When: Loading via `BaselineCatalog.get` and `resolve_entry_config`.
+    Then: Fall back to the representative run record configuration.
+    '''
+    exp_root = tmp_path / 'exp'
+    cat_paths = artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
+    catalog = study.BaselineCatalog(cat_paths)
+    run = _make_completed_run(exp_root / 'results', seed=42, val_metric=0.80)
+    entry = _append_catalog_entry(
+        catalog,
+        entry_id='base_v2',
+        seed_evaluations=[(run, {'iou': 0.75})],
+    )
 
     legacy_payload = entry.as_dict
     legacy_payload['schema_id'] = 'baseline_catalog_entry/v0.1.0'
@@ -96,6 +114,7 @@ def test_catalog_append_metrics_and_v010_compat(tmp_path):
         cat_paths.entry_fpath('legacy_v1'),
         schema_id='baseline_catalog_entry/v0.1.0',
     ).persist(legacy_payload)
+
     loaded_legacy = catalog.get('legacy_v1')
     assert loaded_legacy.resolved_config is None
     assert catalog.resolve_entry_config(loaded_legacy) == {
@@ -104,12 +123,11 @@ def test_catalog_append_metrics_and_v010_compat(tmp_path):
     }
 
 
-def test_catalog_rejects_invariant_violations_and_compares_entries(tmp_path):
+def test_catalog_append_enforces_invariants(tmp_path):
     '''
-    Given: Runs violating config, data, status, supersedes, or uniqueness.
-    When: Calling `BaselineCatalog.append`, `summarize_entry_validation`,
-        and `compare_entries`.
-    Then: Enforce append-only invariants and compute directional test deltas.
+    Given: Runs violating config parity, status, supersedes, or uniqueness.
+    When: Calling `BaselineCatalog.append`.
+    Then: Raise `ArtifactError` for each invariant violation.
     '''
     exp_root = tmp_path / 'exp'
     results_root = exp_root / 'results'
@@ -117,7 +135,6 @@ def test_catalog_rejects_invariant_violations_and_compares_entries(tmp_path):
         artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
     )
     b42 = _make_completed_run(results_root, seed=42, val_metric=0.60)
-    b43 = _make_completed_run(results_root, seed=43, val_metric=0.70)
     r_diff_cfg = _make_completed_run(
         results_root,
         seed=44,
@@ -132,64 +149,62 @@ def test_catalog_rejects_invariant_violations_and_compares_entries(tmp_path):
     )
 
     with pytest.raises(artifacts.ArtifactError, match='config_fingerprint'):
-        cat.append(
+        _append_catalog_entry(
+            cat,
             entry_id='bad_cfg',
-            baseline_name='b',
-            spec_fingerprint='s',
-            comparison_class='data_baseline',
-            representative_policy='median_seed',
-            selection_metric='iou',
-            evaluation_metrics=['iou'],
             seed_evaluations=[(b42, {'iou': 0.7}), (r_diff_cfg, {'iou': 0.8})],
         )
     with pytest.raises(artifacts.ArtifactError, match='COMPLETED'):
-        cat.append(
+        _append_catalog_entry(
+            cat,
             entry_id='bad_status',
-            baseline_name='b',
-            spec_fingerprint='s',
-            comparison_class='data_baseline',
-            representative_policy='median_seed',
-            selection_metric='iou',
-            evaluation_metrics=['iou'],
             seed_evaluations=[(r_failed, {'iou': 0.5})],
         )
     with pytest.raises(artifacts.ArtifactError, match='not found'):
-        cat.append(
+        _append_catalog_entry(
+            cat,
             entry_id='bad_super',
-            baseline_name='b',
-            spec_fingerprint='s',
             comparison_class='framework_regression',
-            representative_policy='median_seed',
-            selection_metric='iou',
-            evaluation_metrics=['iou'],
             seed_evaluations=[(b42, {'iou': 0.7})],
             supersedes='missing',
         )
 
-    ref_entry = cat.append(
+    _append_catalog_entry(
+        cat,
         entry_id='ref_01',
-        baseline_name='base',
+        seed_evaluations=[(b42, {'iou': 0.50})],
+    )
+    with pytest.raises(artifacts.ArtifactError, match='append-only'):
+        _append_catalog_entry(
+            cat,
+            entry_id='ref_01',
+            seed_evaluations=[(b42, {'iou': 0.50})],
+        )
+
+
+def test_catalog_validation_summary_and_entry_comparison(tmp_path):
+    '''
+    Given: Reference and superseding candidate entries in `BaselineCatalog`.
+    When: Calling `summarize_entry_validation` and `compare_entries`.
+    Then: Summarize selection metric only and compute directional deltas.
+    '''
+    exp_root = tmp_path / 'exp'
+    results_root = exp_root / 'results'
+    cat = study.BaselineCatalog(
+        artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
+    )
+    b42 = _make_completed_run(results_root, seed=42, val_metric=0.60)
+    b43 = _make_completed_run(results_root, seed=43, val_metric=0.70)
+    ref_entry = _append_catalog_entry(
+        cat,
+        entry_id='ref_01',
         spec_fingerprint='fp_ref',
-        comparison_class='data_baseline',
-        representative_policy='median_seed',
-        selection_metric='iou',
         evaluation_metrics=['iou', 'gem'],
         seed_evaluations=[
             (b42, {'iou': 0.50, 'gem': 0.40}),
             (b43, {'iou': 0.60, 'gem': 0.50}),
         ],
     )
-    with pytest.raises(artifacts.ArtifactError, match='append-only'):
-        cat.append(
-            entry_id='ref_01',
-            baseline_name='base',
-            spec_fingerprint='fp_ref',
-            comparison_class='data_baseline',
-            representative_policy='median_seed',
-            selection_metric='iou',
-            evaluation_metrics=['iou'],
-            seed_evaluations=[(b42, {'iou': 0.50})],
-        )
 
     val_summary = study.summarize_entry_validation(ref_entry)
     assert val_summary['mean'] == pytest.approx(0.65)
@@ -207,13 +222,12 @@ def test_catalog_rejects_invariant_violations_and_compares_entries(tmp_path):
         val_metric=0.81,
         config_override={'session': {'seed': 43}, 'models': {'ch': 16}},
     )
-    cand_entry = cat.append(
+    cand_entry = _append_catalog_entry(
+        cat,
         entry_id='cand_01',
         baseline_name='tuned',
         spec_fingerprint='fp_cand',
         comparison_class='tuning_experiment',
-        representative_policy='median_seed',
-        selection_metric='iou',
         evaluation_metrics=['iou', 'gem'],
         seed_evaluations=[
             (c42, {'iou': 0.62, 'gem': 0.38}),
@@ -256,7 +270,8 @@ def test_resolve_sweep_anchor_and_parity_guards(tmp_path):
 
     sweep_cfg.session.orchestration.single_phase.num_epochs = 10
     _, matched = study.resolve_sweep_anchor(sweep_cfg)
-    assert matched is not None and matched.schedule_matched
+    assert matched is not None
+    assert matched.schedule_matched
 
     bad_metric = configs.RootConfig(command='study-sweep')
     bad_metric.execution.exp_root = str(exp_root)
@@ -306,13 +321,12 @@ def test_apply_trial_params_replay_and_failures():
 
 
 # ----- sweep summary envelopes and trial ranking
-def test_run_sweep_summary_round_trip_and_direction_ranking(tmp_path):
+def test_run_sweep_and_summary_round_trip(tmp_path):
     '''
-    Given: An anchored 2-trial sweep and separate min/max Optuna studies.
-    When: Running `run_sweep`, `build_sweep_summary`, `persist_sweep_artifacts`,
-        `load_sweep_summary`, and `rank_trials`.
-    Then: Return catalog-best scores, isolate held-out test metrics, and rank
-        by study optimization direction.
+    Given: An anchored 2-trial sweep configuration and runner builder.
+    When: Running `run_sweep`, `build_sweep_summary`,
+        `persist_sweep_artifacts`, and `load_sweep_summary`.
+    Then: Persist trials table and `SweepSummary` without test leakage.
     '''
     exp_root = tmp_path / 'exp'
     entry = _create_anchor_entry(exp_root, baseline_epochs=4)
@@ -353,6 +367,13 @@ def test_run_sweep_summary_round_trip_and_direction_ranking(tmp_path):
     assert loaded.baseline_anchor is not None
     assert 'metrics_summary' not in loaded.baseline_anchor
 
+
+def test_rank_trials_respects_study_direction(tmp_path):
+    '''
+    Given: Minimize and maximize Optuna studies in SQLite storage.
+    When: Calling `study.rank_trials`.
+    Then: Order trial summaries ascending for minimize and descending for max.
+    '''
     rank_uri = f"sqlite:///{(tmp_path / 'rank.db').as_posix()}"
     min_s = optuna.create_study(
         study_name='min_s',
@@ -379,16 +400,11 @@ def test_run_sweep_summary_round_trip_and_direction_ranking(tmp_path):
 
 
 # ----- candidate promotion and baseline runner
-def test_run_baseline_lifecycle_resume_and_sweep_promotion(
-    tmp_path,
-    monkeypatch,
-):
+def test_run_baseline_blocks_dirty_git_tree(tmp_path, monkeypatch):
     '''
-    Given: Dirty-tree checks, interrupted multi-seed runs, and a persisted
-        `SweepSummary` envelope.
-    When: Running `study.run_baseline` and `resolve_promoted_baseline_config`.
-    Then: Guard dirty trees, resume partial seeds, and promote sweep winners
-        without requiring live Optuna SQLite storage.
+    Given: A dirty git working tree and `allow_dirty=False`.
+    When: Calling `study.run_baseline`.
+    Then: Abort immediately with a `RuntimeError`.
     '''
     monkeypatch.setattr(runtime, 'is_git_dirty', lambda: True)
     dirty_cfg = _make_baseline_config(tmp_path, seeds=[42], allow_dirty=False)
@@ -399,6 +415,13 @@ def test_run_baseline_lifecycle_resume_and_sweep_promotion(
             lambda _cfg, _ckpt: {'iou': 0.5, 'gem': 0.4},
         )
 
+
+def test_run_baseline_resumes_interrupted_seeds(tmp_path, monkeypatch):
+    '''
+    Given: A 3-seed baseline run that crashes on the third seed.
+    When: Re-running `study.run_baseline` with the same config.
+    Then: Execute only the missing seed and assemble all three runs.
+    '''
     monkeypatch.setattr(runtime, 'is_git_dirty', lambda: False)
     cfg = _make_baseline_config(tmp_path, seeds=[10, 20, 30], allow_dirty=False)
 
@@ -429,11 +452,33 @@ def test_run_baseline_lifecycle_resume_and_sweep_promotion(
     assert resumed_seeds == [30]
     assert [r['seed'] for r in anchor_entry.runs] == [10, 20, 30]
 
+
+def test_run_baseline_promotes_sweep_and_overrides_schedule(
+    tmp_path,
+    monkeypatch,
+):
+    '''
+    Given: An anchor baseline entry and a persisted `SweepSummary` envelope.
+    When: Promoting via `run_baseline` and `resolve_promoted_baseline_config`.
+    Then: Link `supersedes`/`source_sweep` without live Optuna DB, apply
+        `use_trial_schedule`, and reject missing trial numbers.
+    '''
+    monkeypatch.setattr(runtime, 'is_git_dirty', lambda: False)
+    anchor_cfg = _make_baseline_config(tmp_path, seeds=[10], allow_dirty=False)
+    anchor_entry = study.run_baseline(
+        anchor_cfg,
+        lambda c: _write_fake_completed_run(c, val_score=0.7),
+        lambda _c, _k: {'iou': 0.58, 'gem': 0.52},
+        entry_id='anchor_01',
+    )
+
     exp_root = tmp_path / 'exp'
     _persist_anchored_sweep(
         exp_root=exp_root,
         anchor_entry_id=anchor_entry.entry_id,
-        catalog_dpath=pathlib.Path(cfg.study.baseline.catalog_dpath or ''),
+        catalog_dpath=pathlib.Path(
+            anchor_cfg.study.baseline.catalog_dpath or ''
+        ),
         db_fpath=tmp_path / 'ephemeral.db',
     )
 
@@ -467,7 +512,8 @@ def test_run_baseline_lifecycle_resume_and_sweep_promotion(
     promo_cfg.study.baseline.source_trial_number = 0
     hydrated, src_meta = study.resolve_promoted_baseline_config(promo_cfg)
     assert hydrated.session.orchestration.single_phase.num_epochs == 2
-    assert src_meta is not None and src_meta['trial_number'] == 0
+    assert src_meta is not None
+    assert src_meta['trial_number'] == 0
 
     promo_cfg.study.baseline.source_trial_number = 99
     with pytest.raises(artifacts.ArtifactError, match='Completed trial 99'):
@@ -475,6 +521,28 @@ def test_run_baseline_lifecycle_resume_and_sweep_promotion(
 
 
 # ----- private helpers
+def _append_catalog_entry(
+    catalog: study.BaselineCatalog,
+    *,
+    entry_id: str,
+    seed_evaluations: list[tuple[artifacts.SessionPaths, dict[str, float]]],
+    **overrides: typing.Any,
+) -> study.BaselineCatalogEntry:
+    '''Append a catalog entry with sensible defaults and overrides.'''
+    params: dict[str, typing.Any] = {
+        'entry_id': entry_id,
+        'baseline_name': 'base',
+        'spec_fingerprint': 'fp',
+        'comparison_class': 'data_baseline',
+        'representative_policy': 'median_seed',
+        'selection_metric': 'iou',
+        'evaluation_metrics': ['iou'],
+        'seed_evaluations': seed_evaluations,
+    }
+    params.update(overrides)
+    return catalog.append(**params)
+
+
 def _make_completed_run(
     results_root: pathlib.Path,
     *,

@@ -9,10 +9,10 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 ## Commandes d'exécution rapide
 
 ```powershell
-# 1. Gardes d'architecture, niveaux de dépendances et règles AST (~1 s)
-.\.venv\Scripts\pytest -m architecture -q
+# 1. Gardes statiques d'architecture, dépendances et règles AST (~5 s)
+.\.venv\Scripts\pytest tests/unit/test_00_guards.py -m architecture -q
 
-# 2. Suite unitaire complète (23 suites)
+# 2. Suite unitaire complète (24 suites, incluant la sonde paresseuse PEP 562)
 .\.venv\Scripts\pytest tests/unit -q
 
 # 3. Exécution ciblée d'un sous-système ou fichier pendant le développement
@@ -21,9 +21,10 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 # 4. Suite d'intégration (9 workflows multi-étapes sur rasters synthétiques réels)
 .\.venv\Scripts\pytest tests/integration -q
 
-# 5. Vérifications Pylint et Pyright (10.00/10 pylint, 0 erreur pyright)
-.\.venv\Scripts\pylint tests/
-.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe tests
+# 5. Vérifications Pylint et Pyright (10.00/10 tests et scripts, >= 9.90 src, 0 erreur pyright)
+.\.venv\Scripts\pylint tests scripts
+.\.venv\Scripts\pylint -j 0 --fail-under=9.9 --fail-on=E src/landseg
+.\.venv\Scripts\python -m pyright --pythonpath .\.venv\Scripts\python.exe src tests scripts
 ```
 
 ---
@@ -34,7 +35,7 @@ La suite de tests applique les frontières architecturales définies dans `docs/
 
 | Suite | Cible | Comportement vérifié et invariants clés |
 | :--- | :--- | :--- |
-| [test_architecture_guards.py](unit/test_architecture_guards.py) | Tout `src/` et `tests/` | Valide la hiérarchie des dépendances, les imports tiers interdits, l'isolation des notebooks, les exports paresseux PEP 562, les en-têtes de la Couronne (20 lignes), l'interdiction des alias `np`/`pd`, les docstrings GWT, la limite `< 1 000` lignes, l'absence de `protected-access` et les frontières d'importation des tests. |
+| [test_00_guards.py](unit/test_00_guards.py) | Tout `src/`, `scripts/`, `notebooks/` et `tests/` | Valide la hiérarchie des dépendances, les imports tiers interdits, les façades à 2 segments dans tous les notebooks et `scripts/`, les exports paresseux PEP 562 (sonde unitaire `slow`), les en-têtes de la Couronne (20 lignes), l'interdiction des alias `np`/`pd`, les docstrings GWT, la limite `< 1 000` lignes, l'absence de `protected-access` / `._` et les frontières d'importation des tests/fixtures. |
 
 ### Suites unitaires de frontière de premier niveau (`tests/unit/test_*.py`)
 
@@ -50,9 +51,17 @@ Chaque suite de premier niveau n'importe que les façades publiques à 2 segment
 | [test_mlops.py](unit/test_mlops.py) | `landseg.mlops` | Teste `model_meta`, les signatures et l'inférence aller-retour MLflow PyFunc, les URI locaux/Databricks, la synchro Optuna et l'enregistrement filtré au registre. |
 | [test_study.py](unit/test_study.py) | `landseg.study` | Vérifie le catalogue `BaselineCatalog` (ajout seul, reprise, comparaison), les sweeps Optuna ancrés, le classement des essais et la promotion de candidats. |
 | [test_visual.py](unit/test_visual.py) | `landseg.visual` | Teste en mode sans affichage la colorisation par palettes, courbes d'entraînement, aperçus qualitatifs, matrices de confusion, barres par classe et tracés spatiaux/spectraux. |
-| [test_execution.py](unit/test_execution.py) | `landseg.execution` | Vérifie le routage des commandes, les contrôles préalables (*preflight*), les pipelines ETL atomiques/par lots et les contrats `model-train` / `model-evaluate`. |
-| [test_execution_workflows.py](unit/test_execution_workflows.py) | `landseg.execution` | Vérifie l'orchestration de `diagnose-overfit`, `study-analysis`, `study-baseline` et `study-sweep` ainsi que la cohérence des statuts terminaux. |
-| [test_adapters.py](unit/test_adapters.py) | `landseg.adapters` | Teste les configurateurs fluides, le câblage découplé vs racine d'expérience, la résolution CLI Hydra et l'isolation des imports paresseux. |
+| [test_adapters.py](unit/test_adapters.py) | `landseg.adapters` | Teste les configurateurs fluides, le câblage découplé vs racine d'expérience, les façades API programmatiques et la résolution CLI Hydra. |
+
+### Suites unitaires groupées d'exécution (`tests/unit/execution/`)
+
+Regroupées par domaine de commande et poids de dépendances tout en n'important que la façade publique à 2 segments `landseg.execution`.
+
+| Suite | Frontière de paquet | Comportement vérifié et invariants clés |
+| :--- | :--- | :--- |
+| [test_preflight_etl.py](unit/execution/test_preflight_etl.py) | `landseg.execution` | Vérifie le routage des commandes, les contrôles préalables (*preflight*) et les pipelines ETL atomiques/par lots (`world-grid`, `data-harmonize`, `data-ingest`, `data-prepare`). |
+| [test_model_session.py](unit/execution/test_model_session.py) | `landseg.execution` | Vérifie `model-train`, `model-evaluate` et `diagnose-overfit` (validation, amorçage, chargement de points de contrôle et rapports terminaux). |
+| [test_study_workflows.py](unit/execution/test_study_workflows.py) | `landseg.execution` | Vérifie l'orchestration de `study-analysis`, `study-baseline` (promotion) et `study-sweep` ainsi que la cohérence des statuts terminaux. |
 
 ### Suites unitaires par sous-système (`tests/unit/{geopipe,models,session}/`)
 

@@ -73,12 +73,15 @@ def test_preflight_blocks_until_upstream_artifacts_exist(
     cfg.command = 'data-harmonize'
     execution.execute_command(cfg)
 
+    preflight_dir = tmp_path / 'exp' / 'preflight'
+    before_final = set(preflight_dir.glob('*.json'))
+
     ingest_ready = execution.run_preflight(cfg, target='data-ingest')
     assert isinstance(ingest_ready, execution.PreflightResult)
     assert ingest_ready.status == 'READY'
 
-    reports = sorted((tmp_path / 'exp' / 'preflight').glob('*.json'))
-    assert reports
-    payload = json.loads(reports[-1].read_text(encoding='utf-8'))
+    new_reports = set(preflight_dir.glob('*.json')) - before_final
+    assert len(new_reports) == 1
+    payload = json.loads(next(iter(new_reports)).read_text(encoding='utf-8'))
     assert payload['target'] == 'data-ingest'
     assert payload['status'] == 'READY'

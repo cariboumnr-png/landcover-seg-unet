@@ -79,13 +79,11 @@ def test_artifact_paths_hierarchy_overrides_and_from_config(tmp_path):
     assert from_cfg.catalog.root == tmp_path / 'custom_catalog'
 
 
-def test_stage_and_session_run_handles_open_and_validate(tmp_path):
+def test_harmonization_and_ingestion_run_handles(tmp_path):
     '''
-    Given: `HarmonizationPaths`, `IngestionPaths`, `PreparationPaths`, and
-        `SessionPaths` across unbound, allocated, and decoupled states.
-    When: Allocating, listing, opening, and validating stage paths.
-    Then: Avoid side effects on `from_root`, order runs numerically, and
-        enforce stage marker validation.
+    Given: `HarmonizationPaths` and `IngestionPaths` roots.
+    When: Allocating, listing, opening, and querying stage run paths.
+    Then: Guard unbound roots, sort runs numerically, and resolve paths.
     '''
     harm_root = tmp_path / 'harm'
     unbound = artifacts.HarmonizationPaths.from_root(root=harm_root)
@@ -125,6 +123,13 @@ def test_stage_and_session_run_handles_open_and_validate(tmp_path):
         == 'eco_tiles_g1.npz'
     )
 
+
+def test_preparation_paths_validation(tmp_path):
+    '''
+    Given: A `PreparationPaths` handle over missing or incomplete roots.
+    When: Calling `validate()`.
+    Then: Require existing root and schema marker before returning self.
+    '''
     prep = artifacts.PreparationPaths(root=tmp_path / 'prep')
     with pytest.raises(artifacts.ArtifactError, match='Root does not exist'):
         prep.validate()
@@ -134,6 +139,13 @@ def test_stage_and_session_run_handles_open_and_validate(tmp_path):
     prep.schema.write_text('{}', encoding='utf-8')
     assert prep.validate() is prep
 
+
+def test_session_paths_checkpoints_and_run_resolution(tmp_path):
+    '''
+    Given: Sequential `SessionPaths` runs under an experiment root.
+    When: Querying checkpoint paths and calling `resolve_session_run`.
+    Then: Format checkpoint filenames and resolve latest or explicit run.
+    '''
     exp_root = tmp_path / 'exp_sess'
     s1 = artifacts.SessionPaths.allocate_run(
         exp_root / 'results'
@@ -191,11 +203,11 @@ def test_knowledge_catalog_and_sweep_paths(tmp_path):
 
 
 # ----- lifecycle policy and controller
-def test_controller_json_npz_csv_pt_envelopes(tmp_path):
+def test_controller_json_schema_lf_and_tamper_detection(tmp_path):
     '''
-    Given: `Controller` instances across JSON, NPZ, CSV, and PT envelopes.
-    When: Persisting, fetching, and tampering with payloads.
-    Then: Enforce SHA-256 hashes, schema IDs, and round-trip integrity.
+    Given: A `Controller` managing a schema-validated JSON artifact.
+    When: Persisting mismatched schemas, valid payloads, and tampered text.
+    Then: Reject bad schemas, write LF-only JSON, and detect tampering.
     '''
     json_fp = tmp_path / 'data.json'
     ctrl_json = artifacts.Controller[dict](
@@ -208,7 +220,9 @@ def test_controller_json_npz_csv_pt_envelopes(tmp_path):
 
     payload = {'schema_id': 'test_schema/v0.1.0', 'values': [1, 2, 3]}
     ctrl_json.persist(payload)
-    assert ctrl_json.is_valid is True and len(ctrl_json.sha256) == 64
+    assert b'\r\n' not in json_fp.read_bytes()
+    assert ctrl_json.is_valid is True
+    assert len(ctrl_json.sha256) == 64
     assert ctrl_json.fetch() == payload
 
     json_fp.write_text('{"key": "tampered"}', encoding='utf-8')
@@ -216,6 +230,13 @@ def test_controller_json_npz_csv_pt_envelopes(tmp_path):
     with pytest.raises(artifacts.ArtifactError):
         ctrl_json.fetch()
 
+
+def test_controller_npz_csv_yaml_and_pt_round_trips(tmp_path):
+    '''
+    Given: `Controller` instances for NPZ, CSV, YAML, and PT formats.
+    When: Persisting and fetching payloads across each supported format.
+    Then: Preserve payload parity, use LF text writes, and reject empty NPZ.
+    '''
     ctrl_npz = artifacts.Controller[dict](tmp_path / 'tiles.npz')
     arr = numpy.array([1, 2, 3])
     ctrl_npz.persist({(0, 0): arr})
@@ -225,16 +246,26 @@ def test_controller_json_npz_csv_pt_envelopes(tmp_path):
     with pytest.raises(ValueError, match='Cannot save empty dict'):
         ctrl_npz.persist({})
 
-    ctrl_csv = artifacts.Controller[pandas.DataFrame](tmp_path / 'table.csv')
+    csv_fp = tmp_path / 'table.csv'
+    ctrl_csv = artifacts.Controller[pandas.DataFrame](csv_fp)
     ctrl_csv.persist(pandas.DataFrame({'a': [1, 2], 'b': ['x', 'y']}))
+    assert b'\r\n' not in csv_fp.read_bytes()
     loaded_csv = ctrl_csv.fetch()
-    assert loaded_csv is not None and list(loaded_csv['a']) == [1, 2]
+    assert loaded_csv is not None
+    assert list(loaded_csv['a']) == [1, 2]
+
+    yaml_fp = tmp_path / 'config.yaml'
+    ctrl_yaml = artifacts.Controller[dict](yaml_fp)
+    ctrl_yaml.persist({'a': 1, 'b': 2})
+    assert b'\r\n' not in yaml_fp.read_bytes()
+    assert ctrl_yaml.fetch() == {'a': 1, 'b': 2}
 
     ctrl_pt = artifacts.Controller[torch.Tensor](tmp_path / 'tensor.pt')
     t_in = torch.randn(4, 4)
     ctrl_pt.persist(t_in)
     loaded_pt = ctrl_pt.fetch()
-    assert loaded_pt is not None and torch.allclose(loaded_pt, t_in)
+    assert loaded_pt is not None
+    assert torch.allclose(loaded_pt, t_in)
 
 
 def test_controller_lifecycle_policies(tmp_path):
@@ -292,7 +323,8 @@ def test_scratch_staging_and_cleanup(tmp_path, monkeypatch):
             st.write_text('partial', encoding='utf-8')
             raise ValueError('abort')
     assert not fail_dest.exists()
-    assert leak_ref is not None and not leak_ref.exists()
+    assert leak_ref is not None
+    assert not leak_ref.exists()
 
     old_fp = sdir / 'old.tmp'
     new_fp = sdir / 'new.tmp'
@@ -301,7 +333,8 @@ def test_scratch_staging_and_cleanup(tmp_path, monkeypatch):
     past = time.time() - 100
     os.utime(old_fp, (past, past))
     assert artifacts.cleanup_scratch(sdir, max_age_seconds=50) == 1
-    assert not old_fp.exists() and new_fp.exists()
+    assert not old_fp.exists()
+    assert new_fp.exists()
 
 
 def test_savez_compressed_sequential_and_validation(tmp_path, monkeypatch):
@@ -333,18 +366,16 @@ def test_savez_compressed_sequential_and_validation(tmp_path, monkeypatch):
 
 
 # ----- ledger and checkpoints
-def test_ledger_fingerprint_collisions_and_checkpoint_round_trip(
-    tmp_path,
-    mock_model,
-):
+def test_ledger_fingerprint_and_run_collision_lookup(tmp_path):
     '''
-    Given: Nested config payloads, run records, and a `MultiheadModelLike`.
-    When: Computing fingerprints, scanning collisions, and saving/loading.
-    Then: Match deterministic hashes, completed runs, and model parameters.
+    Given: Nested config payloads plus `FAILED` and `COMPLETED` runs.
+    When: Computing fingerprints and scanning for matching runs.
+    Then: Produce stable hashes and return only matching `COMPLETED` runs.
     '''
     fp_a = artifacts.compute_fingerprint({'b': 2, 'a': {'y': 2, 'x': 1}})
     fp_b = artifacts.compute_fingerprint({'a': {'x': 1, 'y': 2}, 'b': 2})
-    assert len(fp_a) == 64 and fp_a == fp_b
+    assert len(fp_a) == 64
+    assert fp_a == fp_b
 
     results_root = tmp_path / 'results'
     assert artifacts.find_run_collision('any', tmp_path / 'missing') is None
@@ -377,10 +408,21 @@ def test_ledger_fingerprint_collisions_and_checkpoint_round_trip(
     )
     assert collision == 'run_0002'
 
+
+def test_checkpoint_save_and_load_round_trip(tmp_path, mock_model):
+    '''
+    Given: A `MultiheadModelLike`, optimizer, scheduler, and metadata.
+    When: Calling `save_checkpoint` and `load_checkpoint`.
+    Then: Restore weights/state and return matching `CheckpointMeta`.
+    '''
     optim = torch.optim.SGD(mock_model.parameters(), lr=0.01)
     sched = torch.optim.lr_scheduler.StepLR(optim, step_size=5)
     ckpt_fp = tmp_path / 'model.pt'
-    meta_in: artifacts.CheckpointMeta = {'metric': 0.85, 'epoch': 10, 'step': 5}
+    meta_in: artifacts.CheckpointMeta = {
+        'metric': 0.85,
+        'epoch': 10,
+        'step': 5,
+    }
     artifacts.save_checkpoint(
         model=mock_model,
         fpath=ckpt_fp,

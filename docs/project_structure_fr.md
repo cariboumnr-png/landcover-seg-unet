@@ -1,6 +1,6 @@
 ## Structure actuelle du projet
 
-Dernière mise à jour: 2026-11-29
+Dernière mise à jour: 2026-12-15
 
 Ce document resume l'organisation actuelle du depot et la responsabilite
 principale de chaque zone. Il privilegie les frontieres utiles pour ajouter ou
@@ -11,8 +11,10 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |-- docs/                         Documentation, diagrammes et ADRs
 |   |-- ADRs/                     Decisions d'architecture
 |   |-- images/                   Images de documentation
+|   |-- ARCHITECTURE.md           Frontières des modules de premier niveau et contrats TDD
 |   |-- data_preparation_fr.md    Guide de preparation des donnees
 |   |-- preflight_readiness_fr.md Guide de validation preliminaire et diagnostics
+|   |-- repo_conventions_fr.md    Normes de code, docstrings et règles d'hygiène
 |   |-- workflow_chart_fr.md      Diagramme general du workflow
 |   `-- project_structure_fr.md   Ce fichier
 |
@@ -50,6 +52,7 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- runtime/                  Détection matériel, environnement plateforme, concurrence, logger, validateur, widgets interactifs
 |   |-- session/                  Construction, orchestration et moteurs runtime
 |   |-- study/                    Sweeps et analyse post-exécution
+|   |-- testing/                  Générateurs de rasters et jeux de données géospatiaux synthétiques
 |   |-- visual/                   Colorisation par palettes, courbes d'entraînement, aperçus de prédiction, diagnostics et grilles spatiales
 |   |-- py.typed                  Marqueur d'annotations de type PEP 561
 |   |-- _constants.py             Constantes partagées
@@ -80,7 +83,7 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- conftest.py               Hooks racine, marqueurs de couche et fixtures légères
 |   |-- fixtures/                 Générateurs canoniques de rasters synthétiques et fixtures de domaine
 |   |-- integration/              Suites de pipelines multi-étapes et workflows bout en bout
-|   `-- unit/                     Tests unitaires de frontière, gardes d'architecture et sous-systèmes (`geopipe/`, `models/`, `session/`)
+|   `-- unit/                     Tests unitaires de frontière, gardes d'architecture et sous-systèmes (`execution/`, `geopipe/`, `models/`, `session/`)
 |
 |-- pyproject.toml                Package metadata and `landseg` console entry point
 |-- README.md                     Project overview
@@ -105,7 +108,7 @@ src/landseg/
 |   |-- ledger.py                 Calcul d'empreintes et detection de collisions
 |   |-- paths/                    Poignees de chemins sans effets de bord et resolution de session
 |   |-- policy.py                 Regles de cycle de vie des artefacts
-|   `-- storage/                  Persistance d'archives séquentielles (npzio)
+|   `-- storage/                  Persistance d'archives séquentielles (npzio) et mise en scène locale (scratch)
 |
 |-- configs/
 |   |-- hydra/
@@ -249,6 +252,11 @@ src/landseg/
 |   |-- catalog/                  Catalogue en ajout seul (v0.2.0) et comparaison d'entrées
 |   `-- sweep/                    Sweeps Optuna ancrés sur référence, préréglages et rejeu FixedTrial
 |
+|-- testing/
+|   |-- pre_harmonize.py          Générateur synthétique de GeoTIFF et manifestes pré-harmonisation
+|   |-- pre_mosaic.py             Générateur synthétique multi-tuiles pour démos de mosaïque
+|   `-- tiff.py                   Assistants d'écriture GeoTIFF synthétiques de bas niveau
+|
 |-- visual/
 |   |-- color.py                  Palettes canoniques et colorisation catégorielle/continue
 |   |-- curves.py                 Tracé des courbes de perte et métriques multi-têtes
@@ -301,10 +309,10 @@ src/landseg/
   des prérequis mais ne garantit pas la réussite de l'exécution. Le filtrage effectif
   est assuré par la validation des schémas de configuration (`configs/schema/`) et
   les constructeurs de contexte d'exécution (`build_*_context`).
-- Les consommateurs inter-sous-systèmes (`execution/`, `scripts/`, `notebooks/`)
-  interagissent avec `geopipe/`, `knowledge/`, `session/` et `visual/` uniquement via
-  leurs façades paresseuses de niveau racine (`landseg.<pkg>`), `runtime/validator.py`
-  restant l'unique exception feuille sans dépendance.
+- Les consommateurs inter-paquets (`execution/`, `scripts/`, `notebooks/`, `tests/`)
+  importent strictement via les façades paresseuses à 2 segments (`landseg.<pkg>`,
+  ainsi que `landseg.adapters.{api,cli}`), sous le contrôle de
+  `tests/unit/test_00_guards.py`.
 - Les façades `__init__.py` des paquets délèguent la résolution paresseuse PEP 562
   (`__getattr__` et `__dir__`) à `landseg._lazy.attach`, `src/landseg/__init__.py`
   restant limité aux métadonnées du paquet et les marqueurs vides sans exports.

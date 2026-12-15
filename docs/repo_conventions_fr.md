@@ -398,7 +398,7 @@ class SessionConfigShape(typing.Protocol):
 * **Aucun contournement des règles de docstrings** :
   * N'utilisez jamais `# pylint: disable=missing-class-docstring` au niveau du fichier.
   * N'utilisez jamais `# pylint: disable=missing-function-docstring` dans des fichiers ne contenant aucune définition `typing.Protocol` (ne l'utilisez jamais pour omettre la documentation de classes de base, de conteneurs de propriétés ou de fixtures `conftest.py`).
-* **Désactivations pragmatiques uniquement** : N'utilisez les directives de désactivation que lorsqu'elles sont rigoureusement justifiées (p. ex., `missing-function-docstring` ciblé pour les signatures de `typing.Protocol`). La directive `# pylint: disable=protected-access` est interdite dans `tests/` et contrôlée par `tests/unit/test_architecture_guards.py`.
+* **Désactivations pragmatiques uniquement** : N'utilisez les directives de désactivation que lorsqu'elles sont rigoureusement justifiées (p. ex., `missing-function-docstring` ciblé pour les signatures de `typing.Protocol`). La directive `# pylint: disable=protected-access` est interdite dans `tests/` et contrôlée par `tests/unit/test_00_guards.py`.
 * **Vérifications Pylint, Pyright et AST** : Corrigez les problèmes sous-jacents de typage, de documentation ou de modularité plutôt que de masquer des diagnostics. Exécutez `.venv\Scripts\pylint` (objectif `10.00/10`) et `.venv\Scripts\python -m pyright tests` (objectif `0` erreur avec les gardes AST). Comme `.pylintrc` (`max-line-length=90`) ne peut détecter les docstrings de 73 à 90 caractères, les dérives entre signatures et `Args:`/`Public APIs:`, les lignes vides après docstrings ni le balisage reST, complétez la revue de code par des vérifications ou tests AST automatisés.
 
 ---
@@ -444,7 +444,7 @@ La suite de tests impose une séparation structurelle stricte :
 ### Centralisation des tests d'imports paresseux
 
 * N'ajoutez pas de tests unitaires individuels pour vérifier la résolution des imports paresseux dans les modules `__init__.py` individuels.
-* Les imports paresseux à l'échelle du package, les niveaux de dépendance et les règles de frontière des tests sont vérifiés de manière centralisée dans `tests/unit/test_architecture_guards.py`.
+* Les imports paresseux à l'échelle du package, les niveaux de dépendance et les règles de frontière des tests sont vérifiés de manière centralisée dans `tests/unit/test_00_guards.py`.
 
 ### Exécution ciblée des tests
 
