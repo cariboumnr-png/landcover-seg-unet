@@ -80,6 +80,7 @@ class GridLogger(runtime.Logger):
             'status': 'SUCCESS',
             'grid': {
                 'grid_fpath': '',
+                'geojson_fpath': None,
                 'grid_id': '',
                 'crs': '',
                 'pixel_size': (0.0, 0.0),
@@ -93,6 +94,8 @@ class GridLogger(runtime.Logger):
         self,
         world_grid: geo_core.GridLayout,
         grid_filepath: pathlib.Path,
+        *,
+        geojson_fpath: pathlib.Path | None = None,
     ) -> None:
         '''
         Record world grid summary report and tile count.
@@ -102,9 +105,16 @@ class GridLogger(runtime.Logger):
                 Constructed or loaded `GridLayout` instance.
             grid_filepath:
                 Path to the persisted world grid artifact.
+            geojson_fpath:
+                Optional path to the companion GeoJSON sidecar file.
         '''
         grid_report: contracts.WorldGridReport = {
             'grid_fpath': self.abs_path(grid_filepath),
+            'geojson_fpath': (
+                self.abs_path(geojson_fpath)
+                if geojson_fpath is not None
+                else None
+            ),
             'grid_id': world_grid.gid,
             'crs': world_grid.crs,
             'pixel_size': world_grid.pixel_size,

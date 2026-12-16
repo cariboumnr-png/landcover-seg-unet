@@ -45,6 +45,7 @@ Public APIs:
     - `read_rasters`: Context manager yielding multiple dataset readers.
     - `read_window`: Read array window with optional edge padding.
     - `reproject_bounds`: Reproject bounding box to destination CRS.
+    - `reproject_coords`: Reproject coordinate sequences to target CRS.
     - `resolve_resampling_algorithm`: Resolve rasterio resampling enum.
     - `stack_rasters`: Stack spatially aligned rasters into a VRT.
     - `unify_nodata_mask`: Create 1-band valid pixel mask across bands.
@@ -78,6 +79,7 @@ __all__ = [
     'read_rasters',
     'read_window',
     'reproject_bounds',
+    'reproject_coords',
     'resolve_resampling_algorithm',
     'stack_rasters',
     'unify_nodata_mask',
@@ -101,6 +103,7 @@ if typing.TYPE_CHECKING:
         check_raster_resolution,
         compute_overlap_bounds,
         reproject_bounds,
+        reproject_coords,
     )
     from .io import (
         DatasetInfo,
@@ -139,6 +142,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'check_raster_resolution',
         'compute_overlap_bounds',
         'reproject_bounds',
+        'reproject_coords',
     ],
     '.io': [
         'DatasetInfo',

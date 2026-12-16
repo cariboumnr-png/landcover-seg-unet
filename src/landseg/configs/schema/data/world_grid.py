@@ -62,9 +62,11 @@ class WorldGridConfig(base.BaseConfigSection):
     ref_fpath: str = ''
     manual_specs: GridSpecs = dataclasses.field(default_factory=GridSpecs)
     output_dpath: str | None = None
+    export_geojson: bool = True
 
     def validate(self) -> None:
         '''Validate tile dimensions, stride, and grid mode.'''
+        self.val.require_types(self.export_geojson, bool)
         tx, ty = self.val.require_sequence(self.tile_size, 2)
         tx = self.val.require_numeric_min(tx, 1, int)
         ty = self.val.require_numeric_min(ty, 1, int)

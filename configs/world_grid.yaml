@@ -20,6 +20,7 @@ data:
     ref_fpath: ./experiment/input/reference_raster/sample_extent.tif
 
     # -------------------------------------------------------------------------
-    # Pipeline I/O Paths
+    # Pipeline I/O Paths & Exports
     # -------------------------------------------------------------------------
     output_dpath: ./experiment/artifacts/world_grids
+    export_geojson: true

@@ -31,11 +31,13 @@ Public APIs:
 
 # standard imports
 import pathlib
+import typing
 # local imports
 import landseg.artifacts as artifacts
 import landseg.geopipe.contracts as contracts
 import landseg.geopipe.core as geo_core
 import landseg.geopipe.grid.builder as builder
+import landseg.geopipe.grid.export as export
 
 
 # ----- public functions
@@ -96,5 +98,19 @@ def prepare_world_grid(
         payload = _grid.to_payload()
         ctrl.persist(payload)
         is_loaded = False
+
+    should_export = (
+        not load_only
+        and (getattr(config, 'export_geojson', True) if config else False)
+    )
+    if should_export:
+        geojson_fpath = grid_fpath.with_suffix('.geojson')
+        GeoCtrl = artifacts.Controller[dict[str, typing.Any]]
+        geo_ctrl = GeoCtrl(
+            geojson_fpath,
+            artifacts.LifecyclePolicy.BUILD_IF_MISSING,
+        )
+        if not is_loaded or not geo_ctrl.is_valid:
+            geo_ctrl.persist(export.grid_to_geojson(_grid))
 
     return is_loaded, grid_fpath, _grid

@@ -53,6 +53,8 @@ class WorldGridPrepConfig(typing.Protocol):
     def manual_specs(self) -> _GridSpecs: ...
     @property
     def output_dpath(self) -> str | None: ...
+    @property
+    def export_geojson(self) -> bool: ...
 
 
 class _GridSpecs(typing.Protocol):
@@ -70,6 +72,7 @@ class _GridSpecs(typing.Protocol):
 class WorldGridReport(typing.TypedDict):
     '''Summary report for a generated world grid layout.'''
     grid_fpath: str
+    geojson_fpath: str | None
     grid_id: str
     crs: str
     pixel_size: tuple[float, float]

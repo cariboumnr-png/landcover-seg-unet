@@ -31,10 +31,12 @@ Public APIs:
     - `check_raster_resolution`: Verify pixel size consistency.
     - `compute_overlap_bounds`: Calculate intersected bounding box.
     - `reproject_bounds`: Reproject bounding box to destination CRS.
+    - `reproject_coords`: Reproject coordinate sequences to target CRS.
 '''
 
 # standard imports
 import math
+import typing
 # third-party imports
 import rasterio.warp
 # local imports
@@ -181,3 +183,46 @@ def reproject_bounds(
         src_crs, dst_crs, left, bottom, right, top, densify_pts
     )
     return t.BoundingBox(*reprojected)
+
+
+def reproject_coords(
+    xs: typing.Sequence[float],
+    ys: typing.Sequence[float],
+    src_crs: t.CRS | str,
+    dst_crs: t.CRS | str = 'EPSG:4326',
+) -> tuple[list[float], list[float]]:
+    '''
+    Reproject sequences of X/Y coordinates into a target CRS.
+
+    Args:
+        xs:
+            Sequence of X coordinates in `src_crs`.
+        ys:
+            Sequence of Y coordinates in `src_crs`.
+        src_crs:
+            Source coordinate reference system.
+        dst_crs:
+            Destination coordinate reference system (default
+            `'EPSG:4326'`).
+
+    Returns:
+        tuple[list[float], list[float]]:
+            Reprojected `(xs, ys)` float coordinate lists.
+
+    Raises:
+        ValueError:
+            If `xs` and `ys` have different lengths.
+    '''
+    if len(xs) != len(ys):
+        raise ValueError(
+            'Coordinate sequences xs and ys must have equal length'
+        )
+    if not xs:
+        return [], []
+    if warp.is_same_crs(src_crs, dst_crs):
+        return [float(v) for v in xs], [float(v) for v in ys]
+    transformed = rasterio.warp.transform(src_crs, dst_crs, xs, ys)
+    return (
+        [float(v) for v in transformed[0]],
+        [float(v) for v in transformed[1]],
+    )

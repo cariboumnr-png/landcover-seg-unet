@@ -57,13 +57,15 @@ class WorldGridConfigurator(configurators.BaseConfigurator):
             experiment_root=experiment_root,
         )
 
-    def set_grid(
+    def set_grid(  # pylint: disable=too-many-arguments
         self,
         tile_size: int = 256,
         tile_stride: int = 0,
         crs: str = '',
         mode: str = 'ref',
         reference_raster: str | pathlib.Path | None = None,
+        *,
+        export_geojson: bool = True,
     ) -> typing.Self:
         '''
         Set study extent and world grid tiling specifications.
@@ -81,6 +83,9 @@ class WorldGridConfigurator(configurators.BaseConfigurator):
             reference_raster:
                 Optional reference raster path used when `mode` is
                 `'ref'`.
+            export_geojson:
+                Whether to emit a companion GeoJSON polygon sidecar
+                alongside the canonical grid JSON artifact.
 
         Returns:
             typing.Self:
@@ -89,10 +94,8 @@ class WorldGridConfigurator(configurators.BaseConfigurator):
         self.cfg.data.world_grid.mode = mode
         self.cfg.data.world_grid.manual_specs.crs_string = crs
         self.cfg.data.world_grid.tile_size = (tile_size, tile_size)
-        self.cfg.data.world_grid.tile_stride = (
-            tile_stride,
-            tile_stride,
-        )
+        self.cfg.data.world_grid.tile_stride = (tile_stride, tile_stride)
+        self.cfg.data.world_grid.export_geojson = export_geojson
         if reference_raster:
             self.cfg.data.world_grid.ref_fpath = str(reference_raster)
         return self

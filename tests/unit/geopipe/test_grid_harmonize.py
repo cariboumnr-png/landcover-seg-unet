@@ -23,11 +23,13 @@
 
 # standard imports
 import dataclasses
+import json
 import pathlib
 # third-party imports
 import pytest
 # local imports
 import landseg.configs as configs
+import landseg.geopipe.core as geo_core
 import landseg.geopipe.grid as grid_pkg
 import landseg.geopipe.harmonize.manifest as manifest_pkg
 import landseg.runtime as runtime
@@ -86,6 +88,102 @@ def test_prepare_world_grid_lifecycle_and_validation(
     bad_cfg = dataclasses.replace(ref_cfg, mode='invalid')
     with pytest.raises(configs.ConfigValidationError, match='Grid mode'):
         bad_cfg.validate()
+
+
+def test_prepare_world_grid_geojson_export_and_noop(tmp_path):
+    '''
+    Given: World grid configs with `export_geojson` True and False.
+    When: Calling `prepare_world_grid` across build, reload, and load_only.
+    Then: Emit/backfill GeoJSON by default and skip when disabled.
+    '''
+    root_cfg = configs.RootConfig()
+    manual_specs = dataclasses.replace(
+        root_cfg.data.world_grid.manual_specs,
+        crs_string='EPSG:32617',
+        origin=(500000.0, 5000000.0),
+        pixel_size=(10.0, 10.0),
+        extent_in_crs_units=(160.0, 160.0),
+    )
+
+    on_cfg = dataclasses.replace(
+        root_cfg.data.world_grid,
+        tile_size=(8, 8),
+        tile_stride=(8, 8),
+        mode='manual',
+        manual_specs=manual_specs,
+        output_dpath=str(tmp_path / 'grids_on'),
+    )
+    assert on_cfg.export_geojson is True
+    _, grid_fp, layout = grid_pkg.prepare_world_grid(on_cfg)
+    geojson_fp = grid_fp.with_suffix('.geojson')
+    assert geojson_fp.is_file()
+    geojson_data = json.loads(geojson_fp.read_text(encoding='utf-8'))
+    assert geojson_data['type'] == 'FeatureCollection'
+    assert len(geojson_data['features']) == len(layout)
+
+    geojson_fp.unlink()
+    _, _, _ = grid_pkg.prepare_world_grid(
+        on_cfg,
+        load_only=True,
+        override_grid_fpath=grid_fp,
+    )
+    assert not geojson_fp.exists()
+
+    _, _, _ = grid_pkg.prepare_world_grid(on_cfg)
+    assert geojson_fp.is_file()
+
+    off_cfg = dataclasses.replace(
+        on_cfg,
+        output_dpath=str(tmp_path / 'grids_off'),
+        export_geojson=False,
+    )
+    _, off_grid_fp, _ = grid_pkg.prepare_world_grid(off_cfg)
+    assert off_grid_fp.is_file()
+    assert not off_grid_fp.with_suffix('.geojson').exists()
+
+
+def test_grid_to_geojson_feature_collection_properties():
+    '''
+    Given: A `GridLayout` with overlapping stride in `EPSG:32617`.
+    When: Serializing via `grid.grid_to_geojson`.
+    Then: Emit closed WGS84 polygon rings, metadata, and base-tile flags.
+    '''
+    spec = geo_core.GridSpec(
+        crs='EPSG:32617',
+        origin=(500000.0, 5000000.0),
+        pixel_size=(10.0, 10.0),
+        tile_size=(128, 128),
+        tile_stride=(64, 64),
+        grid_extent=(2560.0, 2560.0),
+    )
+    layout = geo_core.GridLayout(spec)
+    geojson = grid_pkg.grid_to_geojson(layout)
+
+    assert geojson['type'] == 'FeatureCollection'
+    assert geojson['properties']['gid'] == layout.gid
+    assert geojson['properties']['total_tiles'] == len(layout)
+    assert len(geojson['features']) == len(layout)
+
+    feat0 = geojson['features'][0]
+    ring0 = feat0['geometry']['coordinates'][0]
+    assert feat0['id'] == geo_core.xy_name((0, 0))
+    assert feat0['properties']['is_base_tile'] is True
+    assert len(ring0) == 5 and ring0[0] == ring0[-1]
+    assert all(
+        -180.0 <= pt[0] <= 180.0 and -90.0 <= pt[1] <= 90.0
+        for pt in ring0
+    )
+    assert feat0['properties']['native_bounds'] == [
+        500000.0,
+        4998720.0,
+        501280.0,
+        5000000.0,
+    ]
+    stride_feat = next(
+        f for f in geojson['features']
+        if f['properties']['x_px'] == 64 and f['properties']['y_px'] == 0
+    )
+    assert stride_feat['properties']['is_base_tile'] is False
 
 
 # ----- dataset manifest builder & normalizer tests

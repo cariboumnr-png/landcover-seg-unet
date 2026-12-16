@@ -161,6 +161,9 @@ def test_geopipe_configurators_fluent_builders_and_preflight(
     ).set_output(output_dpath=str(tmp_path / 'world_grids'))
     assert wg.running_root_config.command == 'world-grid'
     assert wg.running_root_config.data.world_grid.tile_size == (256, 256)
+    assert wg.running_root_config.data.world_grid.export_geojson is True
+    wg.set_grid(tile_size=256, tile_stride=128, export_geojson=False)
+    assert wg.running_root_config.data.world_grid.export_geojson is False
 
     seen_pre: list[tuple[configs.RootConfig, str | None, object]] = []
     monkeypatch.setattr(

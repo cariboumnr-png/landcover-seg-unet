@@ -230,6 +230,14 @@ def test_controller_json_schema_lf_and_tamper_detection(tmp_path):
     with pytest.raises(artifacts.ArtifactError):
         ctrl_json.fetch()
 
+    geojson_fp = tmp_path / 'grid.geojson'
+    ctrl_geojson = artifacts.Controller[dict](geojson_fp)
+    geojson_payload = {'type': 'FeatureCollection', 'features': []}
+    ctrl_geojson.persist(geojson_payload)
+    assert b'\r\n' not in geojson_fp.read_bytes()
+    assert ctrl_geojson.is_valid is True
+    assert ctrl_geojson.fetch() == geojson_payload
+
 
 def test_controller_npz_csv_yaml_and_pt_round_trips(tmp_path):
     '''

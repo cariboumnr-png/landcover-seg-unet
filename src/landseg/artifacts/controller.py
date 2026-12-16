@@ -335,7 +335,7 @@ class Controller(typing.Generic[T]):
         suffix = self.fp.suffix.lower()
         match suffix:
             case '.csv': return 'csv'
-            case '.json': return 'json'
+            case '.geojson' | '.json': return 'json'
             case '.npz': return 'npz_dict'
             case '.pt': return 'pt'
             case '.yaml' | '.yml': return 'yaml'

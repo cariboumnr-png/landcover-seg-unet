@@ -27,6 +27,7 @@ resolution to keep import order simple and circular-free.
 
 Public APIs:
     - `GridLogger`: Logger tracking world grid execution and report.
+    - `grid_to_geojson`: Serialize `GridLayout` to RFC 7946 GeoJSON.
     - `prepare_world_grid`: Build or load persisted world grid artifact.
     - `validators`: Preflight validation namespace.
 '''
@@ -64,6 +65,7 @@ validators = _Validators()
 
 __all__ = [
     'GridLogger',
+    'grid_to_geojson',
     'prepare_world_grid',
     'validators',
 ]
@@ -73,11 +75,13 @@ __all__ = [
 if typing.TYPE_CHECKING:
     import landseg.geopipe.contracts as contracts
 
+    from .export import grid_to_geojson
     from .lifecycle import prepare_world_grid
     from .logger import GridLogger
 
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
+    '.export': ['grid_to_geojson'],
     '.lifecycle': ['prepare_world_grid'],
     '.logger': ['GridLogger'],
 })

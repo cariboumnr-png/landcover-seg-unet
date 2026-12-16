@@ -72,12 +72,17 @@ def run_world_grid_stage(
         logger.info('Building/loading canonical world grid')
 
         is_loaded, grid_fp, world_grid = grid_mod.prepare_world_grid(config)
+        geojson_fp = (
+            grid_fp.with_suffix('.geojson') if config.export_geojson else None
+        )
         status_str = 'loaded' if is_loaded else 'created and persisted'
-        logger.set_grid_report(world_grid, grid_fp)
+        logger.set_grid_report(world_grid, grid_fp, geojson_fpath=geojson_fp)
 
         logger.info(f'[COMPLETE] World grid {status_str}')
         logger.info(f'Grid ID: {world_grid.gid}')
         logger.info(f'Grid artifact file path: {grid_fp}')
+        if geojson_fp is not None:
+            logger.info(f'Grid GeoJSON sidecar path: {geojson_fp}')
         logger.info(f'CRS: {world_grid.crs}')
         logger.info(f'Total Tiles: {len(world_grid)}')
 

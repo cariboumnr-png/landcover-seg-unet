@@ -86,6 +86,24 @@ def test_overlap_and_reproject_bounds():
     assert proj.left < proj.right and proj.bottom < proj.top
     assert round(proj.left) == -8905559
 
+    lon_xs, lat_ys = rasters.reproject_coords(
+        [500000.0, 501000.0],
+        [5000000.0, 5001000.0],
+        'EPSG:32617',
+        'EPSG:4326',
+    )
+    assert len(lon_xs) == 2 and len(lat_ys) == 2
+    assert -82.0 < lon_xs[0] < -80.0 and 44.0 < lat_ys[0] < 46.0
+    assert rasters.reproject_coords(
+        [10.0],
+        [20.0],
+        'EPSG:4326',
+        'EPSG:4326',
+    ) == ([10.0], [20.0])
+    assert rasters.reproject_coords([], [], 'EPSG:32617', 'EPSG:4326') == ([], [])
+    with pytest.raises(ValueError, match='equal length'):
+        rasters.reproject_coords([1.0], [1.0, 2.0], 'EPSG:32617', 'EPSG:4326')
+
 
 # ----- raster I/O & window reading tests
 def test_read_rasters_and_dataset_info(dummy_geotiff_factory):
