@@ -32,6 +32,7 @@ only needs the preparation directory.
 
 Public APIs:
     - `build_dataspec`: Assemble runtime `DataSpecs` from artifacts.
+    - `build_inference_dataspec`: Build minimal `test_only` `DataSpecs`.
 '''
 
 # standard imports
@@ -135,6 +136,82 @@ def build_dataspec(
     )
 
 
+def build_inference_dataspec(  # pylint: disable=too-many-arguments
+    prepared_schema: typing.Mapping[str, typing.Any],
+    *,
+    patch_size: int,
+    height_width: int | None = None,
+    domain_ids_num: int = 0,
+    domain_vec_dim: int = 0,
+    name: str = 'inference',
+) -> core.DataSpecs:
+    '''
+    Build minimal `test_only` `DataSpecs` from a `prepared_schema`.
+
+    Constructs the input band mapping, head class counts, and parent
+    hierarchy required to instantiate `MultiHeadUNet` without loading
+    upstream ingestion schemas or dataset blocks.
+
+    Args:
+        prepared_schema:
+            Prepared dataset schema mapping containing `label_stats`
+            and `image_band_mapping`.
+        patch_size:
+            Default spatial patch size in pixels.
+        height_width:
+            Optional spatial override for model build validation.
+        domain_ids_num:
+            Discrete domain cardinality override.
+        domain_vec_dim:
+            Continuous domain vector width override.
+        name:
+            Logical dataset name label recorded on the `DataSpecs`.
+
+    Returns:
+        core.DataSpecs:
+            Minimal `mode='test_only'` dataset specifications.
+    '''
+    counts, head_parent, head_parent_cls = _extract_head_topology(
+        prepared_schema
+    )
+    band_map = {
+        str(k): int(v) for k, v in prepared_schema['image_band_mapping'].items()
+    }
+    no_dom: core.Domains.Dom = {'ids_domain': None, 'vec_domain': None}
+    return core.DataSpecs(
+        name=name,
+        mode='test_only',
+        meta=core.Meta(
+            blk_bytes=0,
+            test_blks_grid=(0, 0),
+            label_color_map=None,
+            image_specs=core.Meta.Image(
+                height_width=int(height_width or patch_size),
+                array_key=str(prepared_schema.get('image_array_key', 'image')),
+                band_map=band_map,
+            ),
+            label_specs=core.Meta.Label(
+                ignore_index=255,
+                array_key=str(prepared_schema.get('label_array_key', 'label')),
+            ),
+        ),
+        heads=core.Heads(
+            class_counts=counts,
+            logits_adjust={h: [0.0] * len(v) for h, v in counts.items()},
+            head_parent=head_parent,
+            head_parent_cls=head_parent_cls,
+        ),
+        splits=core.Splits(train={}, val={}, test={}),
+        domains=core.Domains(
+            train=dict(no_dom),  # type: ignore[arg-type]
+            val=dict(no_dom),    # type: ignore[arg-type]
+            test=dict(no_dom),   # type: ignore[arg-type]
+            ids_num=int(domain_ids_num),
+            vec_dim=int(domain_vec_dim),
+        ),
+    )
+
+
 # ----- private helpers
 def _resolve_ingestion_schema(
     prepared_schema: geo_core.PreparedSchema,
@@ -234,40 +311,65 @@ def __calc_test_grid(
     return col, row
 
 
+def _extract_head_topology(
+    prepared_schema: typing.Mapping[str, typing.Any],
+) -> tuple[
+    dict[str, list[int]],
+    dict[str, str | None],
+    dict[str, int | None],
+]:
+    '''Extract ordered class counts and parent hierarchy from schema.'''
+    raw_counts = prepared_schema['label_stats']
+    heads_schema = prepared_schema.get('heads', {})
+    head_order = heads_schema.get('head_names')
+    if head_order:
+        counts = {
+            str(k): [int(c) for c in raw_counts[k]]
+            for k in head_order
+            if k in raw_counts
+        }
+        for k, v in raw_counts.items():
+            if str(k) not in counts and k != 'original':
+                counts[str(k)] = [int(c) for c in v]
+    else:
+        counts = {
+            str(k): [int(c) for c in v]
+            for k, v in raw_counts.items()
+            if k != 'original'
+        }
+
+    parent_map = heads_schema.get('head_parent', {})
+    parent_cls_map = heads_schema.get('head_parent_cls', {})
+    head_parent = {
+        k: (str(parent_map[k]) if parent_map.get(k) is not None else None)
+        for k in counts
+    }
+    head_parent_cls = {
+        k: (
+            int(parent_cls_map[k])
+            if parent_cls_map.get(k) is not None
+            else None
+        )
+        for k in counts
+    }
+    return counts, head_parent, head_parent_cls
+
+
 def _get_heads(
     data_schema: geo_core.DataSchema,
     prepared_schema: geo_core.PreparedSchema,
     knowledge_paths: artifacts.KnowledgePaths | None = None
 ) -> core.Heads:
     '''Populate core.Heads dataclass from schema dictionary.'''
-    raw_counts: dict[str, list[int]] = prepared_schema['label_stats']
-    heads_schema = prepared_schema.get('heads', {})
-    head_order = heads_schema.get('head_names')
-    if head_order:
-        counts = {k: raw_counts[k] for k in head_order if k in raw_counts}
-        for k, v in raw_counts.items():
-            if k not in counts and k != 'original':
-                counts[k] = v
-    else:
-        counts = {k: v for k, v in raw_counts.items() if k != 'original'}
+    counts, head_parent, head_parent_cls = _extract_head_topology(
+        prepared_schema
+    )
     taxonomy, sim_matrices = knowledge.resolve_head_knowledge(
         counts,
         data_schema['labels'].get('label_taxonomy', {}),
         data_schema['labels'].get('label_class_names', {}),
         knowledge_paths.root if knowledge_paths is not None else None,
     )
-
-    head_parent: dict[str, str | None]
-    head_parent_cls: dict[str, int | None]
-    if 'heads' in prepared_schema:
-        heads_schema = prepared_schema['heads']
-        parent_map = heads_schema['head_parent']
-        parent_cls_map = heads_schema['head_parent_cls']
-        head_parent = {k: parent_map.get(k) for k in counts}
-        head_parent_cls = {k: parent_cls_map.get(k) for k in counts}
-    else:
-        head_parent = {k: None for k in counts}
-        head_parent_cls = {k: None for k in counts}
 
     return core.Heads(
         class_counts=counts,

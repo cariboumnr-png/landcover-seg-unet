@@ -467,3 +467,317 @@ def test_warp_vrt_gtiff_and_resampling(dummy_geotiff_factory, tmp_path):
         assert dst.crs == dst_crs and dst.profile.get('compress') == 'deflate'
         assert dst.tags().get('source') == 'sentinel2'
         assert dst.descriptions[:2] == ('blue', 'green')
+
+
+# ----- normalization, tiled window streaming & GeoTIFF writer tests
+def test_normalize_image_window_contract():
+    '''
+    Given: A 3D image array, boolean validity mask, and band stats.
+    When: Calling `normalize_image_window` across valid and invalid inputs.
+    Then: Scale bands identically, fill invalid as 0.0, guard zero std.
+    '''
+    raw = numpy.array(
+        [
+            [[10.0, 20.0], [30.0, 999.0]],
+            [[5.0, 5.0], [5.0, 999.0]],
+        ],
+        dtype=numpy.float32,
+    )
+    mask = numpy.array([[True, True], [True, False]], dtype=bool)
+    stats = {
+        'band_0': {'current_mean': 20.0, 'std': 10.0},
+        'band_1': {'current_mean': 5.0, 'std': 0.0},
+    }
+    norm = rasters.normalize_image_window(raw, mask, stats)
+    assert norm.dtype == numpy.float32
+    numpy.testing.assert_allclose(norm[0], [[-1.0, 0.0], [1.0, 0.0]])
+    numpy.testing.assert_allclose(norm[1], [[0.0, 0.0], [0.0, 0.0]])
+
+    named = rasters.normalize_image_window(
+        raw[:1],
+        mask,
+        {'nir': {'current_mean': 20.0, 'std': 5.0}},
+        band_keys=['nir'],
+    )
+    numpy.testing.assert_allclose(named[0], [[-2.0, 0.0], [2.0, 0.0]])
+
+    with pytest.raises(ValueError, match='3D image array'):
+        rasters.normalize_image_window(raw[0], mask, stats)
+    with pytest.raises(ValueError, match='valid_mask shape'):
+        rasters.normalize_image_window(raw, mask[:1], stats)
+    with pytest.raises(ValueError, match='band_keys'):
+        rasters.normalize_image_window(raw, mask, stats, band_keys=['only_one'])
+    with pytest.raises(KeyError, match='band_1'):
+        rasters.normalize_image_window(raw, mask, {'band_0': stats['band_0']})
+
+
+def test_resolve_band_indices_and_iter_tiled_windows(
+    dummy_geotiff_factory,
+):
+    '''
+    Given: Named and unlabeled rasters with nodata and an aligned mask.
+    When: Resolving band indices and streaming `iter_tiled_windows`.
+    Then: Reorder bands, cover edges cleanly, and mask invalid pixels.
+    '''
+    img_fp = dummy_geotiff_factory(
+        filename='tile_src.tif',
+        width=20,
+        height=18,
+        bands=2,
+        crs='EPSG:32617',
+        dtype=numpy.float32,
+        nodata=-9999.0,
+        descriptions=('red', 'nir'),
+    )
+    with rasterio.open(img_fp, 'r+') as dst:
+        arr = numpy.full((2, 18, 20), 10.0, dtype=numpy.float32)
+        arr[1] = 30.0
+        arr[:, 0, 0] = -9999.0
+        dst.write(arr)
+
+    mask_fp = dummy_geotiff_factory(
+        filename='tile_mask.tif',
+        width=20,
+        height=18,
+        bands=1,
+        crs='EPSG:32617',
+        dtype=numpy.uint8,
+    )
+    with rasterio.open(mask_fp, 'r+') as dst:
+        m = numpy.ones((1, 18, 20), dtype=numpy.uint8)
+        m[0, 1, 1] = 0
+        dst.write(m)
+
+    info = rasters.get_info(img_fp)
+    assert rasters.resolve_band_indices(info, band_map={'nir': 0, 'red': 1}) == [
+        2,
+        1,
+    ]
+    with pytest.raises(ValueError, match='missing required bands'):
+        rasters.resolve_band_indices(info, band_map={'swir': 0})
+    with pytest.raises(ValueError, match='does not match model band_map'):
+        rasters.resolve_band_indices(
+            info,
+            band_map={'nir': 0, 'red': 1},
+            band_order=['red'],
+        )
+
+    stats = {
+        'band_0': {'current_mean': 20.0, 'std': 10.0},
+        'band_1': {'current_mean': 10.0, 'std': 10.0},
+    }
+    windows = list(
+        rasters.iter_tiled_windows(
+            img_fp,
+            patch_size=12,
+            overlap=4,
+            valid_mask_path=mask_fp,
+            band_map={'nir': 0, 'red': 1},
+            band_stats=stats,
+        )
+    )
+    assert [(w.row_off, w.col_off) for w in windows] == [
+        (0, 0),
+        (0, 8),
+        (6, 0),
+        (6, 8),
+    ]
+    first = windows[0]
+    assert first.patch.shape == (2, 12, 12)
+    assert bool(first.valid_mask[0, 0]) is False
+    assert bool(first.valid_mask[1, 1]) is False
+    assert bool(first.valid_mask[2, 2]) is True
+    numpy.testing.assert_allclose(first.patch[0, 2, 2], 1.0)
+    numpy.testing.assert_allclose(first.patch[1, 2, 2], 0.0)
+    numpy.testing.assert_allclose(first.patch[:, 0, 0], [0.0, 0.0])
+
+    # small raster (< patch_size) edge-pads cleanly
+    small_fp = dummy_geotiff_factory(
+        filename='small_src.tif',
+        width=10,
+        height=8,
+        bands=2,
+        crs='EPSG:32617',
+        dtype=numpy.float32,
+    )
+    small_wins = list(
+        rasters.iter_tiled_windows(
+            small_fp,
+            patch_size=16,
+            overlap=4,
+            band_map={'a': 0, 'b': 1},
+        )
+    )
+    assert len(small_wins) == 1
+    assert small_wins[0].valid_h == 8 and small_wins[0].valid_w == 10
+    assert small_wins[0].patch.shape == (2, 16, 16)
+
+    with pytest.raises(ValueError, match='overlap must satisfy'):
+        list(rasters.iter_tiled_windows(img_fp, patch_size=12, overlap=12))
+
+
+def test_tiled_geotiff_writer_scratch_and_metadata(tmp_path, monkeypatch):
+    '''
+    Given: A scratch directory and two horizontal prediction strips.
+    When: Writing strips through `TiledGeoTIFFWriter`.
+    Then: Publish tiled GeoTIFF preserving CRS, transform, nodata, tags.
+    '''
+    out_fp = tmp_path / 'out' / 'species_class.tif'
+    scratch_dpath = tmp_path / 'scratch'
+    crs = rasters.CRS.from_string('EPSG:32617')
+    tf = rasters.Affine(10.0, 0.0, 500000.0, 0.0, -10.0, 5000000.0)
+    top = numpy.full((10, 20), 1, dtype=numpy.uint8)
+    bot = numpy.full((8, 20), 2, dtype=numpy.uint8)
+    bot[0, 0] = 255
+
+    with rasters.TiledGeoTIFFWriter(
+        out_fp,
+        width=20,
+        height=18,
+        crs=crs,
+        transform=tf,
+        dtype='uint8',
+        nodata=255,
+        compress='deflate',
+        block_size=256,
+        scratch_dir=scratch_dpath,
+        tags={'model': 'unet'},
+        band_description='species',
+    ) as writer:
+        writer.write_strip(0, top)
+        writer.write_strip(10, bot)
+
+    assert out_fp.is_file()
+    assert not list(scratch_dpath.iterdir())
+    with rasterio.open(out_fp) as dst:
+        assert dst.width == 20 and dst.height == 18
+        assert dst.crs == crs and dst.transform == tf
+        assert dst.nodata == 255
+        assert dst.profile['tiled'] is True
+        assert dst.profile['compress'] == 'deflate'
+        assert dst.tags().get('model') == 'unet'
+        assert dst.descriptions == ('species',)
+        data = dst.read(1)
+    numpy.testing.assert_array_equal(data[:10], top)
+    numpy.testing.assert_array_equal(data[10:], bot)
+
+    writer_closed = rasters.TiledGeoTIFFWriter(
+        tmp_path / 'closed.tif',
+        width=20,
+        height=18,
+        crs=crs,
+        transform=tf,
+    )
+    with pytest.raises(RuntimeError, match='context manager'):
+        writer_closed.write_strip(0, top)
+
+    abort_fp = tmp_path / 'out' / 'aborted.tif'
+    with pytest.raises(RuntimeError, match='mid-stream'):
+        with rasters.TiledGeoTIFFWriter(
+            abort_fp,
+            width=20,
+            height=18,
+            crs=crs,
+            transform=tf,
+            scratch_dir=scratch_dpath,
+        ) as writer:
+            writer.write_strip(0, top)
+            raise RuntimeError('mid-stream')
+    assert not abort_fp.exists()
+    assert not list(scratch_dpath.iterdir())
+
+    def _boom_open(*_args, **_kwargs):
+        raise OSError('boom')
+
+    monkeypatch.setattr(rasterio, 'open', _boom_open)
+    fail_enter_fp = tmp_path / 'out' / 'fail_enter.tif'
+    with pytest.raises(OSError, match='boom'):
+        with rasters.TiledGeoTIFFWriter(
+            fail_enter_fp,
+            width=20,
+            height=18,
+            crs=crs,
+            transform=tf,
+            scratch_dir=scratch_dpath,
+        ):
+            pass
+    assert not fail_enter_fp.exists()
+    assert not list(scratch_dpath.iterdir())
+
+
+def test_alignment_mixed_dtype_tiling_and_overview(
+    dummy_geotiff_factory,
+    tmp_path,
+):
+    '''
+    Given: A mixed-dtype VRT with distinct per-band nodata sentinels.
+    When: Checking alignment, streaming windows, and reading an overview.
+    Then: Mask per-band nodata, handle mixed dtypes, and downsample cleanly.
+    '''
+    u16_fp = dummy_geotiff_factory(
+        filename='mix_u16.tif',
+        width=20,
+        height=16,
+        bands=1,
+        crs='EPSG:32617',
+        dtype=numpy.uint16,
+        nodata=0,
+        descriptions=('red',),
+        data_gen_func=lambda shape, _: numpy.full(shape, 10, numpy.uint16),
+    )
+    with rasterio.open(u16_fp, 'r+') as dst:
+        arr = dst.read(1)
+        arr[0, 0] = 0
+        dst.write(arr, 1)
+
+    f32_fp = dummy_geotiff_factory(
+        filename='mix_f32.tif',
+        width=20,
+        height=16,
+        bands=1,
+        crs='EPSG:32617',
+        dtype=numpy.float32,
+        nodata=-9999.0,
+        descriptions=('dem',),
+        data_gen_func=lambda shape, _: numpy.full(shape, 5.0, numpy.float32),
+    )
+    with rasterio.open(f32_fp, 'r+') as dst:
+        arr = dst.read(1)
+        arr[1, 1] = -9999.0
+        dst.write(arr, 1)
+
+    vrt_fp = tmp_path / 'mixed_predict.vrt'
+    rasters.stack_rasters([u16_fp, f32_fp], vrt_fp)
+    info = rasters.get_info(vrt_fp)
+    rasters.check_raster_alignment(info, rasters.get_info(u16_fp))
+
+    shifted = rasters.get_info(
+        dummy_geotiff_factory(
+            filename='shifted.tif',
+            width=20,
+            height=16,
+            bands=1,
+            crs='EPSG:32617',
+            transform=rasters.Affine(20.0, 0.0, 500010.0, 0.0, -20.0, 6000000.0),
+        )
+    )
+    with pytest.raises(ValueError, match='transform differs'):
+        rasters.check_raster_alignment(info, shifted, label='shifted')
+
+    wins = list(
+        rasters.iter_tiled_windows(
+            vrt_fp,
+            patch_size=16,
+            overlap=0,
+            band_map={'red': 0, 'dem': 1},
+        )
+    )
+    assert wins[0].patch.shape == (2, 16, 16)
+    assert bool(wins[0].valid_mask[0, 0]) is False
+    assert bool(wins[0].valid_mask[1, 1]) is False
+    assert bool(wins[0].valid_mask[2, 2]) is True
+
+    overview = rasters.read_overview(f32_fp, band=1, max_side=8)
+    assert overview.shape == (6, 8)
+    with pytest.raises(ValueError, match='max_side'):
+        rasters.read_overview(f32_fp, max_side=0)

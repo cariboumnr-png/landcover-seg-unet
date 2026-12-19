@@ -104,6 +104,7 @@ def _write_dummy_geotiff(
         transform=tf,
         dtype=resolved_dtype,
         nodata=kwargs.get('nodata', 0),
+        descriptions=kwargs.get('descriptions'),
     )
     rng = numpy.random.default_rng(0)
 

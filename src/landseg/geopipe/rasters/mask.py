@@ -26,11 +26,14 @@ This module provides utilities to generate a unified valid-pixel boolean
 mask across all bands of a raster.
 
 Public APIs:
+    - `compute_valid_mask`: Build 2D boolean valid mask from 3D array.
     - `unify_nodata_mask`: Create 1-band valid pixel mask across bands.
 '''
 
 # standard imports
+import math
 import pathlib
+import typing
 # third-party imports
 import numpy
 import rasterio
@@ -38,9 +41,47 @@ import rasterio.shutil
 import rasterio.vrt
 # local imports
 import landseg.artifacts as artifacts
+import landseg.geopipe.rasters.io as io
 
 
 # ----- public functions
+def compute_valid_mask(
+    array: numpy.ndarray,
+    nodatavals: typing.Sequence[float | int | None] | None = None,
+) -> numpy.ndarray:
+    '''
+    Compute a 2D boolean validity mask across all bands of a 3D array.
+
+    Marks pixels invalid when any band is non-finite (`NaN`/`+/-inf`)
+    or matches its corresponding per-band nodata sentinel.
+
+    Args:
+        array:
+            3D raster array of shape `(C, H, W)`.
+        nodatavals:
+            Optional per-band nodata values aligned with axis 0.
+
+    Returns:
+        numpy.ndarray:
+            2D boolean validity mask of shape `(H, W)`.
+
+    Raises:
+        ValueError:
+            If `array` is not 3D.
+    '''
+    if array.ndim != 3:
+        raise ValueError(
+            f'Expected 3D raster array (C, H, W), got shape {array.shape}'
+        )
+    valid = numpy.isfinite(array).all(axis=0)
+    if nodatavals is None:
+        return valid
+    for band_data, nodata_val in zip(array, nodatavals):
+        if nodata_val is not None and not math.isnan(float(nodata_val)):
+            valid &= band_data != nodata_val
+    return valid
+
+
 def unify_nodata_mask(
     input_path: pathlib.Path,
     output_mask_path: pathlib.Path,
@@ -91,8 +132,7 @@ def unify_nodata_mask(
             'compress': 'deflate',
         })
 
-        nodatavals = src.nodatavals or [None] * src.count
-        same_dtype = len(set(src.dtypes)) <= 1
+        nodatavals = src.nodatavals or (src.nodata,) * src.count
 
         with artifacts.stage_to_scratch(
             target_tif,
@@ -100,30 +140,11 @@ def unify_nodata_mask(
         ) as stage_f:
             with rasterio.open(stage_f, 'w', **meta) as dst:
                 for _, window in src.block_windows(1):
-                    win_h = int(window.height)
-                    win_w = int(window.width)
-                    mask_block = numpy.ones((win_h, win_w), dtype=numpy.uint8)
-
-                    if same_dtype:
-                        block_data = src.read(window=window)
-                        for b_idx in range(src.count):
-                            band_data = block_data[b_idx]
-                            nodata_val = nodatavals[b_idx]
-                            if nodata_val is not None:
-                                if numpy.isnan(nodata_val):
-                                    mask_block[numpy.isnan(band_data)] = 0
-                                else:
-                                    mask_block[band_data == nodata_val] = 0
-                    else:
-                        for b in range(1, src.count + 1):
-                            band_data = src.read(b, window=window)
-                            nodata_val = nodatavals[b - 1]
-                            if nodata_val is not None:
-                                if numpy.isnan(nodata_val):
-                                    mask_block[numpy.isnan(band_data)] = 0
-                                else:
-                                    mask_block[band_data == nodata_val] = 0
-
+                    block_data = io.read_window(src, window)
+                    mask_block = compute_valid_mask(
+                        block_data,
+                        nodatavals,
+                    ).astype(numpy.uint8)
                     dst.write(mask_block, 1, window=window)
 
         if is_vrt:

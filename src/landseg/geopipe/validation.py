@@ -33,6 +33,8 @@ Public APIs:
     - `validate_grid_specs`: Validate world grid definition inputs.
     - `validate_manifest_contract`: Validate dataset manifest entries.
     - `validate_pool_compatibility`: Validate grid/pool compatibility.
+    - `validate_prediction_input`: Validate prediction raster and mask.
+    - `validate_prediction_schema`: Validate prepared schema for predict.
     - `validate_prepare_semantics`: Validate prepare feature/head specs.
     - `validate_raster_alignment`: Validate raster and grid alignment.
 '''
@@ -49,6 +51,7 @@ import landseg.geopipe.grid as grid_mod
 import landseg.geopipe.harmonize as harmonize_mod
 import landseg.geopipe.ingest as ingest_mod
 import landseg.geopipe.prepare as prepare_mod
+import landseg.geopipe.rasters as rasters
 
 
 # ----- public functions
@@ -252,6 +255,113 @@ def validate_raster_alignment(
         'features': str(ingest_ctx.features),
         'labels': str(ingest_ctx.labels) if ingest_ctx.labels else None,
         'grid_id': ingest_ctx.grid.gid,
+    }
+
+
+def validate_prediction_input(
+    raster_path: pathlib.Path,
+    *,
+    valid_mask_path: pathlib.Path | None = None,
+    band_order: typing.Sequence[str] | None = None,
+) -> dict[str, typing.Any]:
+    '''
+    Validate prediction input raster, optional mask alignment, and bands.
+
+    Args:
+        raster_path:
+            Path to the target multi-band input raster.
+        valid_mask_path:
+            Optional path to an aligned single-band valid-pixel mask.
+        band_order:
+            Optional explicit ordered band names overriding schema.
+
+    Returns:
+        dict[str, typing.Any]:
+            Summary metadata containing path, shape, band count, CRS.
+
+    Raises:
+        FileNotFoundError:
+            If the input raster or optional mask file does not exist.
+        ValueError:
+            If CRS, shape, mask alignment, or band names are invalid.
+    '''
+    if not raster_path.is_file():
+        raise FileNotFoundError(f'Input raster not found: {raster_path}')
+    info = rasters.get_info(raster_path)
+    if info.crs is None:
+        raise ValueError('Input raster is missing a CRS')
+    if info.width <= 0 or info.height <= 0:
+        raise ValueError(
+            f'Input raster has invalid shape: {info.width}x{info.height}'
+        )
+    if valid_mask_path is not None:
+        if not valid_mask_path.is_file():
+            raise FileNotFoundError(
+                f'valid_mask raster not found: {valid_mask_path}'
+            )
+        mask_info = rasters.get_info(valid_mask_path)
+        rasters.check_raster_alignment(info, mask_info, label='valid_mask')
+    if band_order is not None:
+        rasters.resolve_band_indices(info, band_order=band_order)
+    return {
+        'input_raster': str(raster_path),
+        'width': info.width,
+        'height': info.height,
+        'count': info.count,
+        'crs': str(info.crs),
+    }
+
+
+def validate_prediction_schema(
+    schema_fpath: pathlib.Path,
+    *,
+    input_raster: pathlib.Path | None = None,
+    band_order: typing.Sequence[str] | None = None,
+) -> dict[str, typing.Any]:
+    '''
+    Validate prepared schema stats and optional raster band matching.
+
+    Args:
+        schema_fpath:
+            Path to the prepared dataset `schema.json` file.
+        input_raster:
+            Optional input raster path checked against schema band map.
+        band_order:
+            Optional explicit ordered band names overriding schema.
+
+    Returns:
+        dict[str, typing.Any]:
+            Summary metadata containing schema path and band count.
+
+    Raises:
+        FileNotFoundError:
+            If `schema_fpath` does not exist on disk.
+        ValueError:
+            If required schema sections or raster bands are invalid.
+    '''
+    if not schema_fpath.is_file():
+        raise FileNotFoundError(
+            f'Prepared schema file not found: {schema_fpath}'
+        )
+    payload = artifacts.Controller[dict[str, typing.Any]](schema_fpath).fetch()
+    if not isinstance(payload, dict):
+        raise ValueError(f'Prepared schema {schema_fpath} must be a JSON object')
+    for key in ('image_stats', 'image_band_mapping', 'label_stats'):
+        val = payload.get(key)
+        if not isinstance(val, dict) or not val:
+            raise ValueError(
+                f'Prepared schema {schema_fpath} is missing non-empty {key}'
+            )
+    if input_raster is not None and input_raster.is_file():
+        info = rasters.get_info(input_raster)
+        rasters.resolve_band_indices(
+            info,
+            band_map=payload['image_band_mapping'],
+            band_order=band_order,
+        )
+    return {
+        'schema_fpath': str(schema_fpath),
+        'num_bands': len(payload['image_band_mapping']),
     }
 
 

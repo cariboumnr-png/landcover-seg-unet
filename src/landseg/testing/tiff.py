@@ -52,6 +52,7 @@ class TIFFConfig:
     transform: rasterio.transform.Affine
     dtype: typing.Any
     nodata: int | float
+    descriptions: tuple[str, ...] | None = None
 
 
 # ----- public function
@@ -89,6 +90,8 @@ def create_dummy_geotiff(
         for b in range(1, config.bands + 1):
             band_data = data_gen_func(config.shape, b)
             dst.write(band_data, b)
+            if config.descriptions and b <= len(config.descriptions):
+                dst.set_band_description(b, config.descriptions[b - 1])
 
 
 def gen_image_data(shape: tuple[int, int], band_idx: int) -> numpy.ndarray:

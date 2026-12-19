@@ -29,6 +29,7 @@ bounds checking and reflection padding.
 Public APIs:
     - `DatasetInfo`: Metadata container for raster dataset properties.
     - `get_info`: Extract comprehensive metadata container for a raster.
+    - `read_overview`: Read downsampled single-band overview array.
     - `read_raster`: Context manager opening a single raster dataset.
     - `read_rasters`: Context manager opening multiple raster datasets.
     - `read_window`: Read windowed raster array with optional padding.
@@ -45,6 +46,7 @@ import numpy.typing
 import rasterio
 import rasterio.coords
 import rasterio.crs
+import rasterio.enums
 import rasterio.transform
 # local imports
 import landseg.geopipe.rasters._types as t
@@ -161,6 +163,47 @@ def read_rasters(
                 opened_rasters.append(None)
 
         yield tuple(opened_rasters)
+
+
+def read_overview(
+    path: str | pathlib.Path,
+    *,
+    band: int = 1,
+    max_side: int = 1024,
+    resampling: t.Resampling = rasterio.enums.Resampling.nearest,
+) -> numpy.ndarray:
+    '''
+    Read a single raster band downsampled to fit within `max_side`.
+
+    Args:
+        path:
+            Filesystem path to the input raster dataset.
+        band:
+            1-based band index to read (default `1`).
+        max_side:
+            Maximum output width or height in pixels (`>= 1`).
+        resampling:
+            Resampling algorithm applied during overview read.
+
+    Returns:
+        numpy.ndarray:
+            2D array downsampled while preserving aspect ratio.
+
+    Raises:
+        ValueError:
+            If `max_side < 1`.
+    '''
+    if max_side < 1:
+        raise ValueError(f'max_side must be >= 1, got {max_side}')
+    with read_raster(path) as src:
+        scale = min(1.0, max_side / max(src.width, src.height))
+        out_h = max(1, int(round(src.height * scale)))
+        out_w = max(1, int(round(src.width * scale)))
+        return src.read(
+            band,
+            out_shape=(out_h, out_w),
+            resampling=resampling,
+        )
 
 
 def read_window(

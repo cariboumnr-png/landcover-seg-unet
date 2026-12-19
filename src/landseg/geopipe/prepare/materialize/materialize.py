@@ -40,8 +40,8 @@ import landseg.artifacts as artifacts
 import landseg.geopipe.contracts.preparation as contracts
 import landseg.geopipe.core as geo_core
 import landseg.geopipe.prepare.dataset as dataset
+import landseg.geopipe.rasters as rasters
 import landseg.runtime as runtime
-from landseg.runtime import validator as val
 
 
 # ----- public functions
@@ -169,45 +169,12 @@ def _normalize_image(
     valid_mask: numpy.ndarray,
     global_stats: dict[str, contracts.ImageBandStats],
 ) -> numpy.ndarray:
-    '''Apply per-band normalization using global stats.'''
-    if raw_image_arr.ndim != 3:
-        raise ValueError(
-            f'Expected 3D image array [C, H, W], got shape '
-            f'{raw_image_arr.shape}'
-        )
-    if valid_mask.shape != raw_image_arr.shape[-2:]:
-        raise ValueError(
-            f'valid_mask shape {valid_mask.shape} does not match '
-            f'image spatial dimensions {raw_image_arr.shape[-2:]}'
-        )
-    val.require_mapping(global_stats)
-
-    # init data attribute, inherit dtype float32
-    image_normalized = numpy.empty_like(raw_image_arr)
-    num_channels = raw_image_arr.shape[0]
-
-    # normalize each band by explicit channel index lookup
-    for i in range(num_channels):
-        band_key = f'band_{i}'
-        if band_key not in global_stats:
-            raise KeyError(
-                f'Missing statistics for "{band_key}" in global_stats'
-            )
-        stats = val.require_mapping(global_stats[band_key])
-        g_mean = float(val.require_finite(stats['current_mean'], float))
-        raw_std = float(val.require_numeric_min(
-            stats['std'], 0.0, float, finite=True
-        ))
-        g_std = raw_std if raw_std > 0.0 else 1.0
-
-        # get image band and replace invalid pixels with global mean
-        img_band = raw_image_arr[i]
-        img_band = numpy.where(valid_mask, img_band, g_mean)
-        # normalize band
-        image_normalized[i] = (img_band - g_mean) / g_std
-
-    # return
-    return image_normalized
+    '''Apply per-band normalization using shared raster utility.'''
+    return rasters.normalize_image_window(
+        raw_image_arr,
+        valid_mask,
+        global_stats,
+    )
 
 
 def _reclassify_labels(
