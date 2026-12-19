@@ -79,6 +79,10 @@ def test_catalog_append_computes_metrics_and_matches_entry(tmp_path):
         'models': {'ch': 8},
         'session': {'device': 'cpu'},
     }
+    rep_paths, rep_rel, rep_ckpt = catalog.resolve_representative_run(entry)
+    assert rep_rel == '../../results/run_0002'
+    assert rep_paths.effective_run_folder == r43.effective_run_folder
+    assert rep_ckpt.is_file()
 
     match = catalog.find_matching_entry(
         spec_fingerprint='spec_fp_1',
