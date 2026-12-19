@@ -43,6 +43,7 @@ _ALL_COMMANDS = (
     'data-prepare',
     'diagnose-overfit',
     'model-evaluate',
+    'model-predict',
     'model-train',
     'study-analysis',
     'study-baseline',
@@ -453,6 +454,73 @@ def test_study_baseline_set_sweep_source_linkage(tmp_path):
     assert promo_cfg.study.baseline.source_sweep_study == 'quick_s1'
     assert promo_cfg.study.baseline.source_trial_number == 2
     assert promo_cfg.study.baseline.use_trial_schedule is True
+
+
+def test_model_predict_configurator_fluent_builder(tmp_path):
+    '''
+    Given: An experiment root directory and synthetic prediction inputs.
+    When: Chaining `ModelPredictConfigurator` setters and `preflight()`.
+    Then: Populate paths, tiling, output flags, and validate cleanly.
+    '''
+    exp_root = tmp_path / 'exp'
+    exp_root.mkdir()
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    raster_fp = tmp_path / 'scene.tif'
+    raster_fp.write_bytes(b'placeholder')
+    ckpt_fp = tmp_path / 'best.pt'
+    ckpt_fp.write_bytes(b'placeholder')
+
+    builder = (
+        api.ModelPredictConfigurator.from_experiment_root(exp_root)
+        .set_scratch(scratch)
+        .set_input(raster_fp, band_order=['red', 'green', 'blue'])
+        .set_model(
+            model_source='checkpoint',
+            checkpoint=ckpt_fp,
+            device='cpu',
+        )
+        .set_tiling(
+            patch_size=64,
+            overlap=16,
+            blend_mode='cosine',
+            batch_size=4,
+            use_amp=False,
+        )
+        .set_outputs(
+            heads=['landcover'],
+            class_index_offset=1,
+            export_confidence=True,
+            export_entropy=True,
+            export_preview=True,
+            compress='lzw',
+            nodata_value=255,
+        )
+    )
+    cfg = builder.running_root_config
+    pred = cfg.session.prediction
+    assert cfg.command == 'model-predict'
+    assert pred.output_dpath == str(exp_root / 'predictions')
+    assert pred.catalog_dpath == str(exp_root / 'artifacts' / 'catalog')
+    assert pred.input_raster == str(raster_fp)
+    assert pred.band_order == ['red', 'green', 'blue']
+    assert pred.model_source == 'checkpoint'
+    assert pred.checkpoint == str(ckpt_fp)
+    assert cfg.session.device == 'cpu'
+    assert (pred.patch_size, pred.overlap, pred.blend_mode) == (64, 16, 'cosine')
+    assert (pred.batch_size, pred.use_amp) == (4, False)
+    assert pred.heads == ['landcover']
+    assert pred.export_confidence and pred.export_entropy and pred.export_preview
+    assert pred.compress == 'lzw'
+
+    builder.set_device('cuda')
+    assert builder.cfg.session.device == 'cuda'
+    builder.set_device('cpu')
+    assert builder.cfg.session.device == 'cpu'
+
+    result = builder.preflight(strict=False)
+    assert result.target == 'model-predict'
+    assert not result.is_ready
 
 
 # ----- CLI smoke & resolver tests
