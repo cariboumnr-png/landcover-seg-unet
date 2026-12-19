@@ -31,6 +31,7 @@ Public APIs:
 
 # standard imports
 import pathlib
+import tempfile
 import typing
 # local imports
 import landseg.configs as configs
@@ -51,7 +52,8 @@ def run(root_config: configs.RootConfig) -> typing.Any:
         typing.Any:
             Result returned by the dispatched pipeline or workflow.
     '''
-    logger = runtime.Logger('api', './api.log')
+    log_fp = pathlib.Path(tempfile.gettempdir()) / 'api.log'
+    logger = runtime.Logger('api', log_fp)
     try:
         logger.info(f'Running command: {root_config.command}')
         return execution.execute_command(root_config)
@@ -61,6 +63,8 @@ def run(root_config: configs.RootConfig) -> typing.Any:
     except Exception:
         logger.exception('Unhandled exception occurred during API execution')
         raise
+    finally:
+        logger.close()
 
 
 def run_preflight(

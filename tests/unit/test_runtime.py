@@ -27,6 +27,7 @@ import pathlib
 import pickle
 import random
 import subprocess
+import tempfile
 import types
 # third-party imports
 import numpy
@@ -442,6 +443,37 @@ def test_logger_lifecycle_and_levels(tmp_path: pathlib.Path):
     assert 'skipped info' not in content
     assert 'ValueError: boom' in content
     assert '********' in content
+
+
+def test_logger_default_path_avoids_cwd_pollution(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: A clean working directory and no explicit `log_file`.
+    When: Constructing console-only and default file `Logger` instances.
+    Then: Route defaults to system tempdir and do not create `logs/`.
+    '''
+    monkeypatch.chdir(tmp_path)
+    expected_fp = pathlib.Path(tempfile.gettempdir()) / 'proj.log'
+
+    console_only = runtime.Logger(
+        name='test_no_file_log_cwd',
+        console_lvl=None,
+        enable_file_log=False,
+    )
+    assert console_only.log_file == expected_fp
+    assert not (tmp_path / 'logs').exists()
+    console_only.close()
+
+    default_file = runtime.Logger(
+        name='test_default_file_log_cwd',
+        console_lvl=None,
+        enable_file_log=True,
+    )
+    assert default_file.log_file == expected_fp
+    assert not (tmp_path / 'logs').exists()
+    default_file.close()
 
 
 # ----- primitive validators

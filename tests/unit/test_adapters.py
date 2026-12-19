@@ -72,6 +72,7 @@ def test_api_run_delegates_and_propagates_errors(tmp_path, monkeypatch):
     )
     assert api.run(cfg) == {'status': 'SUCCESS'}
     assert seen == [cfg]
+    assert not (tmp_path / 'api.log').exists()
 
     def _interrupt(_root):
         raise KeyboardInterrupt()
@@ -86,6 +87,7 @@ def test_api_run_delegates_and_propagates_errors(tmp_path, monkeypatch):
     monkeypatch.setattr(execution, 'execute_command', _boom)
     with pytest.raises(RuntimeError, match='Pipeline failed'):
         api.run(cfg)
+    assert not (tmp_path / 'api.log').exists()
 
 
 def test_api_run_intake_and_experiment_set_commands(tmp_path, monkeypatch):
