@@ -145,6 +145,8 @@ class RootConfig(base.BaseConfigSection):
                 case 'model-evaluate':
                     self.models.validate()
                     self.session.validate(mode='evaluate')
+                case 'model-predict':
+                    self.session.validate(mode='predict')
                 case 'study-sweep':
                     self.models.validate()
                     self.session.validate(mode='train')

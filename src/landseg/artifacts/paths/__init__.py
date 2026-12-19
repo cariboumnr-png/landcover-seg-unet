@@ -30,7 +30,9 @@ Public APIs:
     - `HarmonizationPaths`: Paths for harmonization ETL artifacts.
     - `IngestionPaths`: Paths for data ingestion artifacts.
     - `KnowledgePaths`: Paths for knowledge base embeddings/profiles.
+    - `PREDICTION_RECORD_SCHEMA_ID`: Schema ID for prediction records.
     - `PipelineArtifactsPaths`: Base paths dataclass for pipeline runs.
+    - `PredictionPaths`: Path manager for `run_XXXX` prediction outputs.
     - `PreparationPaths`: Paths for prepared datasets and split runs.
     - `RunScopedArtifactPaths`: Base handle for `run_XXXX` stages.
     - `SessionPaths`: Paths for training and evaluation session runs.
@@ -50,7 +52,9 @@ __all__ = [
     'HarmonizationPaths',
     'IngestionPaths',
     'KnowledgePaths',
+    'PREDICTION_RECORD_SCHEMA_ID',
     'PipelineArtifactsPaths',
+    'PredictionPaths',
     'PreparationPaths',
     'RunScopedArtifactPaths',
     'SessionPaths',
@@ -71,6 +75,10 @@ if typing.TYPE_CHECKING:
     from .data_ingestion import IngestionPaths
     from .data_preparation import PreparationPaths
     from .knowledge import KnowledgePaths
+    from .prediction import (
+        PREDICTION_RECORD_SCHEMA_ID,
+        PredictionPaths,
+    )
     from .root import ArtifactPaths
     from .session import (
         SessionPaths,
@@ -90,6 +98,10 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.data_ingestion': ['IngestionPaths'],
     '.data_preparation': ['PreparationPaths'],
     '.knowledge': ['KnowledgePaths'],
+    '.prediction': [
+        'PREDICTION_RECORD_SCHEMA_ID',
+        'PredictionPaths',
+    ],
     '.root': ['ArtifactPaths'],
     '.session': [
         'SessionPaths',

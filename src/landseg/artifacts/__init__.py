@@ -35,7 +35,9 @@ Public APIs:
     - `IngestionPaths`: Ingestion artifact directory paths.
     - `KnowledgePaths`: Knowledge artifact directory paths.
     - `LifecyclePolicy`: Artifact lifecycle retention policy.
+    - `PREDICTION_RECORD_SCHEMA_ID`: Schema ID for prediction records.
     - `PipelineArtifactsPaths`: Base paths dataclass for pipeline runs.
+    - `PredictionPaths`: Path manager for `run_XXXX` prediction outputs.
     - `PreparationPaths`: Preparation artifact directory paths.
     - `RunScopedArtifactPaths`: Base handle for `run_XXXX` stages.
     - `SessionPaths`: Session artifact directory paths.
@@ -68,7 +70,9 @@ __all__ = [
     'IngestionPaths',
     'KnowledgePaths',
     'LifecyclePolicy',
+    'PREDICTION_RECORD_SCHEMA_ID',
     'PipelineArtifactsPaths',
+    'PredictionPaths',
     'PreparationPaths',
     'RunScopedArtifactPaths',
     'SessionPaths',
@@ -108,7 +112,9 @@ if typing.TYPE_CHECKING:
         HarmonizationPaths,
         IngestionPaths,
         KnowledgePaths,
+        PREDICTION_RECORD_SCHEMA_ID,
         PipelineArtifactsPaths,
+        PredictionPaths,
         PreparationPaths,
         RunScopedArtifactPaths,
         SessionPaths,
@@ -146,7 +152,9 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'HarmonizationPaths',
         'IngestionPaths',
         'KnowledgePaths',
+        'PREDICTION_RECORD_SCHEMA_ID',
         'PipelineArtifactsPaths',
+        'PredictionPaths',
         'PreparationPaths',
         'RunScopedArtifactPaths',
         'SessionPaths',

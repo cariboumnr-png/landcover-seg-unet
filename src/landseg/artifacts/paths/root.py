@@ -52,6 +52,7 @@ _DEFAULT_STAGES: tuple[str, ...] = (
 _KNOWN_STAGES: frozenset[str] = frozenset({
     *_DEFAULT_STAGES,
     'catalog',
+    'predictions',
     'sweeps',
 })
 
@@ -68,6 +69,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
     session_root: pathlib.Path | None = None
     knowledge_root: pathlib.Path | None = None
     catalog_root: pathlib.Path | None = None
+    predictions_root: pathlib.Path | None = None
     sweeps_root: pathlib.Path | None = None
 
     def __post_init__(self):
@@ -80,6 +82,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
             'session_root',
             'knowledge_root',
             'catalog_root',
+            'predictions_root',
             'sweeps_root',
         ):
             val = getattr(self, field_name)
@@ -118,6 +121,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
         catalog_dpath = (
             config.study.baseline.catalog_dpath
             or config.study.sweep.catalog_dpath
+            or config.session.prediction.catalog_dpath
         )
         sweeps_dpath = (
             config.study.sweep.sweeps_dpath
@@ -132,6 +136,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
             session_root=_to_path(config.session.output_dpath),
             knowledge_root=_to_path(config.execution.knowledge_dir),
             catalog_root=_to_path(catalog_dpath),
+            predictions_root=_to_path(config.session.prediction.output_dpath),
             sweeps_root=_to_path(sweeps_dpath),
         )
 
@@ -145,6 +150,17 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
             'study.baseline.catalog_dpath',
         )
         return paths.CatalogPaths(r)
+
+    @property
+    def predictions(self) -> paths.PredictionPaths:
+        '''Return path manager for tiled raster prediction artifacts.'''
+        r = _stage_root(
+            self.predictions_root,
+            self.root,
+            pathlib.Path('predictions'),
+            'session.prediction.output_dpath',
+        )
+        return paths.PredictionPaths(root=r)
 
     @property
     def sweeps(self) -> paths.SweepPaths:

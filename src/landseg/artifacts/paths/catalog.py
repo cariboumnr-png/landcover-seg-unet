@@ -27,6 +27,7 @@ import pathlib
 import typing
 # local imports
 import landseg.artifacts.controller as controller
+import landseg.artifacts.paths.base as base
 
 
 # ----- `CatalogPaths` definition
@@ -64,17 +65,7 @@ class CatalogPaths:
             controller.ArtifactError:
                 If `entry_id` is empty or contains path separators.
         '''
-        if (
-            not isinstance(entry_id, str)
-            or not entry_id.strip()
-            or entry_id.startswith('_')
-            or '/' in entry_id
-            or '\\' in entry_id
-            or '..' in entry_id
-        ):
-            raise controller.ArtifactError(
-                f'Invalid catalog entry identifier: {entry_id!r}'
-            )
+        base.validate_path_token(entry_id, label='catalog entry identifier')
         return self.entries_dir / f'{entry_id}.json'
 
     def list_entries(self) -> list[pathlib.Path]:

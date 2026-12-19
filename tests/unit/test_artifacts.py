@@ -55,6 +55,7 @@ def test_artifact_paths_hierarchy_overrides_and_from_config(tmp_path):
     assert art.data_ingestion.root == exp / 'artifacts' / 'ingested_data'
     assert art.data_preparation.root == exp / 'artifacts' / 'prepared_data'
     assert art.session.root == exp / 'results'
+    assert art.predictions.root == exp / 'predictions'
     assert art.catalog.root == exp / 'artifacts' / 'catalog'
     assert art.sweeps.root == exp / 'artifacts' / 'sweeps'
     assert not exp.exists()
@@ -74,9 +75,11 @@ def test_artifact_paths_hierarchy_overrides_and_from_config(tmp_path):
     cfg.execution.exp_root = str(exp)
     cfg.study.sweep.sweeps_dpath = str(tmp_path / 'custom_sweeps')
     cfg.study.sweep.catalog_dpath = str(tmp_path / 'custom_catalog')
+    cfg.session.prediction.output_dpath = str(tmp_path / 'custom_preds')
     from_cfg = artifacts.ArtifactPaths.from_config(cfg)
     assert from_cfg.sweeps.root == tmp_path / 'custom_sweeps'
     assert from_cfg.catalog.root == tmp_path / 'custom_catalog'
+    assert from_cfg.predictions.root == tmp_path / 'custom_preds'
 
 
 def test_harmonization_and_ingestion_run_handles(tmp_path):
@@ -200,6 +203,32 @@ def test_knowledge_catalog_and_sweep_paths(tmp_path):
             match='Invalid sweep study',
         ):
             swp.summary(bad_name)
+
+    pred = artifacts.PredictionPaths.allocate_run(
+        tmp_path / 'preds'
+    ).init_pipeline_folders()
+    assert pred.run_id == 'run_0001'
+    assert pred.record == pred.effective_run_folder / 'prediction_record.json'
+    assert pred.log_file == pred.effective_run_folder / 'predict.log'
+    assert pred.class_map('species') == (
+        pred.effective_run_folder / 'species_class.tif'
+    )
+    assert pred.confidence_map('species') == (
+        pred.effective_run_folder / 'species_confidence.tif'
+    )
+    assert pred.entropy_map('species') == (
+        pred.effective_run_folder / 'species_entropy.tif'
+    )
+    assert pred.preview_plot('species') == (
+        pred.previews / 'species_preview.png'
+    )
+    assert artifacts.PREDICTION_RECORD_SCHEMA_ID == 'prediction_record/v0.1.0'
+    for bad_head in ('', '   ', '_hidden', '../up', 'a/b', 'a\\b'):
+        with pytest.raises(
+            artifacts.ArtifactError,
+            match='Invalid prediction head',
+        ):
+            pred.class_map(bad_head)
 
 
 # ----- lifecycle policy and controller

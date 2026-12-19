@@ -3,6 +3,7 @@ defaults:
   - dataloader: default
   - engine: default
   - orchestration: default
+  - prediction: default
 
 mode: continuous # continuous | curriculum
 output_dpath: ./results
