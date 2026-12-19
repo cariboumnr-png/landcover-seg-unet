@@ -1,6 +1,6 @@
 ## Structure actuelle du projet
 
-Dernière mise à jour: 2026-12-15
+Dernière mise à jour: 2026-12-19
 
 Ce document resume l'organisation actuelle du depot et la responsabilite
 principale de chaque zone. Il privilegie les frontieres utiles pour ajouter ou
@@ -37,7 +37,8 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- 01_data_preparation.ipynb Démo de préparation des données de session (schémas et partitions)
 |   |-- 02_model_train.ipynb      Démo d'entraînement de modèle de bout en bout
 |   |-- 03_study_baseline.ipynb   Démo d'étude de référence reproductible multi-graines et catalogue
-|   `-- 03_study_sweep.ipynb      Démo de sweep hyperparamétrique Optuna
+|   |-- 03_study_sweep.ipynb      Démo de sweep hyperparamétrique Optuna
+|   `-- 04_model_predict.ipynb    Démo de prédiction GeoTIFF géospatiale tuilée
 |
 |-- src/landseg/                  Package Python installable
 |   |-- adapters/                 Surfaces d'entree externes
@@ -66,6 +67,7 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- diagnose_overfit.yaml     Recette de diagnostic de surapprentissage
 |   |-- end_to_end/               Recettes de workflows composites
 |   |-- model_evaluate.yaml       Recette d'évaluation
+|   |-- model_predict.yaml        Recette de prédiction GeoTIFF tuilée
 |   |-- model_train.yaml          Recette d'entraînement
 |   |-- study_analysis.yaml       Recette d'analyse d'étude
 |   |-- study_baseline.yaml       Recette d'étude de référence reproductible et catalogue
@@ -106,7 +108,7 @@ src/landseg/
 |   |-- checkpoint.py             Sauvegarde/chargement de checkpoints
 |   |-- controller.py             Resolve/build/rebuild selon les politiques
 |   |-- ledger.py                 Calcul d'empreintes et detection de collisions
-|   |-- paths/                    Poignees de chemins sans effets de bord et resolution de session
+|   |-- paths/                    Poignees de chemins sans effets de bord (`prediction.py`, resolution de session)
 |   |-- policy.py                 Regles de cycle de vie des artefacts
 |   `-- storage/                  Persistance d'archives séquentielles (npzio) et mise en scène locale (scratch)
 |
@@ -140,7 +142,8 @@ src/landseg/
 |   |   |-- data_ingest.py        Pipeline d'ingestion des données
 |   |   |-- data_prepare.py       Pipeline de préparation des données
 |   |   |-- model_train.py        Pipeline d'entrainement
-|   |   `-- model_evaluate.py     Pipeline d'evaluation
+|   |   |-- model_evaluate.py     Pipeline d'evaluation
+|   |   `-- model_predict.py      Pipeline de prédiction GeoTIFF tuilée
 |   |-- preflight/                Moteur de diagnostic d'exécution piloté par catalogue
 |   |   |-- checks/               Vérifications catégorisées (contrats, système de fichiers, matériel, registre, lignage, modèle, politique)
 |   |   |-- catalog.py            Registre déclaratif des suites par cible et ProbeSpec
@@ -186,9 +189,12 @@ src/landseg/
 |   |   |-- io.py                 read_raster, read_rasters, read_window, get_info
 |   |   |-- mask.py               Génération de masques de pixels valides
 |   |   |-- mosaic.py             Assemblage de mosaïques rasters virtuelles
+|   |   |-- normalize.py          Noyau partagé de normalisation z-score par bande
 |   |   |-- stack.py              Empilement multi-canaux de rasters
+|   |   |-- tiling.py             Lecture en fenêtres tuilées avec chevauchement
 |   |   |-- vrt.py                Écriture de rasters virtuels et analyse de balises VRT
-|   |   `-- warp.py               Reprojection, distorsion et transformations de limites
+|   |   |-- warp.py               Reprojection, distorsion et transformations de limites
+|   |   `-- writer.py             Écrivain BigTIFF tuilé mis en scène en scratch local
 |   |-- diagnostic.py             Constructeur diagnostique de DataSpecs sur bloc unique
 |   |-- factory.py                Factory des DataSpecs
 |   |-- stages.py                 Exécuteurs publics d'étapes ETL géospatiales
@@ -243,6 +249,7 @@ src/landseg/
 |   |   |-- run_record.py         Enveloppe immuable d'identité et de statut terminal de session
 |   |   `-- runner/               Runners continuous et curriculum
 |   |-- factory.py                Factory de session
+|   |-- inference/                Moteur d'inférence tuilée avec fusion par chevauchement
 |   |-- logger.py                 Logging propre a la session
 |   `-- preview.py                Inférence d'aperçu et sélection de bloc représentatif
 |

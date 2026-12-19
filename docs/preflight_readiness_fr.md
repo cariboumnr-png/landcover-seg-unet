@@ -2,7 +2,7 @@
 
 [English](./preflight_readiness.md) | [Français](./preflight_readiness_fr.md)
 
-Dernière mise à jour : 2026-10-24
+Dernière mise à jour : 2026-12-19
 
 ---
 
@@ -48,6 +48,7 @@ le terminal et générant des artefacts de rapport JSON structurés.
   - [5. data-prepare](#5-data-prepare)
   - [6. model-train](#6-model-train)
   - [7. model-evaluate](#7-model-evaluate)
+  - [7b. model-predict](#7b-model-predict)
   - [8. diagnose-overfit](#8-diagnose-overfit)
   - [9. all (Audit global du système)](#9-all-audit-global-du-système)
 - [Artefacts de rapport de validation](#artefacts-de-rapport-de-validation)
@@ -289,6 +290,21 @@ Valide le fichier de points de contrôle (checkpoint), l'architecture et la part
  STATUS: BLOCKED (1 errors, 1 warnings)
 ========================================================================================================================
 ```
+
+### 7b. `model-predict`
+
+Valide les droits d'écriture du répertoire de sortie des prédictions, la
+lisibilité/SCR/alignement du masque et des bandes du raster d'entrée, la source
+du modèle (`mlflow`, `baseline` ou `checkpoint`) avec les statistiques de
+normalisation requises, et l'état du matériel.
+
+- `prediction_output` (`Filesystem`) : Vérifie l'écriture sur `predictions.root`.
+- `prediction_input` (`Model`) : Vérifie `patch_size`/`overlap`, l'existence de
+  `input_raster`, le SCR, l'alignement optionnel de `valid_mask` et `band_order`.
+- `prediction_model` (`Model`) : Vérifie `mlflow_model_uri`, `baseline_entry_id`
+  (`BaselineCatalog` + checkpoint `.final` + `prepared_schema.json`), ou
+  `checkpoint` (+ `prepared_schema.json` avec `image_stats` et bandes).
+- `hardware` (`Hardware`) : Rapporte l'accélérateur disponible et la mémoire VRAM.
 
 ### 8. `diagnose-overfit`
 

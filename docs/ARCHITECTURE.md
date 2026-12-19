@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Last updated: 2026-12-15**
+**Last updated: 2026-12-19**
 
 `landseg` is a modular geospatial semantic segmentation platform for multi-spectral and multi-task land-cover mapping. The system separates spatial data engineering, neural architecture assembly, training/evaluation execution, experiment artifact lifecycle, and user-facing entry points into strictly bounded first-class packages.
 
@@ -106,7 +106,8 @@ Packages are organized into five strict dependency tiers. Dependencies flow **do
          ├──► 4. geopipe.prepare    ──► Partitioned & Materialized Dataset
          ├──► 5. models.ModelFactory + session (Train) ──► Checkpoints + Metrics
          ├──► 6. session (Evaluate) ──► Evaluation Report
-         └──► 7. mlops (Registry)   ──► Versioned PyFunc Model Bundle
+         ├──► 7. mlops (Registry)   ──► Versioned PyFunc Model Bundle (v0.2.0)
+         └──► 8. model-predict      ──► Georeferenced GeoTIFFs + prediction_record/v0.1.0
                   │
                   ▼
      artifacts (Ledger & Paths) ────► Single-File Envelopes & Lineage Log
@@ -165,7 +166,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 - **Public Surface:** `landseg.artifacts` (`paths/*`, `controller`, `ledger`, `checkpoint`, `policy`, `storage/*`)
 - **Responsibility:** Governs canonical directory layouts, typed path resolution, atomic artifact persistence, checkpoint selection, and experiment provenance.
 - **Expected Behavior:**
-  - Resolves deterministic, typed path handles for every stage (`world_grid`, `data_harmonization`, `data_ingestion`, `data_preparation`, `session`, `knowledge`, `catalog`, `sweep`) across both primary and auxiliary experiment roots.
+  - Resolves deterministic, typed path handles for every stage (`world_grid`, `data_harmonization`, `data_ingestion`, `data_preparation`, `session`, `predictions`, `knowledge`, `catalog`, `sweep`) across both primary and auxiliary experiment roots.
   - Writes stage outputs atomically via temporary scratch staging and single-file artifact envelopes (`npzio`, `scratch`), ensuring interrupted runs never leave partial artifacts marked complete.
   - Records stage lineage in the experiment ledger, enforces retention policies, and deterministically resolves best vs. final checkpoints for downstream evaluation or promotion.
 - **Boundary Wall:** Manages storage locations, envelopes, and provenance metadata without interpreting raster pixel semantics or training metrics.
@@ -189,7 +190,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 - **Responsibility:** Executes all spatial data engineering from raw multi-source rasters to normalized, partitioned, model-ready datasets.
 - **Subsystems & Expected Behavior:**
   - **`contracts` & `core`:** Enforces stage input/output contracts, `GridLayout` tile coordinate math, `DataBlock` spatial/channel invariants, `DomainTileMap` indexing, and `PreparedSchema` definitions.
-  - **`rasters`:** Provides pure spatial primitives (`geometry`, `mask`, `stack`, `warp`, `vrt`, `mosaic`) preserving CRS, affine transforms, nodata masks, and pixel alignment.
+  - **`rasters`:** Provides pure spatial primitives (`geometry`, `mask`, `normalize`, `stack`, `tiling`, `warp`, `vrt`, `mosaic`, `writer`) preserving CRS, affine transforms, nodata masks, and pixel alignment, including shared `normalize_image_window`, `iter_tiled_windows`, and scratch-staged `TiledGeoTIFFWriter`.
   - **`grid` & `harmonize`:** Constructs canonical world grids (`grid`) and normalizes/composites multi-band source rasters onto aligned target extents (`harmonize`).
   - **`ingest`:** Maps harmonized rasters into domain-indexed `DataBlock` envelopes (`blocks`, `domains`) and handles incremental batch ingestion and block collision lifecycles (`ADR-0059`).
   - **`prepare`:** Applies spatial AOI partitioning, filtering, hydration, scoring, and stratification (`partition`), computes dataset statistics, and materializes views/tensors (`materialize`, `dataset`) with dynamic in-memory semantics (`ADR-0057`).
@@ -211,12 +212,13 @@ Each first-class package below is defined by its **public surface**, **responsib
 
 ### 4.8 `session`: Training, Evaluation, and State Execution Engine
 
-- **Public Surface:** `landseg.session` (`contracts`, `data`, `engine`, `orchestration`)
+- **Public Surface:** `landseg.session` (`contracts`, `data`, `engine`, `inference`, `orchestration`)
 - **Responsibility:** Drives stateful model training, validation, and evaluation over prepared datasets with deterministic checkpointing and observer instrumentation.
 - **Subsystems & Expected Behavior:**
   - **`contracts`:** Defines phase schemas (`phases`), batch/dataset interfaces (`data`), and observer event hooks (`observer`).
   - **`data`:** Builds dataset views, collates multi-input/multi-head batches (`collate`), and infers RAM-aware split preload and block-level LRU caching strategies (`memory`).
   - **`engine`:** Executes forward/backward optimization steps, learning-rate schedules, multitask and ecological regularization losses (`ADR-0017`, `ADR-0043`, `ADR-0053`), and extended validation metrics (`ADR-0042`).
+  - **`inference`:** Provides strip-bounded overlap-blended tiled inference (`TiledInferenceEngine`, `StripPrediction`, `build_blend_window`) with device-aware AMP, `float32` logit accumulation, 1-based class offset defaults, and optional confidence/entropy maps without coupling `session` to `rasterio`.
   - **`orchestration`:** Exposes generator-based phase execution (`ADR-0028`), dispatches lifecycle events to callbacks/dashboards (`ADR-0031`, `ADR-0033`), and guarantees deterministic checkpoint save/resume state recovery.
 - **Boundary Wall:** Operates on `ModelProtocol` instances and prepared dataset views; never performs geospatial warping, preflight lineage checks, or MLOps registry promotion.
 
@@ -227,7 +229,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 - **Public Surface:** `landseg.mlops` (`pyfunc`, `registry`, `storage`)
 - **Responsibility:** Packages trained checkpoints with their data/schema contracts into portable inference artifacts and manages model registration and promotion.
 - **Expected Behavior:**
-  - Wraps a trained model checkpoint and its `core` schema into a self-contained `pyfunc` inference interface that validates inputs and formats predictions without requiring training-time session state.
+  - Wraps a trained model checkpoint and its `core` schema (optionally embedding `image_stats` and `class_names` in `pyfunc_model_meta/v0.2.0` while keeping `v0.1.0` readable) into a self-contained `pyfunc` inference interface and URI loader (`load_pyfunc_inference_bundle`) requiring no training-time session state.
   - Registers baseline and sweep-candidate models with full provenance metadata (`registry`), persists/loads model bundles across storage backends (`storage`), and resolves promoted model versions deterministically (`ADR-0071`, `ADR-0072`).
 - **Boundary Wall:** Packages and serves already-trained models. Never executes training epochs, spatial ETL, or hyperparameter sweeps.
 
@@ -239,7 +241,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 - **Responsibility:** Orchestrates single-stage pipelines and multi-stage workflows while enforcing preflight readiness and cache/lineage invariants.
 - **Expected Behavior:**
   - **`preflight`:** Evaluates contracts, filesystem permissions, hardware availability, ledger state, upstream lineage, model compatibility, and retention policies—emitting a structured readiness report and blocking execution on critical failures.
-  - **`executor` & `pipelines`:** Dispatches individual stages (`world_grid`, `data_harmonize`, `data_ingest`, `data_prepare`, `model_train`, `model_evaluate`), skips redundant work when valid cached artifacts match input signatures (`ADR-0048`), and halts cleanly on failure without marking incomplete outputs valid.
+  - **`executor` & `pipelines`:** Dispatches individual stages (`world_grid`, `data_harmonize`, `data_ingest`, `data_prepare`, `model_train`, `model_evaluate`, `model_predict`), skips redundant work when valid cached artifacts match input signatures (`ADR-0048`), and halts cleanly on failure without marking incomplete outputs valid.
   - **`workflows`:** Sequences multi-stage workflows (`e2e_intake`, `batch_ingest`, `diagnose_overfit`, `e2e_experiment`, `study_baseline`, `study_sweep`, `study_analysis`) and propagates structured results.
 - **Boundary Wall:** Coordinates *when* and *in what order* stages run. Delegates all spatial math to `geopipe`, model creation to `models`, and training loops to `session`.
 
@@ -250,7 +252,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 - **Public Surface:** `landseg.adapters` (`api`, `cli`)
 - **Responsibility:** Translates user-facing Python calls, notebook configurators, and CLI arguments into validated `configs` and `execution` invocations.
 - **Expected Behavior:**
-  - **`api`:** Provides typed configurators (`world_grid`, `data_harmonize`, `data_ingest`, `data_prepare`, `model_train`, `study_baseline`, `study_sweep`) that build valid `RootConfig` objects without exposing Hydra internals.
+  - **`api`:** Provides typed configurators (`world_grid`, `data_harmonize`, `data_ingest`, `data_prepare`, `model_train`, `model_predict`, `study_baseline`, `study_sweep`) that build valid `RootConfig` objects without exposing Hydra internals.
   - **`cli`:** Parses CLI flags, recipe profiles, and dotlist overrides (`resolver`) into the exact same validated config and `execution` pipeline path used by the Python API.
 - **Boundary Wall:** Thin outer translation layer only. Contains zero domain algorithms, zero direct artifact I/O, and zero duplicate validation logic.
 
@@ -334,4 +336,4 @@ tests/
 | **Geopipe ETL** | `ADR-0050`–`ADR-0051`, `ADR-0054`–`ADR-0057`, `ADR-0059`, `ADR-0062`, `ADR-0065` | Harmonization, canonical blocks, dynamic dataset semantics, incremental ingestion |
 | **Models & Losses** | `ADR-0015`, `ADR-0017`, `ADR-0040`–`ADR-0041`, `ADR-0043`, `ADR-0053` | Transformer bottlenecks, multi-head outputs, spectral/spatial/ecological losses |
 | **Session & Studies** | `ADR-0018`–`ADR-0028`, `ADR-0030`–`ADR-0036`, `ADR-0058`, `ADR-0071`–`ADR-0072` | Generator runner, observer callbacks, baseline & sweep studies |
-| **Execution & Quality** | `ADR-0048`–`ADR-0049`, `ADR-0060`, `ADR-0064`, `ADR-0066`, `ADR-0068`, `ADR-0073` | Explicit dependencies, preflight validation, cloud raster hardening, boundary-contract testing |
+| **Execution & Quality** | `ADR-0048`–`ADR-0049`, `ADR-0060`, `ADR-0064`, `ADR-0066`, `ADR-0068`, `ADR-0073`, `ADR-0074` | Explicit dependencies, preflight validation, cloud raster hardening, boundary-contract testing, tiled GeoTIFF inference |

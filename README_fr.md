@@ -36,6 +36,7 @@ Actuellement utilisable:
 - Construction de grilles, domaines, blocs de donnees, manifestes et
   datasets a partir d'artefacts
 - Commandes d'entrainement et d'evaluation autonome des modeles
+- Inference GeoTIFF tuilee avec chevauchement (`model-predict`, ADR-0074)
 - Diagnostics de surapprentissage pour valider la chaine de bout en bout
 - Moteur de validation d'aptitude avant vol
 - Chemins de code pour les adaptateurs TensorBoard et MLflow
@@ -138,7 +139,7 @@ python scripts/run.py command=default
 
 Les flux de travail sont pilotés par des recettes modulaires spécifiques aux
 tâches sous `configs/*.yaml` (telles que `world_grid.yaml`, `data_harmonize.yaml`,
-`data_ingest.yaml`, `data_prepare.yaml`, `model_train.yaml` et `end_to_end/`).
+`data_ingest.yaml`, `data_prepare.yaml`, `model_train.yaml`, `model_predict.yaml` et `end_to_end/`).
 Les recettes se résolvent directement dans l'arborescence de configuration Hydra
 structurée. Les utilisateurs peuvent spécifier une recette via `--recipe <chemin>`
 (ou `execution.recipe_fpath`).
@@ -219,6 +220,16 @@ Execute l'evaluation a partir des artefacts prepares et d'un checkpoint entraine
 
 ```bash
 landseg command=model-evaluate command.model_evaluate.checkpoint=path/to/checkpoint
+```
+
+### 5b. Prediction Geospatiale Tuilee
+
+Execute une inference tuilee avec chevauchement sur un GeoTIFF multi-bandes a
+partir d'un checkpoint, d'une entree du catalogue de reference ou d'un URI
+MLflow `pyfunc_model_meta/v0.2.0`.
+
+```bash
+landseg command=model-predict session.prediction.input_raster=path/to/scene.tif session.prediction.checkpoint=path/to/checkpoint
 ```
 
 ### 6. Diagnostic De Surapprentissage
@@ -331,6 +342,13 @@ d'apercus, les exports d'evaluation et les rapports de comparaison.
 ## Feuille De Route
 
 Recemment complete ou stabilise :
+
+- Pipeline d'inférence géospatiale tuilée et de prédiction raster ([ADR-0074](./docs/ADRs/ADR-0074-geospatial-tiled-inference-pipeline.md)) :
+  pipeline `model-predict`, `PredictionConfig`, `PredictionPaths`,
+  `normalize_image_window`, `iter_tiled_windows`, `TiledGeoTIFFWriter` mis en
+  scène en scratch local, `TiledInferenceEngine` borné par bandes,
+  `pyfunc_model_meta/v0.2.0`, `ModelPredictConfigurator` et
+  `notebooks/04_model_predict.ipynb`.
 
 - Refonte du système de tests par contrats de frontière ([ADR-0073](./docs/ADRs/ADR-0073-boundary-contract-test-system-overhaul.md)) :
   suites à deux couches orientées contrats, gardes AST des niveaux de

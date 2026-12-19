@@ -1,6 +1,6 @@
 ## Current Project Structure
 
-Last updated: 2026-12-15
+Last updated: 2026-12-19
 
 This document summarizes the repository's current package layout and the main
 responsibility of each area. It favors the working boundaries that matter when
@@ -37,7 +37,8 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- 01_data_preparation.ipynb Session data preparation (schemes & splits) demo
 |   |-- 02_model_train.ipynb      End-to-end model training demo
 |   |-- 03_study_baseline.ipynb   Reproducible multi-seed baseline study & catalog demo
-|   `-- 03_study_sweep.ipynb      Optuna hyperparameter sweep demo
+|   |-- 03_study_sweep.ipynb      Optuna hyperparameter sweep demo
+|   `-- 04_model_predict.ipynb    Tiled geospatial GeoTIFF prediction demo
 |
 |-- src/landseg/                  Installable Python package
 |   |-- adapters/                 External entry surfaces
@@ -66,6 +67,7 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- diagnose_overfit.yaml     Overfit diagnostic recipe
 |   |-- end_to_end/               Composite workflow recipes
 |   |-- model_evaluate.yaml       Evaluation recipe
+|   |-- model_predict.yaml        Tiled GeoTIFF prediction recipe
 |   |-- model_train.yaml          Model training recipe
 |   |-- study_analysis.yaml       Study analysis recipe
 |   |-- study_baseline.yaml       Reproducible baseline study & catalog recipe
@@ -106,7 +108,7 @@ src/landseg/
 |   |-- checkpoint.py             Checkpoint save/load helpers
 |   |-- controller.py             Policy-driven artifact resolve/build/rebuild logic
 |   |-- ledger.py                 Fingerprint calculation and run collision detection
-|   |-- paths/                    Side-effect-free artifact path handles and session resolver
+|   |-- paths/                    Side-effect-free artifact path handles (`prediction.py`, session resolver)
 |   |-- policy.py                 Artifact lifecycle rules
 |   `-- storage/                  Sequential archive persistence (npzio) and local scratch staging
 |
@@ -140,7 +142,8 @@ src/landseg/
 |   |   |-- data_ingest.py        Data ingestion pipeline
 |   |   |-- data_prepare.py       Data preparation pipeline
 |   |   |-- model_train.py        Training pipeline
-|   |   `-- model_evaluate.py     Evaluation pipeline
+|   |   |-- model_evaluate.py     Evaluation pipeline
+|   |   `-- model_predict.py      Tiled GeoTIFF prediction pipeline
 |   |-- preflight/                Declarative catalog-driven readiness engine
 |   |   |-- checks/               Categorized checks (contracts, filesystem, hardware, ledger, lineage, model, policy)
 |   |   |-- catalog.py            Declarative target suite registry and ProbeSpec
@@ -186,9 +189,12 @@ src/landseg/
 |   |   |-- io.py                 read_raster, read_rasters, read_window, get_info
 |   |   |-- mask.py               Valid pixel mask generation
 |   |   |-- mosaic.py             Virtual raster mosaic assembly
+|   |   |-- normalize.py          Shared per-band z-score normalization kernel
 |   |   |-- stack.py              Multi-channel raster stacking
+|   |   |-- tiling.py             Overlap-tiled window streaming and band resolution
 |   |   |-- vrt.py                Virtual raster writing and VRT tag parsing
-|   |   `-- warp.py               Reprojection, warping, and bounds transforms
+|   |   |-- warp.py               Reprojection, warping, and bounds transforms
+|   |   `-- writer.py             Scratch-staged tiled BigTIFF strip writer
 |   |-- diagnostic.py             Diagnostic single-block DataSpecs builder
 |   |-- factory.py                DataSpecs factory
 |   |-- stages.py                 Public geospatial ETL stage execution runners
@@ -243,6 +249,7 @@ src/landseg/
 |   |   |-- run_record.py         Immutable run identity and terminal outcome envelope
 |   |   `-- runner/               Continuous and curriculum runners
 |   |-- factory.py                Session factory
+|   |-- inference/                Strip-bounded overlap-blended tiled inference engine
 |   |-- logger.py                 Session-scoped logging
 |   `-- preview.py                Preview inference and representative block selection
 |

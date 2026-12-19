@@ -1,6 +1,6 @@
 ## Current workflow
 
-Last updated: 2026-10-24
+Last updated: 2026-12-19
 
 ```
 [scripts/build_raster_mosaic]            (0 Raster Mosaicking – optional cross-UTM/tile assembly)
@@ -81,7 +81,8 @@ Last updated: 2026-10-24
          |        +--> [DataIngestion]         (ingest single batch into pool)
          |        +--> [DataPreparation]       (partition pool into DataSpecs)
          |        +--> [ModelTraining]         (full model training session)
-         |        `--> [ModelEvaluation]       (single-pass checkpoint evaluation)
+         |        +--> [ModelEvaluation]       (single-pass checkpoint evaluation)
+         |        `--> [ModelPrediction]       (tiled overlap-blended GeoTIFF inference)
          |
          `--> [execution/workflows]      (8b Composite Multi-Run Workflows)
                   |
@@ -149,7 +150,7 @@ Last updated: 2026-10-24
 - The execution layer enforces a clear bifurcation between:
   - **Atomic pipelines** (`execution.pipelines`): dedicated runner classes
     (`WorldGridGeneration`, `DataHarmonization`, `DataIngestion`,
-    `DataPreparation`, `ModelTraining`, `ModelEvaluation`) enforcing the
+    `DataPreparation`, `ModelTraining`, `ModelEvaluation`, `ModelPrediction`) enforcing the
     strict 1-to-1 invariant (1 invocation $\rightarrow$ 1 target $\rightarrow$
     1 run directory $\rightarrow$ 1 report).
   - **Composite workflows** (`execution.workflows`): lightweight procedural

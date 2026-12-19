@@ -77,6 +77,7 @@ execution tiers (see
 | [`02_model_train.ipynb`](02_model_train.ipynb) | Single-run model training | `TrainingSessionConfigurator`, explicit `seed`/`deterministic` controls, in-cell telemetry, qualitative segmentation previews, interruption safety, and `RunRecord` inspection. |
 | [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Reproducible multi-seed baselines & candidate promotion | `StudyBaselineConfigurator`, multi-seed execution, optional sweep candidate promotion (`source_sweep_study`), strict held-out test evaluation, append-only `BaselineCatalog` (`v0.2.0`) archival, and gated Unity Catalog publication. |
 | [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Baseline-anchored hyperparameter study sweeps | `StudySweepConfigurator` (`from_baseline_entry`) backed by Optuna, two-tiered storage (driver `/tmp/` vs Unity Catalog Volumes), and relocatable `SweepSummary` (`v0.1.0`) persistence. |
+| [`04_model_predict.ipynb`](04_model_predict.ipynb) | Tiled geospatial GeoTIFF inference | `ModelPredictConfigurator`, 3-source model resolution (`mlflow`, `baseline`, `checkpoint`), overlap-blended tiled inference, optional confidence/entropy/preview sidecars, and `prediction_record/v0.1.0` inspection. |
 
 ---
 

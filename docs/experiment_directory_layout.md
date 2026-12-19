@@ -12,7 +12,7 @@ pipeline artifacts, and session execution results under an experiment root direc
 > ```
 > This script uses the central `dummy_geotiff_factory` to generate the mock dataset
 > tree shown in the `input/` folder below. Executing the project pipelines against this
-> input tree populates the corresponding `artifacts/` and `results/` subdirectories.
+> input tree populates the corresponding `artifacts/`, `results/`, and `predictions/` subdirectories.
 
 > [!NOTE]
 > **Decoupled Cloud Topologies ([ADR-0067](ADRs/ADR-0067-decoupled-stage-io-and-auxiliary-experiment-root.md))**:
@@ -127,6 +127,17 @@ pipeline artifacts, and session execution results under an experiment root direc
 │       ├── run_record.json                      # RunRecord provenance & terminal status (`run_record/v0.1.0`)
 │       ├── summary.json                         # Overall run summary metrics JSON
 │       └── step_results.json                    # Per-step loss/metric tracking JSON
+│
+├── predictions/                                 # Produced by 'model-predict' pipeline (ADR-0074)
+│   └── run_0001/                                # Run-scoped PredictionPaths directory
+│       ├── config.json                          # Resolved prediction configuration record
+│       ├── predict.log                          # Prediction execution log
+│       ├── prediction_record.json               # Envelope (`prediction_record/v0.1.0`) + SHA-256 digests
+│       ├── <head>_class.tif                     # Tiled uint8 predicted class raster (1-based default)
+│       ├── <head>_confidence.tif                # Optional float32 max-softmax confidence GeoTIFF
+│       ├── <head>_entropy.tif                   # Optional float32 normalized Shannon entropy GeoTIFF
+│       └── previews/
+│           └── <head>_preview.png               # Optional downsampled RGB preview PNG
 │
 └── preflight/                                   # Produced by 'command=preflight' validation
     └── preflight_report_<uid>.json              # Pre-flight readiness diagnostic report JSON

@@ -2,7 +2,7 @@
 
 [English](./preflight_readiness.md) | [Français](./preflight_readiness_fr.md)
 
-Last updated: 2026-10-24
+Last updated: 2026-12-19
 
 ---
 
@@ -46,6 +46,7 @@ artifacts.
   - [5. data-prepare](#5-data-prepare)
   - [6. model-train](#6-model-train)
   - [7. model-evaluate](#7-model-evaluate)
+  - [7b. model-predict](#7b-model-predict)
   - [8. diagnose-overfit](#8-diagnose-overfit)
   - [9. all (System-Wide Audit)](#9-all-system-wide-audit)
 - [Pre-Flight Report Artifacts](#pre-flight-report-artifacts)
@@ -287,6 +288,20 @@ Validates model weights checkpoint existence, model architecture, and target eva
  STATUS: BLOCKED (1 errors, 1 warnings)
 ========================================================================================================================
 ```
+
+### 7b. `model-predict`
+
+Validates prediction output root writability, input raster readability/CRS/mask
+and band ordering, model source resolution (`mlflow`, `baseline`, or
+`checkpoint`) plus normalization stats when required, and hardware readiness.
+
+- `prediction_output` (`Filesystem`): Checks `predictions.root` writability.
+- `prediction_input` (`Model`): Checks `patch_size`/`overlap`, `input_raster`
+  existence, CRS, optional `valid_mask` alignment, and optional `band_order`.
+- `prediction_model` (`Model`): Verifies `mlflow_model_uri`, `baseline_entry_id`
+  (`BaselineCatalog` + `.final` checkpoint + `prepared_schema.json`), or
+  `checkpoint` (+ `prepared_schema.json` with `image_stats` and band match).
+- `hardware` (`Hardware`): Reports accelerator availability and VRAM headroom.
 
 ### 8. `diagnose-overfit`
 
