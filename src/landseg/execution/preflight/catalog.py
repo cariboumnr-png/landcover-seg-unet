@@ -203,6 +203,13 @@ SUITES: dict[str, tuple[ProbeSpec, ...]] = {
         ProbeSpec(pid='hardware', run=checks.hardware.hardware_info),
     ),
 
+    'model-predict': (
+        _dir('prediction_output', 'predictions.root'),
+        _spec('prediction_input', checks.model.prediction_input_ready),
+        _spec('prediction_model', checks.model.prediction_model_ready),
+        ProbeSpec(pid='hardware', run=checks.hardware.hardware_info),
+    ),
+
     'diagnose-overfit': (
         _upstream_manifest(
             'upstream_data_harmonize',

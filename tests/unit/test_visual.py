@@ -362,6 +362,40 @@ def test_spatial_grid_frequencies_and_composite(tmp_path: pathlib.Path):
             bands=(0, 1, 5),
         )
 
+def test_save_class_preview_offsets_and_nodata(tmp_path: pathlib.Path):
+    '''
+    Given: 1-based, 0-based, and single-class masks with nodata.
+    When: Exporting PNG previews via `visual.save_class_preview`.
+    Then: Render nodata as black without colliding with class `0`.
+    '''
+    cls_preview_fp = tmp_path / 'class_preview.png'
+    cls_map = numpy.array([[0, 1], [2, 255]], dtype=numpy.uint8)
+    out_fp = visual.save_class_preview(cls_map, cls_preview_fp, nodata_value=255)
+    assert out_fp == cls_preview_fp and cls_preview_fp.is_file()
+    loaded = matplotlib.pyplot.imread(cls_preview_fp)
+    assert loaded.shape[:2] == (2, 2) and loaded.shape[2] in (3, 4)
+
+    zero_fp = tmp_path / 'class_preview_0b.png'
+    visual.save_class_preview(
+        numpy.array([[0, 1], [255, 0]], dtype=numpy.uint8),
+        zero_fp,
+        class_index_offset=0,
+        nodata_value=255,
+    )
+    loaded_0b = matplotlib.pyplot.imread(zero_fp)[..., :3]
+    assert float(loaded_0b[1, 0].max()) == 0.0
+    assert float(loaded_0b[0, 0].max()) > 0.0
+
+    single_fp = tmp_path / 'class_preview_single.png'
+    visual.save_class_preview(
+        numpy.array([[1, 255]], dtype=numpy.uint8),
+        single_fp,
+        class_index_offset=1,
+        nodata_value=255,
+    )
+    loaded_single = matplotlib.pyplot.imread(single_fp)[..., :3]
+    assert float(loaded_single[0, 1].max()) == 0.0
+
 
 # ----- private helpers
 def _save_sample_png(fpath: pathlib.Path) -> pathlib.Path:

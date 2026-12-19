@@ -28,7 +28,11 @@ import pathlib
 import types
 import typing
 # third-party imports
+import numpy
 import pytest
+import rasterio
+import rasterio.crs
+import rasterio.transform
 import torch
 # local imports
 import landseg.artifacts as artifacts
@@ -36,6 +40,7 @@ import landseg.configs as configs
 import landseg.core as core
 import landseg.execution as execution
 import landseg.geopipe as geopipe
+import landseg.mlops as mlops
 import landseg.models as models
 import landseg.runtime as runtime
 import landseg.session as session
@@ -435,3 +440,185 @@ def _install_eval_stubs(
         ),
     )
     return state
+
+
+def test_model_predict_preflight_checks_and_dispatch(
+    tmp_path,
+    monkeypatch,
+    dummy_geotiff_factory,
+):
+    '''
+    Given: A `model-predict` config with missing or valid raster/model.
+    When: Calling `execution.execute_command(cfg)`.
+    Then: Fail fast in preflight on missing inputs and emit GeoTIFF plus
+        `prediction_record/v0.1.0` on valid stubbed dispatch.
+    '''
+    cfg = fixture_configs.make_root_config(tmp_path, command='model-predict')
+    with pytest.raises(RuntimeError, match='Preflight validation failed'):
+        execution.execute_command(cfg)
+
+    raster_fp = dummy_geotiff_factory(
+        filename='scene.tif',
+        width=16,
+        height=16,
+        bands=3,
+        crs='EPSG:32617',
+        transform=rasterio.transform.from_origin(500000.0, 5200000.0, 10.0, 10.0),
+        dtype=numpy.float32,
+        nodata=-9999.0,
+        descriptions=('red', 'green', 'blue'),
+        data_gen_func=lambda shape, _: numpy.full(shape, 2.0, numpy.float32),
+    )
+
+    art = artifacts.ArtifactPaths.from_config(cfg)
+    ckpt_fp = tmp_path / 'model_best.pt'
+    ckpt_fp.write_bytes(b'stub')
+
+    cfg.session.prediction.input_raster = str(raster_fp)
+    cfg.session.prediction.checkpoint = str(ckpt_fp)
+    cfg.session.prediction.patch_size = 16
+    cfg.session.prediction.overlap = 0
+    cfg.session.prediction.batch_size = 2
+    cfg.session.prediction.use_amp = False
+    cfg.session.device = 'cpu'
+
+    with pytest.raises(RuntimeError, match='Prepared schema file not found'):
+        execution.execute_command(cfg)
+
+    artifacts.Controller[dict](art.data_preparation.schema).persist({
+        'image_array_key': 'image',
+        'label_array_key': 'label',
+        'image_band_mapping': {'red': 0, 'green': 1, 'blue': 2},
+        'image_stats': {
+            'band_0': {'current_mean': 1.0, 'std': 1.0},
+            'band_1': {'current_mean': 1.0, 'std': 1.0},
+            'band_2': {'current_mean': 1.0, 'std': 1.0},
+        },
+        'label_stats': {'landcover': [4, 6]},
+        'heads': {'head_names': ['landcover']},
+    })
+
+    monkeypatch.setattr(
+        models,
+        'build_multihead_unet',
+        lambda **_k: _ConstantLandcoverModel(),
+    )
+    monkeypatch.setattr(
+        artifacts,
+        'load_checkpoint',
+        lambda **_k: {},
+    )
+
+    record = execution.execute_command(cfg)
+    assert isinstance(record, dict)
+    assert record['schema_id'] == artifacts.PREDICTION_RECORD_SCHEMA_ID
+    assert record['status'] == 'COMPLETED'
+    assert record['model_source'] == 'checkpoint'
+
+    run_paths = artifacts.PredictionPaths.open_run(art.predictions.root, 1)
+    assert run_paths.record.is_file()
+    assert run_paths.log_file.is_file()
+    cls_fp = run_paths.class_map('landcover')
+    assert cls_fp.is_file()
+    with rasterio.open(cls_fp) as src:
+        pred = src.read(1)
+        assert pred.shape == (16, 16)
+        assert int(pred.min()) == 2 and int(pred.max()) == 2
+
+
+def test_model_predict_mlflow_v010_fallback_and_domain_guard(
+    tmp_path,
+    monkeypatch,
+    dummy_geotiff_factory,
+):
+    '''
+    Given: Stubbed MLflow pyfunc metadata bundles for `v0.1.0` and
+        concat domain-conditioned models.
+    When: Running `execution.execute_command(cfg)` for `model-predict`.
+    Then: Fall back to `prepared_schema` stats on `v0.1.0` and reject
+        concat domain-conditioned models with `NotImplementedError`.
+    '''
+    raster_fp = dummy_geotiff_factory(
+        filename='mlflow_scene.tif',
+        width=16,
+        height=16,
+        bands=1,
+        crs='EPSG:32617',
+        transform=rasterio.transform.from_origin(500000.0, 5200000.0, 10.0, 10.0),
+        dtype=numpy.float32,
+        nodata=-9999.0,
+        descriptions=('red',),
+        data_gen_func=lambda shape, _: numpy.full(shape, 2.0, numpy.float32),
+    )
+
+    cfg = fixture_configs.make_root_config(tmp_path, command='model-predict')
+    cfg.session.prediction.input_raster = str(raster_fp)
+    cfg.session.prediction.model_source = 'mlflow'
+    cfg.session.prediction.mlflow_model_uri = 'models:/fake/1'
+    cfg.session.prediction.patch_size = 16
+    cfg.session.prediction.overlap = 0
+    cfg.session.prediction.batch_size = 2
+    cfg.session.prediction.use_amp = False
+    cfg.session.device = 'cpu'
+    art = artifacts.ArtifactPaths.from_config(cfg)
+    artifacts.Controller[dict](art.data_preparation.schema).persist({
+        'image_band_mapping': {'red': 0},
+        'image_stats': {'band_0': {'current_mean': 2.0, 'std': 1.0}},
+        'label_stats': {'landcover': [1, 1]},
+    })
+
+    v010_meta = {
+        'schema_id': 'pyfunc_model_meta/v0.1.0',
+        'band_map': {'red': 0},
+        'models': {'conditioners': []},
+        'domain_ids_num': 0,
+        'domain_vec_dim': 0,
+    }
+    monkeypatch.setattr(
+        mlops,
+        'load_pyfunc_inference_bundle',
+        lambda _uri, device=None: (_ConstantLandcoverModel(), v010_meta),
+    )
+    record = execution.execute_command(cfg)
+    assert record['model_source'] == 'mlflow'
+    assert record['lineage']['stats_source'] == 'prepared_schema_fallback'
+    assert record['lineage']['meta_schema_id'] == 'pyfunc_model_meta/v0.1.0'
+
+    concat_meta = {
+        'schema_id': 'pyfunc_model_meta/v0.2.0',
+        'band_map': {'red': 0},
+        'models': {'conditioners': ['concat']},
+        'domain_ids_num': 3,
+        'domain_vec_dim': 4,
+    }
+    monkeypatch.setattr(
+        mlops,
+        'load_pyfunc_inference_bundle',
+        lambda _uri, device=None: (_ConstantLandcoverModel(), concat_meta),
+    )
+    with pytest.raises(NotImplementedError, match='concat domain'):
+        execution.execute_command(cfg)
+
+
+# ----- private helpers
+class _ConstantLandcoverModel(torch.nn.Module):
+    '''Minimal stub returning deterministic logits for `landcover`.'''
+
+    def forward(self, image, ids_domain=None, vec_domain=None):
+        '''Return logits favoring class index 1 everywhere.'''
+        _ = (ids_domain, vec_domain)
+        batch, _, height, width = image.shape
+        logits = torch.zeros(
+            (batch, 2, height, width),
+            dtype=torch.float32,
+            device=image.device,
+        )
+        logits[:, 1, :, :] = 5.0
+        return {'landcover': logits}
+
+    def set_active_heads(self, heads):
+        '''No-op active-head hook.'''
+        _ = heads
+
+    def reset_heads(self):
+        '''No-op head reset hook.'''

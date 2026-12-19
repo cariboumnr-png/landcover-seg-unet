@@ -97,6 +97,9 @@ def execute_command(root_config: configs.RootConfig) -> typing.Any:
         case 'model-evaluate':
             pipelines.ModelEvaluation(root_config).run()
 
+        case 'model-predict':
+            results = pipelines.ModelPrediction(root_config).run()
+
         case _:
             raise KeyError(f'Unknown command: {command}; allowed: {c.COMMANDS}')
 

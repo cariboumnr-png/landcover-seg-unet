@@ -32,6 +32,7 @@ Public APIs:
     - `DataPreparation`: Data preparation stage pipeline.
     - `GeoPipeline`: Base class for geospatial data pipelines.
     - `ModelEvaluation`: Model evaluation session pipeline.
+    - `ModelPrediction`: Geospatial tiled raster prediction pipeline.
     - `ModelTraining`: Model training session pipeline.
     - `SessionPipeline`: Base class for neural session pipelines.
     - `WorldGridGeneration`: World grid generation stage pipeline.
@@ -49,6 +50,7 @@ __all__ = [
     'DataPreparation',
     'GeoPipeline',
     'ModelEvaluation',
+    'ModelPrediction',
     'ModelTraining',
     'SessionPipeline',
     'WorldGridGeneration',
@@ -66,6 +68,7 @@ if typing.TYPE_CHECKING:
     from .data_ingest import DataIngestion
     from .data_prepare import DataPreparation
     from .model_evaluate import ModelEvaluation
+    from .model_predict import ModelPrediction
     from .model_train import ModelTraining
     from .world_grid import WorldGridGeneration
 
@@ -80,6 +83,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.data_ingest': ['DataIngestion'],
     '.data_prepare': ['DataPreparation'],
     '.model_evaluate': ['ModelEvaluation'],
+    '.model_predict': ['ModelPrediction'],
     '.model_train': ['ModelTraining'],
     '.world_grid': ['WorldGridGeneration'],
 })
