@@ -36,6 +36,7 @@ import typing
 import landseg._constants as c
 import landseg.configs.schema.base as base
 import landseg.configs.schema.data as data
+import landseg.configs.schema.inference as inference
 import landseg.configs.schema.models as models
 import landseg.configs.schema.session as session
 import landseg.configs.schema.study as study
@@ -43,6 +44,7 @@ import landseg.configs.schema.study as study
 # alias
 field = dataclasses.field
 DataConfig = data.DataConfig
+InferenceConfig = inference.InferenceConfig
 ModelsConfig = models.ModelsConfig
 SessionConfig = session.SessionConfig
 StudyConfig = study.StudyConfig
@@ -80,6 +82,7 @@ class RootConfig(base.BaseConfigSection):
     data: DataConfig = field(default_factory=DataConfig)
     models: ModelsConfig = field(default_factory=ModelsConfig)
     session: SessionConfig = field(default_factory=SessionConfig)
+    inference: InferenceConfig = field(default_factory=InferenceConfig)
     study: StudyConfig = field(default_factory=StudyConfig)
     command: str = 'default'
 
@@ -146,7 +149,7 @@ class RootConfig(base.BaseConfigSection):
                     self.models.validate()
                     self.session.validate(mode='evaluate')
                 case 'model-predict':
-                    self.session.validate(mode='predict')
+                    self.inference.validate()
                 case 'study-sweep':
                     self.models.validate()
                     self.session.validate(mode='train')

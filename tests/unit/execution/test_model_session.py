@@ -474,13 +474,13 @@ def test_model_predict_preflight_checks_and_dispatch(
     ckpt_fp = tmp_path / 'model_best.pt'
     ckpt_fp.write_bytes(b'stub')
 
-    cfg.session.prediction.input_raster = str(raster_fp)
-    cfg.session.prediction.checkpoint = str(ckpt_fp)
-    cfg.session.prediction.patch_size = 16
-    cfg.session.prediction.overlap = 0
-    cfg.session.prediction.batch_size = 2
-    cfg.session.prediction.use_amp = False
-    cfg.session.device = 'cpu'
+    cfg.inference.input_raster = str(raster_fp)
+    cfg.inference.checkpoint = str(ckpt_fp)
+    cfg.inference.patch_size = 16
+    cfg.inference.overlap = 0
+    cfg.inference.batch_size = 2
+    cfg.inference.use_amp = False
+    cfg.inference.device = 'cpu'
 
     with pytest.raises(RuntimeError, match='Prepared schema file not found'):
         execution.execute_command(cfg)
@@ -552,14 +552,14 @@ def test_model_predict_mlflow_v010_fallback_and_domain_guard(
     )
 
     cfg = fixture_configs.make_root_config(tmp_path, command='model-predict')
-    cfg.session.prediction.input_raster = str(raster_fp)
-    cfg.session.prediction.model_source = 'mlflow'
-    cfg.session.prediction.mlflow_model_uri = 'models:/fake/1'
-    cfg.session.prediction.patch_size = 16
-    cfg.session.prediction.overlap = 0
-    cfg.session.prediction.batch_size = 2
-    cfg.session.prediction.use_amp = False
-    cfg.session.device = 'cpu'
+    cfg.inference.input_raster = str(raster_fp)
+    cfg.inference.model_source = 'mlflow'
+    cfg.inference.mlflow_model_uri = 'models:/fake/1'
+    cfg.inference.patch_size = 16
+    cfg.inference.overlap = 0
+    cfg.inference.batch_size = 2
+    cfg.inference.use_amp = False
+    cfg.inference.device = 'cpu'
     art = artifacts.ArtifactPaths.from_config(cfg)
     artifacts.Controller[dict](art.data_preparation.schema).persist({
         'image_band_mapping': {'red': 0},

@@ -75,7 +75,7 @@ def test_artifact_paths_hierarchy_overrides_and_from_config(tmp_path):
     cfg.execution.exp_root = str(exp)
     cfg.study.sweep.sweeps_dpath = str(tmp_path / 'custom_sweeps')
     cfg.study.sweep.catalog_dpath = str(tmp_path / 'custom_catalog')
-    cfg.session.prediction.output_dpath = str(tmp_path / 'custom_preds')
+    cfg.inference.output_dpath = str(tmp_path / 'custom_preds')
     from_cfg = artifacts.ArtifactPaths.from_config(cfg)
     assert from_cfg.sweeps.root == tmp_path / 'custom_sweeps'
     assert from_cfg.catalog.root == tmp_path / 'custom_catalog'

@@ -1,3 +1,4 @@
+device: auto
 input_raster: null
 valid_mask: null
 band_order: null

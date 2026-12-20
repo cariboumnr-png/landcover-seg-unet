@@ -20,11 +20,12 @@
   - [4.6 `geopipe`: Geospatial ETL and Dataset Preparation Engine](#46-geopipe-geospatial-etl-and-dataset-preparation-engine)
   - [4.7 `models`: Modular Segmentation Architecture Engine](#47-models-modular-segmentation-architecture-engine)
   - [4.8 `session`: Training, Evaluation, and State Execution Engine](#48-session-training-evaluation-and-state-execution-engine)
-  - [4.9 `mlops`: Model Packaging, Registry, and Inference Portability](#49-mlops-model-packaging-registry-and-inference-portability)
-  - [4.10 `execution`: Preflight Gatekeeping, Pipelines, and Workflows](#410-execution-preflight-gatekeeping-pipelines-and-workflows)
-  - [4.11 `adapters`: Programmatic Python API and CLI Translation Layer](#411-adapters-programmatic-python-api-and-cli-translation-layer)
-  - [4.12 `study`: Baseline Studies, Catalogs, and Hyperparameter Sweeps](#412-study-baseline-studies-catalogs-and-hyperparameter-sweeps)
-  - [4.13 `visual`: Headless Diagnostic Plotting and Colorization](#413-visual-headless-diagnostic-plotting-and-colorization)
+  - [4.9 `inference`: Strip-Bounded Tiled Production Inference Engine](#49-inference-strip-bounded-tiled-production-inference-engine)
+  - [4.10 `mlops`: Model Packaging, Registry, and Inference Portability](#410-mlops-model-packaging-registry-and-inference-portability)
+  - [4.11 `execution`: Preflight Gatekeeping, Pipelines, and Workflows](#411-execution-preflight-gatekeeping-pipelines-and-workflows)
+  - [4.12 `adapters`: Programmatic Python API and CLI Translation Layer](#412-adapters-programmatic-python-api-and-cli-translation-layer)
+  - [4.13 `study`: Baseline Studies, Catalogs, and Hyperparameter Sweeps](#413-study-baseline-studies-catalogs-and-hyperparameter-sweeps)
+  - [4.14 `visual`: Headless Diagnostic Plotting and Colorization](#414-visual-headless-diagnostic-plotting-and-colorization)
 - [5. Cross-Cutting System Invariants](#5-cross-cutting-system-invariants)
 - [6. Verification Strategy and TDD Contract](#6-verification-strategy-and-tdd-contract)
 - [7. Key Architecture Decision Records (ADRs)](#7-key-architecture-decision-records-adrs)
@@ -59,7 +60,7 @@ Packages are organized into five strict dependency tiers. Dependencies flow **do
                     |                               |
 +-------------------v-------------------------------v-------------------+
 | Tier 3: Domain & Compute Engines                                      |
-|   geopipe (spatial ETL)     models (architectures)    session (loop)  |
+|   geopipe (ETL)   models (arch)   session (loop)   inference (tiled)  |
 +-------------------+-------------------------------+-------------------+
                     |                               |
 +-------------------v-------------------------------v-------------------+
@@ -77,8 +78,8 @@ Packages are organized into five strict dependency tiers. Dependencies flow **do
 
 | Rule | Constraint |
 | :--- | :--- |
-| **No Upward Imports** | Lower tiers (`core`, `runtime`, `configs`, `artifacts`, `visual`) never import from `geopipe`, `models`, `session`, `study`, `mlops`, `execution`, or `adapters`. |
-| **Peer Engine Isolation** | `geopipe`, `models`, and `session` do not import each other directly; they exchange contracts via `core` and `configs`. Likewise, `study` never imports `mlops` or `execution`, and `visual` never imports `artifacts`. |
+| **No Upward Imports** | Lower tiers (`core`, `runtime`, `configs`, `artifacts`, `visual`) never import from `geopipe`, `models`, `session`, `inference`, `study`, `mlops`, `execution`, or `adapters`. |
+| **Peer Engine Isolation** | `geopipe`, `models`, `session`, and `inference` do not import each other directly; they exchange contracts via `core` and `configs`. Likewise, `study` never imports `mlops` or `execution`, and `visual` never imports `artifacts`. |
 | **Adapter Thinness** | `adapters` translates user intent into `configs` and dispatches to `execution`; it contains no domain computation or disk I/O. |
 | **Public Surface Imports** | Cross-package imports target top-level package exports (`landseg.<pkg>`), never private `_...` modules or unexported leaf files. |
 
@@ -212,19 +213,29 @@ Each first-class package below is defined by its **public surface**, **responsib
 
 ### 4.8 `session`: Training, Evaluation, and State Execution Engine
 
-- **Public Surface:** `landseg.session` (`contracts`, `data`, `engine`, `inference`, `orchestration`)
+- **Public Surface:** `landseg.session` (`contracts`, `data`, `engine`, `orchestration`)
 - **Responsibility:** Drives stateful model training, validation, and evaluation over prepared datasets with deterministic checkpointing and observer instrumentation.
 - **Subsystems & Expected Behavior:**
   - **`contracts`:** Defines phase schemas (`phases`), batch/dataset interfaces (`data`), and observer event hooks (`observer`).
   - **`data`:** Builds dataset views, collates multi-input/multi-head batches (`collate`), and infers RAM-aware split preload and block-level LRU caching strategies (`memory`).
   - **`engine`:** Executes forward/backward optimization steps, learning-rate schedules, multitask and ecological regularization losses (`ADR-0017`, `ADR-0043`, `ADR-0053`), and extended validation metrics (`ADR-0042`).
-  - **`inference`:** Provides strip-bounded overlap-blended tiled inference (`TiledInferenceEngine`, `StripPrediction`, `build_blend_window`) with device-aware AMP, `float32` logit accumulation, 1-based class offset defaults, and optional confidence/entropy maps without coupling `session` to `rasterio`.
   - **`orchestration`:** Exposes generator-based phase execution (`ADR-0028`), dispatches lifecycle events to callbacks/dashboards (`ADR-0031`, `ADR-0033`), and guarantees deterministic checkpoint save/resume state recovery.
 - **Boundary Wall:** Operates on `ModelProtocol` instances and prepared dataset views; never performs geospatial warping, preflight lineage checks, or MLOps registry promotion.
 
 ---
 
-### 4.9 `mlops`: Model Packaging, Registry, and Inference Portability
+### 4.9 `inference`: Strip-Bounded Tiled Production Inference Engine
+
+- **Public Surface:** `landseg.inference` (`blending`, `protocols`, `runner`, `tiled`)
+- **Responsibility:** Drives bounded-RAM, overlap-blended tiled scoring over streaming normalized windows independently of training/evaluation state.
+- **Expected Behavior:**
+  - **`TiledInferenceEngine` & `build_blend_window`:** Accumulates weighted `float32` logits across rolling row strips using selectable spatial kernels (`hann`, `cosine`, `center_crop`), applies device-aware AMP, emits 1-based (default) or 0-based class maps plus optional confidence and normalized entropy maps, and preserves nodata masks.
+  - **`TiledInferencer` & `build_inferencer`:** Provides a streaming generator runner over structural `TileWindowLike` windows and `InferenceConfigShape` settings, tracking `tile_count` and restoring restricted model heads on normal exit or early close.
+- **Boundary Wall:** Depends solely on `core` and `runtime` (matching `models`). Contains zero `rasterio`, `geopipe`, `configs`, `mlops`, `matplotlib`, or `pandas` imports.
+
+---
+
+### 4.10 `mlops`: Model Packaging, Registry, and Inference Portability
 
 - **Public Surface:** `landseg.mlops` (`pyfunc`, `registry`, `storage`)
 - **Responsibility:** Packages trained checkpoints with their data/schema contracts into portable inference artifacts and manages model registration and promotion.
@@ -235,7 +246,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 
 ---
 
-### 4.10 `execution`: Preflight Gatekeeping, Pipelines, and Workflows
+### 4.11 `execution`: Preflight Gatekeeping, Pipelines, and Workflows
 
 - **Public Surface:** `landseg.execution` (`executor`, `preflight`, `pipelines`, `workflows`)
 - **Responsibility:** Orchestrates single-stage pipelines and multi-stage workflows while enforcing preflight readiness and cache/lineage invariants.
@@ -247,7 +258,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 
 ---
 
-### 4.11 `adapters`: Programmatic Python API and CLI Translation Layer
+### 4.12 `adapters`: Programmatic Python API and CLI Translation Layer
 
 - **Public Surface:** `landseg.adapters` (`api`, `cli`)
 - **Responsibility:** Translates user-facing Python calls, notebook configurators, and CLI arguments into validated `configs` and `execution` invocations.
@@ -258,7 +269,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 
 ---
 
-### 4.12 `study`: Baseline Studies, Catalogs, and Hyperparameter Sweeps
+### 4.13 `study`: Baseline Studies, Catalogs, and Hyperparameter Sweeps
 
 - **Public Surface:** `landseg.study` (`baseline`, `catalog`, `sweep`, `analysis`)
 - **Responsibility:** Executes multi-seed baseline studies, maintains the append-only `BaselineCatalog`, anchors Optuna hyperparameter sweeps to baseline entries, and promotes winning candidates through `FixedTrial` replay (`ADR-0071`, `ADR-0072`).
@@ -269,7 +280,7 @@ Each first-class package below is defined by its **public surface**, **responsib
 
 ---
 
-### 4.13 `visual`: Headless Diagnostic Plotting and Colorization
+### 4.14 `visual`: Headless Diagnostic Plotting and Colorization
 
 - **Public Surface:** `landseg.visual` (`color`, `curves`, `diagnostics`, `preview`, `spatial`)
 - **Responsibility:** Renders pure headless matplotlib figures, semantic palettes, confusion matrices, training curves, and spatial layouts from in-memory tensors, arrays, and explicit paths.
@@ -307,11 +318,12 @@ tests/
 │   ├── test_runtime.py              # Section 4.3 contract
 │   ├── test_artifacts.py            # Section 4.4 contract
 │   ├── test_knowledge.py            # Section 4.5 contract
-│   ├── test_mlops.py                # Section 4.9 contract
-│   ├── test_adapters.py             # Section 4.11 contract
-│   ├── test_study.py                # Section 4.12 contract
-│   ├── test_visual.py               # Section 4.13 contract
-│   ├── execution/                   # Section 4.10 contract (3 files: preflight/ETL, model/session, study)
+│   ├── test_inference.py            # Section 4.9 contract
+│   ├── test_mlops.py                # Section 4.10 contract
+│   ├── test_adapters.py             # Section 4.12 contract
+│   ├── test_study.py                # Section 4.13 contract
+│   ├── test_visual.py               # Section 4.14 contract
+│   ├── execution/                   # Section 4.11 contract (3 files: preflight/ETL, model/session, study)
 │   ├── geopipe/                     # Section 4.6 layered suite (5 files)
 │   ├── models/                      # Section 4.7 layered suite (3 files)
 │   └── session/                     # Section 4.8 layered suite (3 files)

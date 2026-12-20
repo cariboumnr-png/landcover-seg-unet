@@ -60,7 +60,7 @@ class ModelPredictConfigurator(configurators.BaseConfigurator):
             experiment_root=experiment_root,
         )
         if catalog_dpath is not None:
-            self.cfg.session.prediction.catalog_dpath = str(catalog_dpath)
+            self.cfg.inference.catalog_dpath = str(catalog_dpath)
 
     def set_input(
         self,
@@ -84,7 +84,7 @@ class ModelPredictConfigurator(configurators.BaseConfigurator):
             typing.Self:
                 Configurator instance for method chaining.
         '''
-        pred = self.cfg.session.prediction
+        pred = self.cfg.inference
         pred.input_raster = str(input_raster)
         if valid_mask is not None:
             pred.valid_mask = str(valid_mask)
@@ -125,7 +125,7 @@ class ModelPredictConfigurator(configurators.BaseConfigurator):
             typing.Self:
                 Configurator instance for method chaining.
         '''
-        pred = self.cfg.session.prediction
+        pred = self.cfg.inference
         pred.model_source = model_source
         if checkpoint is not None:
             pred.checkpoint = str(checkpoint)
@@ -168,7 +168,7 @@ class ModelPredictConfigurator(configurators.BaseConfigurator):
             typing.Self:
                 Configurator instance for method chaining.
         '''
-        pred = self.cfg.session.prediction
+        pred = self.cfg.inference
         if patch_size is not None:
             pred.patch_size = patch_size
         if overlap is not None:
@@ -217,7 +217,7 @@ class ModelPredictConfigurator(configurators.BaseConfigurator):
             typing.Self:
                 Configurator instance for method chaining.
         '''
-        pred = self.cfg.session.prediction
+        pred = self.cfg.inference
         if heads is not None:
             pred.heads = list(heads)
         if class_index_offset is not None:

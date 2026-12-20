@@ -29,6 +29,7 @@ Public APIs:
     - `ConfigValidationError`: Exception raised on invalid config schemas.
     - `DataConfig`: Composite configuration for geospatial data stages.
     - `ExecutionContext`: Runtime execution and path settings.
+    - `InferenceConfig`: Configuration for tiled raster inference runs.
     - `ModelsConfig`: Composite configuration for model architectures.
     - `RootConfig`: Root structured configuration schema.
     - `SessionConfig`: Composite settings for training and evaluation.
@@ -44,6 +45,7 @@ __all__ = [
     'ConfigValidationError',
     'DataConfig',
     'ExecutionContext',
+    'InferenceConfig',
     'ModelsConfig',
     'RootConfig',
     'SessionConfig',
@@ -56,6 +58,7 @@ if typing.TYPE_CHECKING:
     from .schema import (
         DataConfig,
         ExecutionContext,
+        InferenceConfig,
         ModelsConfig,
         RootConfig,
         SessionConfig,
@@ -68,6 +71,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.schema': [
         'DataConfig',
         'ExecutionContext',
+        'InferenceConfig',
         'ModelsConfig',
         'RootConfig',
         'SessionConfig',

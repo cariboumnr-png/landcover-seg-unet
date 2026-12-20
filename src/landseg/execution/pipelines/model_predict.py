@@ -40,10 +40,10 @@ import landseg.configs as configs
 import landseg.core as core
 import landseg.execution.pipelines.base as base
 import landseg.geopipe as geopipe
+import landseg.inference as inference
 import landseg.mlops as mlops
 import landseg.models as models
 import landseg.runtime as runtime
-import landseg.session as session
 import landseg.study as study
 import landseg.visual as visual
 
@@ -95,11 +95,11 @@ class ModelPrediction(base.BasePipeline):
 
     def _execute(self, logger: runtime.Logger) -> dict[str, typing.Any]:
         '''Run inference streaming, writer exports, and record writing.'''
-        pred_cfg = self.config.session.prediction
+        pred_cfg = self.config.inference
         assert pred_cfg.input_raster is not None
         input_path = pathlib.Path(pred_cfg.input_raster)
         info = geopipe.get_info(input_path)
-        device = runtime.resolve_device(self.config.session.device)
+        device = runtime.resolve_device(pred_cfg.device)
 
         logger.log_sep()
         logger.info(f'[START] model-predict on {input_path}')
@@ -137,7 +137,7 @@ class ModelPrediction(base.BasePipeline):
 
     def _resolve_bundle(self, device: str) -> _PredictionBundle:
         '''Resolve model weights, band map, and normalization stats.'''
-        pred_cfg = self.config.session.prediction
+        pred_cfg = self.config.inference
         source = pred_cfg.resolved_model_source
         if source is None:
             raise ValueError('No prediction model source configured.')
@@ -149,7 +149,7 @@ class ModelPrediction(base.BasePipeline):
 
     def _load_mlflow_bundle(self, device: str) -> _PredictionBundle:
         '''Load model and metadata from an MLflow pyfunc model URI.'''
-        uri = (self.config.session.prediction.mlflow_model_uri or '').strip()
+        uri = (self.config.inference.mlflow_model_uri or '').strip()
         model, meta = mlops.load_pyfunc_inference_bundle(uri, device=device)
         models_meta = meta.get('models', {})
         conds = (
@@ -198,7 +198,7 @@ class ModelPrediction(base.BasePipeline):
     def _load_baseline_bundle(self, device: str) -> _PredictionBundle:
         '''Load model checkpoint and config from a baseline catalog entry.'''
         entry_id = (
-            self.config.session.prediction.baseline_entry_id or ''
+            self.config.inference.baseline_entry_id or ''
         ).strip()
         models_cfg, train_patch_size, ckpt_path, run_rel = (
             _resolve_baseline_artifact(
@@ -231,13 +231,13 @@ class ModelPrediction(base.BasePipeline):
 
     def _load_checkpoint_bundle(self, device: str) -> _PredictionBundle:
         '''Load model from a direct checkpoint path and prepared schema.'''
-        ckpt_raw = self.config.session.prediction.checkpoint
+        ckpt_raw = self.config.inference.checkpoint
         assert ckpt_raw is not None
         ckpt_path = pathlib.Path(ckpt_raw)
         prepared = self._load_prepared_schema()
         train_patch_size = _resolve_checkpoint_patch_size(
             ckpt_path,
-            fallback=self.config.session.prediction.patch_size,
+            fallback=self.config.inference.patch_size,
         )
         dataspecs = geopipe.build_inference_dataspec(
             prepared,
@@ -284,7 +284,7 @@ class ModelPrediction(base.BasePipeline):
         device: str,
     ) -> tuple[dict[str, dict[str, typing.Any]], int]:
         '''Stream tiles through inference engine into staged GeoTIFFs.'''
-        pred_cfg = self.config.session.prediction
+        pred_cfg = self.config.inference
         tags = {
             'LANDSEG_VERSION': landseg.__version__,
             'MODEL_SOURCE': bundle.source_kind,
@@ -292,82 +292,59 @@ class ModelPrediction(base.BasePipeline):
             'BLEND_MODE': pred_cfg.blend_mode,
         }
         writers: dict[str, dict[str, geopipe.TiledGeoTIFFWriter]] = {}
-        tile_count = 0
-
+        inferencer = inference.build_inferencer(
+            model=bundle.model,
+            config=pred_cfg,
+            raster_height=info.height,
+            raster_width=info.width,
+            device=device,
+        )
+        tiles = geopipe.iter_tiled_windows(
+            input_path,
+            patch_size=pred_cfg.patch_size,
+            overlap=pred_cfg.overlap,
+            valid_mask_path=pred_cfg.valid_mask,
+            band_map=bundle.band_map,
+            band_order=pred_cfg.band_order,
+            band_stats=bundle.image_stats,
+        )
         with contextlib.ExitStack() as stack:
-            engine = stack.enter_context(
-                session.TiledInferenceEngine(
-                    bundle.model,
-                    raster_height=info.height,
-                    raster_width=info.width,
-                    patch_size=pred_cfg.patch_size,
-                    overlap=pred_cfg.overlap,
-                    blend_mode=pred_cfg.blend_mode,
-                    batch_size=pred_cfg.batch_size,
-                    device=device,
-                    use_amp=pred_cfg.use_amp,
-                    active_heads=pred_cfg.heads,
-                    class_index_offset=pred_cfg.class_index_offset,
-                    nodata_value=pred_cfg.nodata_value,
-                    export_confidence=pred_cfg.export_confidence,
-                    export_entropy=pred_cfg.export_entropy,
-                )
-            )
-            for tile in geopipe.iter_tiled_windows(
-                input_path,
-                patch_size=pred_cfg.patch_size,
-                overlap=pred_cfg.overlap,
-                valid_mask_path=pred_cfg.valid_mask,
-                band_map=bundle.band_map,
-                band_order=pred_cfg.band_order,
-                band_stats=bundle.image_stats,
-            ):
-                tile_count += 1
-                strips = engine.submit_tile(
-                    row_off=tile.row_off,
-                    col_off=tile.col_off,
-                    valid_h=tile.valid_h,
-                    valid_w=tile.valid_w,
-                    patch=tile.patch,
-                    valid_mask=tile.valid_mask,
-                )
-                self._write_strips(stack, writers, strips, info, tags)
-            self._write_strips(stack, writers, engine.flush(), info, tags)
+            for strip in inferencer.run(tiles):
+                self._write_strip(stack, writers, strip, info, tags)
 
         head_files = self._collect_head_artifacts(sorted(writers.keys()))
-        return head_files, tile_count
+        return head_files, inferencer.tile_count
 
-    def _write_strips(  # pylint: disable=too-many-arguments
+    def _write_strip(  # pylint: disable=too-many-arguments
         self,
         stack: contextlib.ExitStack,
         writers: dict[str, dict[str, geopipe.TiledGeoTIFFWriter]],
-        strips: list[session.StripPrediction],
+        strip: inference.StripPrediction,
         info: typing.Any,
         tags: dict[str, str],
     ) -> None:
-        '''Write finalized row strips into lazily opened head writers.'''
-        for strip in strips:
-            for head, cls_arr in strip.class_maps.items():
-                head_writers = writers.get(head)
-                if head_writers is None:
-                    head_writers = self._open_head_writers(
-                        stack,
-                        head=head,
-                        info=info,
-                        tags=tags,
-                    )
-                    writers[head] = head_writers
-                head_writers['class'].write_strip(strip.row_off, cls_arr)
-                if 'confidence' in head_writers:
-                    head_writers['confidence'].write_strip(
-                        strip.row_off,
-                        strip.confidence_maps[head],
-                    )
-                if 'entropy' in head_writers:
-                    head_writers['entropy'].write_strip(
-                        strip.row_off,
-                        strip.entropy_maps[head],
-                    )
+        '''Write one finalized row strip into lazily opened writers.'''
+        for head, cls_arr in strip.class_maps.items():
+            head_writers = writers.get(head)
+            if head_writers is None:
+                head_writers = self._open_head_writers(
+                    stack,
+                    head=head,
+                    info=info,
+                    tags=tags,
+                )
+                writers[head] = head_writers
+            head_writers['class'].write_strip(strip.row_off, cls_arr)
+            if 'confidence' in head_writers:
+                head_writers['confidence'].write_strip(
+                    strip.row_off,
+                    strip.confidence_maps[head],
+                )
+            if 'entropy' in head_writers:
+                head_writers['entropy'].write_strip(
+                    strip.row_off,
+                    strip.entropy_maps[head],
+                )
 
     def _open_head_writers(
         self,
@@ -378,7 +355,7 @@ class ModelPrediction(base.BasePipeline):
         tags: dict[str, str],
     ) -> dict[str, geopipe.TiledGeoTIFFWriter]:
         '''Open staged GeoTIFF writers for one prediction head.'''
-        pred_cfg = self.config.session.prediction
+        pred_cfg = self.config.inference
         scratch_dir = self.config.execution.scratch_dir
         common: dict[str, typing.Any] = {
             'width': info.width,
@@ -427,7 +404,7 @@ class ModelPrediction(base.BasePipeline):
         heads: list[str],
     ) -> dict[str, dict[str, typing.Any]]:
         '''Collect output paths, optional previews, and SHA-256 digests.'''
-        pred_cfg = self.config.session.prediction
+        pred_cfg = self.config.inference
         artifacts_map: dict[str, dict[str, typing.Any]] = {}
         for head in heads:
             cls_fp = self.pipeline_paths.class_map(head)

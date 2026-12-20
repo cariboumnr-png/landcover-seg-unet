@@ -24,7 +24,7 @@ Strip-bounded overlap-blended tiled inference engine.
 
 Accumulates weighted multi-head model logits in rolling `float32` row
 strips so arbitrarily large rasters can be predicted in bounded RAM
-without coupling `landseg.session` to `rasterio`.
+without coupling `landseg.inference` to `rasterio`.
 
 Public APIs:
     - `StripPrediction`: Finalized horizontal prediction strip container.
@@ -42,7 +42,7 @@ import torch
 # local imports
 import landseg.core as core
 import landseg.runtime as runtime
-import landseg.session.inference.blending as blending
+import landseg.inference.blending as blending
 
 
 # ----- private dataclasses

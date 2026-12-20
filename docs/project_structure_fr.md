@@ -47,6 +47,7 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   |-- core/                     Contrats transversaux et types de resultats
 |   |-- execution/                Registre de pipelines et dispatch d'execution
 |   |-- geopipe/                  Sous-système rasters, grille, harmonisation, ingestion, préparation
+|   |-- inference/                Moteur et runner d'inférence tuilée bornée par bandes
 |   |-- knowledge/                Validation de taxonomie, plongements d'espèces, matrices de similarité
 |   |-- mlops/                    Stockage cloud volumes, détection d'environnement, registre Unity Catalog
 |   |-- models/                   Frames, backbones, têtes, conditionnement, factories
@@ -117,6 +118,7 @@ src/landseg/
 |   |   |-- config.yaml           Point d'entree de composition Hydra
 |   |   |-- command/              Configs harmonize, ingest, prepare, train, eval et study
 |   |   |-- data/                 Defaults d'harmonisation, d'ingestion et de préparation
+|   |   |-- inference/            Defaults d'inférence tuilée en production
 |   |   |-- models/               Defaults des architectures modeles
 |   |   |-- session/              Configs dataloader, moteur, taches et orchestration
 |   |   `-- study/                Defaults d'etude et de sweep
@@ -124,6 +126,7 @@ src/landseg/
 |       |-- base.py               Classes de base et assistants de validation
 |       |-- root.py               Schema structure racine
 |       |-- data/                 Schemas de config des etapes geospatiales
+|       |-- inference/            Schéma de config d'inférence tuilée en production
 |       |-- models/               Schemas de config des architectures modeles
 |       |-- session/              Schemas de config du runtime de session
 |       `-- study/                Schemas de config d'etude et de sweep
@@ -200,6 +203,12 @@ src/landseg/
 |   |-- stages.py                 Exécuteurs publics d'étapes ETL géospatiales
 |   `-- validation.py             Façade publique de validation pre-flight et des contrats d'étape
 |
+|-- inference/
+|   |-- blending.py               Noyaux de pondération spatiale (`hann`, `cosine`, `center_crop`)
+|   |-- protocols.py              Protocoles structurels `TileWindowLike` et `InferenceConfigShape`
+|   |-- runner.py                 Runner générateur `TiledInferencer` et factory
+|   `-- tiled.py                  Moteur `TiledInferenceEngine` borné par bandes
+|
 |-- knowledge/
 |   |-- embeddings.py             Tenseurs de plongements Sentence Transformer et matrices de similarité
 |   |-- resolver.py               Résolution de répertoire et découverte taxonomique
@@ -249,7 +258,6 @@ src/landseg/
 |   |   |-- run_record.py         Enveloppe immuable d'identité et de statut terminal de session
 |   |   `-- runner/               Runners continuous et curriculum
 |   |-- factory.py                Factory de session
-|   |-- inference/                Moteur d'inférence tuilée avec fusion par chevauchement
 |   |-- logger.py                 Logging propre a la session
 |   `-- preview.py                Inférence d'aperçu et sélection de bloc représentatif
 |

@@ -214,7 +214,7 @@ Run overlap-blended tiled inference over a multi-band GeoTIFF using a local
 checkpoint, baseline catalog entry, or MLflow `pyfunc_model_meta/v0.2.0` URI.
 
 ```bash
-landseg command=model-predict session.prediction.input_raster=path/to/scene.tif session.prediction.checkpoint=path/to/checkpoint
+landseg command=model-predict inference.input_raster=path/to/scene.tif inference.checkpoint=path/to/checkpoint
 ```
 
 ### 6. Overfit Diagnostic
@@ -291,6 +291,7 @@ src/landseg/
 |-- core/            Shared contracts and result types
 |-- execution/       Command dispatch, pipelines, workflows, and preflight engine
 |-- geopipe/         Geospatial rasters subsystem, grid, harmonize, ingest, prepare
+|-- inference/       Strip-bounded tiled production inference engine and runner
 |-- knowledge/       Domain taxonomy validation, species embeddings, similarity matrices
 |-- mlops/           Unity Catalog model registry and Optuna storage integration
 |-- models/          Model frames, backbones, heads, conditioning, factories
@@ -324,11 +325,11 @@ generation, evaluation exports, and comparison reports.
 Recently completed or stabilized:
 
 - Geospatial tiled inference and raster prediction pipeline ([ADR-0074](./docs/ADRs/ADR-0074-geospatial-tiled-inference-pipeline.md)):
-  `model-predict` pipeline, `PredictionConfig`, `PredictionPaths`,
+  `model-predict` pipeline, `InferenceConfig`, `PredictionPaths`,
   `normalize_image_window`, `iter_tiled_windows`, scratch-staged
-  `TiledGeoTIFFWriter`, strip-bounded `TiledInferenceEngine`,
-  `pyfunc_model_meta/v0.2.0`, `ModelPredictConfigurator`, and
-  `notebooks/04_model_predict.ipynb`.
+  `TiledGeoTIFFWriter`, strip-bounded `TiledInferenceEngine` and
+  `TiledInferencer`, `pyfunc_model_meta/v0.2.0`, `ModelPredictConfigurator`,
+  and `notebooks/04_model_predict.ipynb`.
 
 - Boundary-contract test system overhaul ([ADR-0073](./docs/ADRs/ADR-0073-boundary-contract-test-system-overhaul.md)):
   two-layer boundary-contract suites, AST dependency-tier and facade guards in

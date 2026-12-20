@@ -121,12 +121,13 @@ def test_root_config_command_and_seed_validation(tmp_path):
 
 def test_prediction_config_defaults_validation_and_round_trip():
     '''
-    Given: `PredictionConfig` under `RootConfig` with valid and bad values.
+    Given: `InferenceConfig` under `RootConfig` with valid and bad values.
     When: Validating and round-tripping through YAML dict conversion.
     Then: Default to 1-based offset, reject invalid options, round-trip.
     '''
     root = configs.RootConfig(command='model-predict')
-    pred = root.session.prediction
+    pred = root.inference
+    assert pred.device == 'auto'
     assert pred.class_index_offset == 1
     assert pred.nodata_value == 255
     assert pred.patch_size == 256
@@ -140,12 +141,13 @@ def test_prediction_config_defaults_validation_and_round_trip():
     pred.export_confidence = True
     raw = yaml.safe_load(yaml.safe_dump(root.as_dict, sort_keys=False))
     rebuilt = configs.RootConfig.from_dict(raw)
-    assert rebuilt.session.prediction.band_order == ['blue', 'green', 'red']
-    assert rebuilt.session.prediction.heads == ['species']
-    assert rebuilt.session.prediction.export_confidence is True
+    assert rebuilt.inference.band_order == ['blue', 'green', 'red']
+    assert rebuilt.inference.heads == ['species']
+    assert rebuilt.inference.export_confidence is True
     rebuilt.validate()
 
     bad_cases = (
+        ('device', ''),
         ('model_source', 'unknown'),
         ('blend_mode', 'linear'),
         ('compress', 'gzip'),
@@ -159,12 +161,12 @@ def test_prediction_config_defaults_validation_and_round_trip():
     )
     for attr, bad_val in bad_cases:
         candidate = configs.RootConfig(command='model-predict')
-        setattr(candidate.session.prediction, attr, bad_val)
+        setattr(candidate.inference, attr, bad_val)
         with pytest.raises(configs.ConfigValidationError):
             candidate.validate()
 
     # resolved_model_source precedence: mlflow > baseline > checkpoint
-    src_cfg = configs.RootConfig(command='model-predict').session.prediction
+    src_cfg = configs.RootConfig(command='model-predict').inference
     assert src_cfg.resolved_model_source is None
     src_cfg.checkpoint = 'm.pt'
     assert src_cfg.resolved_model_source == 'checkpoint'

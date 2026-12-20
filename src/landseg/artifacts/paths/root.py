@@ -121,7 +121,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
         catalog_dpath = (
             config.study.baseline.catalog_dpath
             or config.study.sweep.catalog_dpath
-            or config.session.prediction.catalog_dpath
+            or config.inference.catalog_dpath
         )
         sweeps_dpath = (
             config.study.sweep.sweeps_dpath
@@ -136,7 +136,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
             session_root=_to_path(config.session.output_dpath),
             knowledge_root=_to_path(config.execution.knowledge_dir),
             catalog_root=_to_path(catalog_dpath),
-            predictions_root=_to_path(config.session.prediction.output_dpath),
+            predictions_root=_to_path(config.inference.output_dpath),
             sweeps_root=_to_path(sweeps_dpath),
         )
 
@@ -158,7 +158,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
             self.predictions_root,
             self.root,
             pathlib.Path('predictions'),
-            'session.prediction.output_dpath',
+            'inference.output_dpath',
         )
         return paths.PredictionPaths(root=r)
 

@@ -30,7 +30,6 @@ import landseg.configs.schema.session.dataloader as dataloader_sec
 import landseg.configs.schema.session.engine as engine_sec
 import landseg.configs.schema.session.evaluation as evaluation_sec
 import landseg.configs.schema.session.orchestration as orchestration_sec
-import landseg.configs.schema.session.prediction as prediction_sec
 
 # ----- aliases
 field = dataclasses.field
@@ -38,7 +37,6 @@ DataLoader = dataloader_sec.DataLoaderConfig
 Engine = engine_sec.EngineConfig
 Evaluation = evaluation_sec.EvaluationConfig
 Orchestration = orchestration_sec.OrchestrationConfig
-Prediction = prediction_sec.PredictionConfig
 
 
 # ----- public types
@@ -55,7 +53,6 @@ class SessionConfig(base.BaseConfigSection):
     engine: Engine = field(default_factory=Engine)
     orchestration: Orchestration = field(default_factory=Orchestration)
     evaluation: Evaluation = field(default_factory=Evaluation)
-    prediction: Prediction = field(default_factory=Prediction)
     mode: str = 'continuous'
     output_dpath: str | None = None
     device: str = 'auto'
@@ -100,8 +97,8 @@ class SessionConfig(base.BaseConfigSection):
 
         Args:
             mode:
-                Session validation mode (`'train'`, `'evaluate'`,
-                `'baseline'`, or `'predict'`).
+                Session validation mode (`'train'`, `'evaluate'`, or
+                `'baseline'`).
 
         Raises:
             base.ConfigValidationError:
@@ -111,11 +108,6 @@ class SessionConfig(base.BaseConfigSection):
                 neither `'continuous'` nor `'curriculum'`.
         '''
         self.val.require_types(self.deterministic, bool)
-        if mode == 'predict':
-            if self.seed is not None:
-                self.val.require_numeric_min(self.seed, 0, int)
-            self.prediction.validate()
-            return
         self.dataloader.validate()
         self.engine.validate()
 

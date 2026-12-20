@@ -34,9 +34,6 @@ Public APIs:
     - `SessionBuildContext`: Runtime context for session building.
     - `SessionConfigShape`: Configuration protocol for session assembly.
     - `SessionLogger`: Session-scoped structured logger.
-    - `StripPrediction`: Finalized horizontal prediction strip container.
-    - `TiledInferenceEngine`: Batched overlap-blended inference engine.
-    - `build_blend_window`: Build 2D float32 spatial weight kernel.
     - `build_session_runner`: Build a configured session runner variant.
     - `compute_data_identity`: SHA-256 digests of prepared artifacts.
     - `run_preview_inference`: Execute stitched preview inference.
@@ -58,9 +55,6 @@ __all__ = [
     'SessionBuildContext',
     'SessionConfigShape',
     'SessionLogger',
-    'StripPrediction',
-    'TiledInferenceEngine',
-    'build_blend_window',
     'build_session_runner',
     'compute_data_identity',
     'run_preview_inference',
@@ -76,11 +70,6 @@ if typing.TYPE_CHECKING:
         SessionBuildContext,
         SessionConfigShape,
         build_session_runner,
-    )
-    from .inference import (
-        StripPrediction,
-        TiledInferenceEngine,
-        build_blend_window,
     )
     from .logger import SessionLogger
     from .orchestration import (
@@ -103,11 +92,6 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'SessionBuildContext',
         'SessionConfigShape',
         'build_session_runner',
-    ],
-    '.inference': [
-        'StripPrediction',
-        'TiledInferenceEngine',
-        'build_blend_window',
     ],
     '.logger': ['SessionLogger'],
     '.orchestration': [

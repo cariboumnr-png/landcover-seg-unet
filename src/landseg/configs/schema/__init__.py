@@ -28,6 +28,7 @@ import order simple and circular-free.
 Public APIs:
     - `DataConfig`: Composite configuration for geospatial data stages.
     - `ExecutionContext`: Runtime execution and path settings.
+    - `InferenceConfig`: Configuration for tiled raster inference runs.
     - `ModelsConfig`: Composite configuration for model architectures.
     - `RootConfig`: Root structured configuration schema.
     - `SessionConfig`: Composite settings for training and evaluation.
@@ -42,6 +43,7 @@ import landseg._lazy as _lazy
 __all__ = [
     'DataConfig',
     'ExecutionContext',
+    'InferenceConfig',
     'ModelsConfig',
     'RootConfig',
     'SessionConfig',
@@ -54,6 +56,7 @@ if typing.TYPE_CHECKING:
     from .root import (
         DataConfig,
         ExecutionContext,
+        InferenceConfig,
         ModelsConfig,
         RootConfig,
         SessionConfig,
@@ -65,6 +68,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.root': [
         'DataConfig',
         'ExecutionContext',
+        'InferenceConfig',
         'ModelsConfig',
         'RootConfig',
         'SessionConfig',

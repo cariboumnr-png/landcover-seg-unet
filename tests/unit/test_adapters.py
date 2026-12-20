@@ -500,7 +500,7 @@ def test_model_predict_configurator_fluent_builder(tmp_path):
         )
     )
     cfg = builder.running_root_config
-    pred = cfg.session.prediction
+    pred = cfg.inference
     assert cfg.command == 'model-predict'
     assert pred.output_dpath == str(exp_root / 'predictions')
     assert pred.catalog_dpath == str(exp_root / 'artifacts' / 'catalog')
@@ -508,7 +508,7 @@ def test_model_predict_configurator_fluent_builder(tmp_path):
     assert pred.band_order == ['red', 'green', 'blue']
     assert pred.model_source == 'checkpoint'
     assert pred.checkpoint == str(ckpt_fp)
-    assert cfg.session.device == 'cpu'
+    assert pred.device == 'cpu'
     assert (pred.patch_size, pred.overlap, pred.blend_mode) == (64, 16, 'cosine')
     assert (pred.batch_size, pred.use_amp) == (4, False)
     assert pred.heads == ['landcover']
@@ -516,9 +516,9 @@ def test_model_predict_configurator_fluent_builder(tmp_path):
     assert pred.compress == 'lzw'
 
     builder.set_device('cuda')
-    assert builder.cfg.session.device == 'cuda'
+    assert builder.cfg.inference.device == 'cuda'
     builder.set_device('cpu')
-    assert builder.cfg.session.device == 'cpu'
+    assert builder.cfg.inference.device == 'cpu'
 
     result = builder.preflight(strict=False)
     assert result.target == 'model-predict'

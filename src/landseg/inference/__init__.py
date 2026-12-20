@@ -20,15 +20,19 @@
 # =========================================================================== #
 
 '''
-Top-level namespace for `landseg.session.inference`.
+Top-level namespace for `landseg.inference`.
 
-Exposes overlap-blended tiled inference engines and spatial blend
-window builders via lazy resolution.
+Exposes strip-bounded overlap-blended tiled inference engines, runners,
+protocols, and blend window builders via lazy resolution.
 
 Public APIs:
+    - `InferenceConfigShape`: Protocol for tiled inference parameters.
     - `StripPrediction`: Finalized horizontal prediction strip container.
+    - `TileWindowLike`: Protocol for normalized sliding-window tiles.
     - `TiledInferenceEngine`: Batched overlap-blended inference engine.
+    - `TiledInferencer`: Streaming runner over `TiledInferenceEngine`.
     - `build_blend_window`: Build 2D float32 spatial weight kernel.
+    - `build_inferencer`: Construct configured `TiledInferencer`.
 '''
 
 # standard imports
@@ -37,15 +41,27 @@ import typing
 import landseg._lazy as _lazy
 
 __all__ = [
+    'InferenceConfigShape',
     'StripPrediction',
+    'TileWindowLike',
     'TiledInferenceEngine',
+    'TiledInferencer',
     'build_blend_window',
+    'build_inferencer',
 ]
 
 
 # for static check
 if typing.TYPE_CHECKING:
     from .blending import build_blend_window
+    from .protocols import (
+        InferenceConfigShape,
+        TileWindowLike,
+    )
+    from .runner import (
+        TiledInferencer,
+        build_inferencer,
+    )
     from .tiled import (
         StripPrediction,
         TiledInferenceEngine,
@@ -54,6 +70,14 @@ if typing.TYPE_CHECKING:
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
     '.blending': ['build_blend_window'],
+    '.protocols': [
+        'InferenceConfigShape',
+        'TileWindowLike',
+    ],
+    '.runner': [
+        'TiledInferencer',
+        'build_inferencer',
+    ],
     '.tiled': [
         'StripPrediction',
         'TiledInferenceEngine',

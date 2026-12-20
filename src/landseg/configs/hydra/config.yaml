@@ -7,6 +7,8 @@ defaults:
   - models: default
   # session
   - session: default
+  # inference
+  - inference: default
   # study
   - study: default
   # disable logging entirely

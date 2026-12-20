@@ -171,9 +171,21 @@ def hardware_info(ctx: context.InspectionContext) -> list[schema.ProbeResult]:
 
 
 # ----- private helpers
+def _is_predict_target(ctx: context.InspectionContext) -> bool:
+    '''Return True when inspecting the `model-predict` command.'''
+    config = ctx.config
+    target = (
+        getattr(getattr(config, 'execution', None), 'preflight_target', None)
+        or getattr(config, 'command', None)
+    )
+    return target == 'model-predict'
+
+
 def _resolve_batch_size(ctx: context.InspectionContext) -> int:
     '''Resolve configured batch size, falling back to a sane default.'''
     config = ctx.config
+    if _is_predict_target(ctx) and hasattr(config, 'inference'):
+        return int(config.inference.batch_size)
     if hasattr(config, 'session') and hasattr(config.session, 'dataloader'):
         return int(config.session.dataloader.batch_size)
     return 16
@@ -182,6 +194,8 @@ def _resolve_batch_size(ctx: context.InspectionContext) -> int:
 def _resolve_use_amp(ctx: context.InspectionContext) -> bool:
     '''Resolve configured use_amp flag, defaulting to True.'''
     config = ctx.config
+    if _is_predict_target(ctx) and hasattr(config, 'inference'):
+        return bool(config.inference.use_amp)
     if hasattr(config, 'session') and hasattr(config.session, 'engine'):
         engine = config.session.engine
         if (

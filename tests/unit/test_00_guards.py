@@ -65,6 +65,7 @@ _ALLOWED_CROSS_PKG_DEPS: dict[str, frozenset[str]] = {
     'knowledge': _BASE_DEPS,
     'visual': _CORE_RUNTIME,
     'geopipe': _BASE_DEPS | {'knowledge'},
+    'inference': _CORE_RUNTIME,
     'models': _CORE_RUNTIME | {'configs'},
     'session': _BASE_DEPS | {'visual'},
     'study': _BASE_DEPS | {'session'},
@@ -74,6 +75,7 @@ _ALLOWED_CROSS_PKG_DEPS: dict[str, frozenset[str]] = {
         'knowledge',
         'visual',
         'geopipe',
+        'inference',
         'models',
         'session',
         'study',
@@ -88,6 +90,7 @@ _ORCHESTRATION_LIBS = frozenset({'hydra', 'mlflow', 'omegaconf', 'optuna'})
 _WALL_FORBIDDEN: dict[str, frozenset[str]] = {
     'core': _ORCHESTRATION_LIBS | {'matplotlib', 'rasterio', 'yaml'},
     'configs': _ORCHESTRATION_LIBS | {'matplotlib', 'rasterio', 'torch'},
+    'inference': _ORCHESTRATION_LIBS | {'matplotlib', 'pandas', 'rasterio'},
     'models': _ORCHESTRATION_LIBS | {'matplotlib', 'pandas', 'rasterio'},
     'adapters': frozenset({'mlflow', 'optuna', 'rasterio', 'torch'}),
     'adapters/api': frozenset({'hydra', 'omegaconf'}),

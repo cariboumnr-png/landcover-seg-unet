@@ -170,7 +170,7 @@ def prediction_input_ready(
         schema.ProbeResult:
             Input raster readiness probe outcome.
     '''
-    pred_cfg = ctx.config.session.prediction
+    pred_cfg = ctx.config.inference
     if (
         pred_cfg.patch_size < 16
         or pred_cfg.overlap < 0
@@ -186,7 +186,7 @@ def prediction_input_ready(
     if not raster_raw or not str(raster_raw).strip():
         return _fail_model(
             pid,
-            'session.prediction.input_raster must be set',
+            'inference.input_raster must be set',
         )
     raster_path = pathlib.Path(raster_raw)
     mask_path = pathlib.Path(pred_cfg.valid_mask) if pred_cfg.valid_mask else None
@@ -228,7 +228,7 @@ def prediction_model_ready(
         schema.ProbeResult:
             Prediction model readiness probe outcome.
     '''
-    pred_cfg = ctx.config.session.prediction
+    pred_cfg = ctx.config.inference
     source = pred_cfg.resolved_model_source
     if source is None:
         return _fail_model(
@@ -242,7 +242,7 @@ def prediction_model_ready(
         if not uri:
             return _fail_model(
                 pid,
-                'session.prediction.mlflow_model_uri must be non-empty',
+                'inference.mlflow_model_uri must be non-empty',
             )
         return schema.ProbeResult(
             pid=pid,
@@ -280,7 +280,7 @@ def _check_prepared_schema_and_bands(
             'Prepared schema root is required for checkpoint/baseline '
             f'prediction ({err})'
         )
-    pred_cfg = ctx.config.session.prediction
+    pred_cfg = ctx.config.inference
     raster_path = (
         pathlib.Path(pred_cfg.input_raster) if pred_cfg.input_raster else None
     )
@@ -301,7 +301,7 @@ def _check_checkpoint_model_source(
     pid: str,
 ) -> schema.ProbeResult:
     '''Validate direct checkpoint path plus prepared schema readiness.'''
-    checkpoint = ctx.config.session.prediction.checkpoint
+    checkpoint = ctx.config.inference.checkpoint
     ckpt_path = pathlib.Path(checkpoint) if checkpoint else None
     if ckpt_path is None or not ckpt_path.is_file():
         return _fail_model(pid, f'Prediction checkpoint not found: {checkpoint}')
@@ -325,11 +325,11 @@ def _check_baseline_model_source(
     pid: str,
 ) -> schema.ProbeResult:
     '''Validate baseline catalog entry, final checkpoint, and schema.'''
-    entry_id = (ctx.config.session.prediction.baseline_entry_id or '').strip()
+    entry_id = (ctx.config.inference.baseline_entry_id or '').strip()
     if not entry_id:
         return _fail_model(
             pid,
-            'session.prediction.baseline_entry_id must be non-empty',
+            'inference.baseline_entry_id must be non-empty',
         )
     try:
         catalog = study.BaselineCatalog(ctx.paths.catalog)

@@ -81,8 +81,8 @@ class BaseConfigurator:
             dt_cfg.ingestion.output_dpath = str(ps.data_ingestion.root)
             dt_cfg.preparation.output_dpath = str(ps.data_preparation.root)
             self.cfg.session.output_dpath = str(ps.session.root)
-            self.cfg.session.prediction.output_dpath = str(ps.predictions.root)
-            self.cfg.session.prediction.catalog_dpath = str(ps.catalog.root)
+            self.cfg.inference.output_dpath = str(ps.predictions.root)
+            self.cfg.inference.catalog_dpath = str(ps.catalog.root)
             self.cfg.study.baseline.catalog_dpath = str(ps.catalog.root)
             self.cfg.study.baseline.sweeps_dpath = str(ps.sweeps.root)
             self.cfg.study.sweep.catalog_dpath = str(ps.catalog.root)
@@ -109,7 +109,7 @@ class BaseConfigurator:
                 self.cfg.models.validate()
                 self.cfg.session.validate(mode='evaluate')
             case 'model-predict':
-                self.cfg.session.validate(mode='predict')
+                self.cfg.inference.validate()
             case 'model-train' | 'diagnose-overfit':
                 self.cfg.models.validate()
                 self.cfg.session.validate()
@@ -185,7 +185,7 @@ class BaseConfigurator:
             ):
                 self.cfg.session.output_dpath = dpath_str
             case 'model-predict':
-                self.cfg.session.prediction.output_dpath = dpath_str
+                self.cfg.inference.output_dpath = dpath_str
         return self
 
     def set_scratch(self, scratch_dpath: str | pathlib.Path) -> typing.Self:
@@ -334,7 +334,10 @@ class BaseConfigurator:
 
     def set_device(self, device: str) -> typing.Self:
         '''Set target execution device.'''
-        self.cfg.session.device = device
+        if self.cfg.command == 'model-predict':
+            self.cfg.inference.device = device
+        else:
+            self.cfg.session.device = device
         return self
 
     def set_seed(

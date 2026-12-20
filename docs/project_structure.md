@@ -47,6 +47,7 @@ adding or moving code over a fully exhaustive file listing.
 |   |-- core/                     Project-wide contracts and result types
 |   |-- execution/                Pipeline registry and top-level execution dispatch
 |   |-- geopipe/                  Geospatial rasters subsystem, grid, harmonize, ingest, prepare
+|   |-- inference/                Strip-bounded tiled production inference engine and runner
 |   |-- knowledge/                Domain taxonomy validation, species embeddings, similarity matrices
 |   |-- mlops/                    Cloud volume storage, environment probing, Unity Catalog registry
 |   |-- models/                   Model frames, backbones, heads, conditioning, factories
@@ -117,6 +118,7 @@ src/landseg/
 |   |   |-- config.yaml           Hydra composition entry point
 |   |   |-- command/              data-harmonize, data-ingest, data-prepare, train, eval, study configs
 |   |   |-- data/                 Harmonization, ingestion, and preparation defaults
+|   |   |-- inference/            Tiled production inference defaults
 |   |   |-- models/               Model architecture defaults
 |   |   |-- session/              Dataloader, engine, task, and orchestration configs
 |   |   `-- study/                Study/sweep defaults
@@ -124,6 +126,7 @@ src/landseg/
 |       |-- base.py               Base schema classes and validation helpers
 |       |-- root.py               Root structured config schema
 |       |-- data/                 Geospatial stage config schemas
+|       |-- inference/            Tiled production inference config schema
 |       |-- models/               Model architecture config schemas
 |       |-- session/              Session runtime config schemas
 |       `-- study/                Study and sweep config schemas
@@ -200,6 +203,12 @@ src/landseg/
 |   |-- stages.py                 Public geospatial ETL stage execution runners
 |   `-- validation.py             Public pre-flight and stage contract validation facade
 |
+|-- inference/
+|   |-- blending.py               Spatial blend weight kernels (`hann`, `cosine`, `center_crop`)
+|   |-- protocols.py              Structural `TileWindowLike` and `InferenceConfigShape` contracts
+|   |-- runner.py                 Streaming `TiledInferencer` generator runner and factory
+|   `-- tiled.py                  Strip-bounded overlap-blended `TiledInferenceEngine`
+|
 |-- knowledge/
 |   |-- embeddings.py             Sentence Transformer embedding tensors and similarity matrices
 |   |-- resolver.py               Knowledge directory resolution and taxonomy discovery
@@ -249,7 +258,6 @@ src/landseg/
 |   |   |-- run_record.py         Immutable run identity and terminal outcome envelope
 |   |   `-- runner/               Continuous and curriculum runners
 |   |-- factory.py                Session factory
-|   |-- inference/                Strip-bounded overlap-blended tiled inference engine
 |   |-- logger.py                 Session-scoped logging
 |   `-- preview.py                Preview inference and representative block selection
 |

@@ -19,9 +19,10 @@
 #                       and limitations under the License.                    #
 # =========================================================================== #
 
-'''Boundary unit tests for `landseg.session.inference`.'''
+'''Boundary unit tests for `landseg.inference`.'''
 
 # standard imports
+import dataclasses
 import typing
 # third-party imports
 import numpy
@@ -29,8 +30,7 @@ import pytest
 import torch
 # local imports
 import landseg.core as core
-import landseg.session as session
-import landseg.session.inference as inf_pkg
+import landseg.inference as inference
 
 
 # ----- blend window tests
@@ -40,27 +40,27 @@ def test_build_blend_window_modes_and_validation():
     When: Calling `build_blend_window`.
     Then: Return symmetric positive kernels and reject invalid arguments.
     '''
-    flat = inf_pkg.build_blend_window(8, overlap=0, mode='hann')
+    flat = inference.build_blend_window(8, overlap=0, mode='hann')
     assert flat.dtype == numpy.float32 and flat.shape == (8, 8)
     numpy.testing.assert_array_equal(flat, numpy.ones((8, 8)))
 
     for mode in ('hann', 'cosine', 'center_crop'):
-        win = inf_pkg.build_blend_window(16, overlap=4, mode=mode)
+        win = inference.build_blend_window(16, overlap=4, mode=mode)
         assert win.dtype == numpy.float32 and win.shape == (16, 16)
         assert float(win.min()) >= float(numpy.float32(1e-4))
         numpy.testing.assert_allclose(win, win[::-1, :], atol=1e-6)
         numpy.testing.assert_allclose(win, win[:, ::-1], atol=1e-6)
 
-    crop = inf_pkg.build_blend_window(16, overlap=4, mode='center_crop')
+    crop = inference.build_blend_window(16, overlap=4, mode='center_crop')
     assert float(crop[2, 2]) == 1.0
     assert float(crop[0, 0]) == pytest.approx(1e-4)
 
     with pytest.raises(ValueError, match='patch_size'):
-        inf_pkg.build_blend_window(0, overlap=0)
+        inference.build_blend_window(0, overlap=0)
     with pytest.raises(ValueError, match='overlap'):
-        inf_pkg.build_blend_window(16, overlap=16)
+        inference.build_blend_window(16, overlap=16)
     with pytest.raises(ValueError, match='blend mode'):
-        inf_pkg.build_blend_window(16, overlap=4, mode='gaussian')
+        inference.build_blend_window(16, overlap=4, mode='gaussian')
 
 
 # ----- tiled inference engine tests
@@ -118,7 +118,7 @@ def test_tiled_inference_engine_overlap_seam_smoothing_and_order_guard():
     Then: Smooth the seam discontinuity and reject decreasing `row_off`.
     '''
     def _seam_jump(overlap: int, blend_mode: str) -> float:
-        engine = session.TiledInferenceEngine(
+        engine = inference.TiledInferenceEngine(
             typing.cast(core.MultiheadModelLike, _PositionalBiasStub()),
             raster_height=16,
             raster_width=24,
@@ -132,7 +132,7 @@ def test_tiled_inference_engine_overlap_seam_smoothing_and_order_guard():
         )
         stride = 16 - overlap
         col_offs = [0, stride] if stride < 8 else [0, 8]
-        strips: list[session.StripPrediction] = []
+        strips: list[inference.StripPrediction] = []
         for col in col_offs:
             patch = numpy.zeros((1, 16, 16), dtype=numpy.float32)
             mask = numpy.ones((16, 16), dtype=bool)
@@ -155,7 +155,7 @@ def test_tiled_inference_engine_overlap_seam_smoothing_and_order_guard():
 
     assert _seam_jump(8, 'hann') < _seam_jump(0, 'hann')
 
-    guard_engine = session.TiledInferenceEngine(
+    guard_engine = inference.TiledInferenceEngine(
         typing.cast(core.MultiheadModelLike, _ConstantStub()),
         raster_height=32,
         raster_width=16,
@@ -194,7 +194,7 @@ def test_tiled_inference_engine_guards_and_context_cleanup():
     '''
     stub = _TrackingStub()
     with pytest.raises(ValueError, match='spatial_divisor'):
-        session.TiledInferenceEngine(
+        inference.TiledInferenceEngine(
             typing.cast(core.MultiheadModelLike, stub),
             raster_height=16,
             raster_width=16,
@@ -204,7 +204,7 @@ def test_tiled_inference_engine_guards_and_context_cleanup():
             use_amp=False,
         )
 
-    collision_engine = session.TiledInferenceEngine(
+    collision_engine = inference.TiledInferenceEngine(
         typing.cast(core.MultiheadModelLike, stub),
         raster_height=16,
         raster_width=16,
@@ -227,7 +227,7 @@ def test_tiled_inference_engine_guards_and_context_cleanup():
         )
 
     with pytest.raises(RuntimeError, match='abort'):
-        with session.TiledInferenceEngine(
+        with inference.TiledInferenceEngine(
             typing.cast(core.MultiheadModelLike, stub),
             raster_height=16,
             raster_width=16,
@@ -242,7 +242,130 @@ def test_tiled_inference_engine_guards_and_context_cleanup():
     assert stub.reset_count == 1
 
 
+def test_tiled_inferencer_streams_strips_tracks_count_and_closes_on_break():
+    '''
+    Given: A synthetic `28x24` tile stream and `build_inferencer`.
+    When: Streaming full tiles, overriding device, and closing early.
+    Then: Match engine outputs pixel-for-pixel, count tiles, and reset.
+    '''
+    expected = _run_stream(
+        batch_size=2,
+        class_index_offset=1,
+        export_confidence=True,
+        export_entropy=True,
+    )
+    cfg = _InferCfgStub(
+        device='cpu',
+        patch_size=16,
+        overlap=4,
+        blend_mode='hann',
+        batch_size=2,
+        use_amp=False,
+        heads=None,
+        class_index_offset=1,
+        nodata_value=255,
+        export_confidence=True,
+        export_entropy=True,
+    )
+    tiles = [
+        _TileStub(
+            row_off=row_off,
+            col_off=col_off,
+            valid_h=16,
+            valid_w=16,
+            patch=numpy.full(
+                (1, 16, 16),
+                float(col_off) * 0.25,
+                dtype=numpy.float32,
+            ),
+            valid_mask=(
+                _corner_masked()
+                if (row_off == 0 and col_off == 0)
+                else numpy.ones((16, 16), dtype=bool)
+            ),
+        )
+        for row_off in (0, 12)
+        for col_off in (0, 8)
+    ]
+
+    inferencer = inference.build_inferencer(
+        model=typing.cast(core.MultiheadModelLike, _ConstantStub()),
+        config=cfg,
+        raster_height=28,
+        raster_width=24,
+    )
+    assert isinstance(inferencer, inference.TiledInferencer)
+    strips = list(inferencer.run(tiles))
+    assert inferencer.tile_count == len(tiles)
+    cls_map = numpy.concatenate([s.class_maps['species'] for s in strips])
+    conf_map = numpy.concatenate([s.confidence_maps['species'] for s in strips])
+    ent_map = numpy.concatenate([s.entropy_maps['species'] for s in strips])
+    numpy.testing.assert_array_equal(
+        cls_map,
+        expected['class_maps']['species'],
+    )
+    numpy.testing.assert_allclose(
+        conf_map,
+        expected['confidence_maps']['species'],
+        equal_nan=True,
+    )
+    numpy.testing.assert_allclose(
+        ent_map,
+        expected['entropy_maps']['species'],
+        equal_nan=True,
+    )
+
+    stub = _TrackingStub()
+    cfg_override = dataclasses.replace(
+        cfg,
+        device='invalid',
+        heads=['species'],
+    )
+    early = inference.build_inferencer(
+        model=typing.cast(core.MultiheadModelLike, stub),
+        config=cfg_override,
+        raster_height=28,
+        raster_width=24,
+        device='cpu',
+    )
+    gen = early.run(tiles)
+    _ = next(gen)
+    gen.close()
+    assert stub.active_calls == [['species']]
+    assert stub.reset_count == 1
+
+
 # ----- private helpers
+@dataclasses.dataclass(frozen=True)
+class _TileStub:
+    '''Structural `TileWindowLike` stub for runner tests.'''
+    row_off: int
+    col_off: int
+    valid_h: int
+    valid_w: int
+    patch: numpy.ndarray
+    valid_mask: numpy.ndarray
+
+
+@dataclasses.dataclass(frozen=True)
+class _InferCfgStub:  # pylint: disable=too-many-instance-attributes
+    '''Structural `InferenceConfigShape` stub for runner tests.'''
+    device: str
+    patch_size: int
+    overlap: int
+    blend_mode: str
+    batch_size: int
+    use_amp: bool
+    heads: list[str] | None
+    class_index_offset: int
+    nodata_value: int
+    export_confidence: bool
+    export_entropy: bool
+def _corner_masked() -> numpy.ndarray:
+    '''Return a `16x16` validity mask with `(0, 0)` marked invalid.'''
+    mask = numpy.ones((16, 16), dtype=bool)
+    mask[0, 0] = False
+    return mask
 class _ConstantStub:
     '''Lightweight deterministic `MultiheadModelLike` stub.'''
 
@@ -331,7 +454,7 @@ def _run_stream(
     export_entropy: bool,
 ) -> dict[str, typing.Any]:
     '''Stream a `28x24` grid through `TiledInferenceEngine`.'''
-    engine = session.TiledInferenceEngine(
+    engine = inference.TiledInferenceEngine(
         typing.cast(core.MultiheadModelLike, _ConstantStub()),
         raster_height=28,
         raster_width=24,
@@ -346,7 +469,7 @@ def _run_stream(
         export_confidence=export_confidence,
         export_entropy=export_entropy,
     )
-    strips: list[session.StripPrediction] = []
+    strips: list[inference.StripPrediction] = []
     for row_off in (0, 12):
         for col_off in (0, 8):
             patch = numpy.full(

@@ -48,6 +48,7 @@ Each top-level unit suite imports strictly 2-segment `landseg.<pkg>` or `landseg
 | [test_runtime.py](unit/test_runtime.py) | `landseg.runtime` | Checks CPU/CUDA device resolution, deterministic seeding, `ParallelExecutor`, loggers, validators, and host/git probes. |
 | [test_artifacts.py](unit/test_artifacts.py) | `landseg.artifacts` | Verifies path handles (`ArtifactPaths`, `SessionPaths`, etc.), lifecycle policies, JSON/NPZ envelopes, fingerprinting, collision lookup, and checkpoint I/O. |
 | [test_knowledge.py](unit/test_knowledge.py) | `landseg.knowledge` | Validates taxonomy/class-count resolution, similarity matrices, and SentenceTransformer embedding persistence. |
+| [test_inference.py](unit/test_inference.py) | `landseg.inference` | Tests spatial blend kernels, strip-bounded `TiledInferenceEngine`, `TiledInferencer` streaming runner, `build_inferencer`, batch invariance, and cleanup guards. |
 | [test_mlops.py](unit/test_mlops.py) | `landseg.mlops` | Tests `model_meta` construction, MLflow PyFunc signature & roundtrip inference parity, Databricks/local URI helpers, Optuna sync, and gated catalog registration. |
 | [test_study.py](unit/test_study.py) | `landseg.study` | Verifies append-only `BaselineCatalog` append/resume/comparison, anchored Optuna sweeps, trial ranking, and candidate promotion. |
 | [test_visual.py](unit/test_visual.py) | `landseg.visual` | Tests headless palette colorization, training curves, prediction previews, confusion matrices, per-class bars, and spatial/spectral plots. |

@@ -19,7 +19,7 @@
 #                       and limitations under the License.                    #
 # =========================================================================== #
 
-'''Session model prediction configuration.'''
+'''Top-level tiled geospatial inference configuration.'''
 
 # standard imports
 import dataclasses
@@ -30,9 +30,10 @@ import landseg.configs.schema.base as base
 
 # ----- public dataclasses
 @dataclasses.dataclass
-class PredictionConfig(base.BaseConfigSection):
+class InferenceConfig(base.BaseConfigSection):
     # pylint: disable=too-many-instance-attributes
-    '''Configuration for tiled geospatial raster prediction runs.'''
+    '''Configuration for tiled geospatial raster inference runs.'''
+    device: str = 'auto'
     input_raster: str | None = None
     valid_mask: str | None = None
     band_order: list[str] | None = None
@@ -76,7 +77,11 @@ class PredictionConfig(base.BaseConfigSection):
         return None
 
     def validate(self) -> None:
-        '''Validate prediction model source, tiling, and export options.'''
+        '''Validate inference device, model source, tiling, and export.'''
+        if not isinstance(self.device, str) or not self.device.strip():
+            raise base.ConfigValidationError(
+                'inference.device must be a non-empty string'
+            )
         self.val.require_value_from(
             self.model_source,
             c.PREDICTION_MODEL_SOURCES,
@@ -122,10 +127,9 @@ def _validate_optional_str_list(
         return
     if not isinstance(values, list) or not values:
         raise base.ConfigValidationError(
-            f'session.prediction.{field_name} must be a non-empty list'
+            f'inference.{field_name} must be a non-empty list'
         )
     if not all(isinstance(item, str) and item.strip() for item in values):
         raise base.ConfigValidationError(
-            f'session.prediction.{field_name} entries must be non-empty '
-            'strings'
+            f'inference.{field_name} entries must be non-empty strings'
         )

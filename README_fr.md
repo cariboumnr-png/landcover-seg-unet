@@ -229,7 +229,7 @@ partir d'un checkpoint, d'une entree du catalogue de reference ou d'un URI
 MLflow `pyfunc_model_meta/v0.2.0`.
 
 ```bash
-landseg command=model-predict session.prediction.input_raster=path/to/scene.tif session.prediction.checkpoint=path/to/checkpoint
+landseg command=model-predict inference.input_raster=path/to/scene.tif inference.checkpoint=path/to/checkpoint
 ```
 
 ### 6. Diagnostic De Surapprentissage
@@ -309,6 +309,7 @@ src/landseg/
 |-- core/            Contrats partages et types de resultats
 |-- execution/       Dispatch de commandes, pipelines, workflows et moteur avant-vol
 |-- geopipe/         Sous-système rasters, grille, harmonisation, ingestion, préparation
+|-- inference/       Moteur et runner d'inférence tuilée bornée par bandes
 |-- knowledge/       Validation de taxonomie, plongements d'espèces, matrices de similarité
 |-- mlops/           Registre de modèles Unity Catalog et stockage Optuna
 |-- models/          Frames, backbones, tetes, conditionnement, factories
@@ -344,10 +345,10 @@ d'apercus, les exports d'evaluation et les rapports de comparaison.
 Recemment complete ou stabilise :
 
 - Pipeline d'inférence géospatiale tuilée et de prédiction raster ([ADR-0074](./docs/ADRs/ADR-0074-geospatial-tiled-inference-pipeline.md)) :
-  pipeline `model-predict`, `PredictionConfig`, `PredictionPaths`,
+  pipeline `model-predict`, `InferenceConfig`, `PredictionPaths`,
   `normalize_image_window`, `iter_tiled_windows`, `TiledGeoTIFFWriter` mis en
-  scène en scratch local, `TiledInferenceEngine` borné par bandes,
-  `pyfunc_model_meta/v0.2.0`, `ModelPredictConfigurator` et
+  scène en scratch local, `TiledInferenceEngine` et `TiledInferencer` bornés
+  par bandes, `pyfunc_model_meta/v0.2.0`, `ModelPredictConfigurator` et
   `notebooks/04_model_predict.ipynb`.
 
 - Refonte du système de tests par contrats de frontière ([ADR-0073](./docs/ADRs/ADR-0073-boundary-contract-test-system-overhaul.md)) :
