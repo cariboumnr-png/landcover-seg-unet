@@ -51,9 +51,10 @@ class BaseConfigurator:
            storage volumes.
         2. Auxiliary unified mode: Passing an optional
            `experiment_root` that auto-populates all stage inputs and
-           outputs under `<exp_root>/artifacts/...` and
-           `<exp_root>/results`. Explicit `upstream_dpath` or
-           `output_dpath` overrides the derived paths.
+           outputs under `<exp_root>/artifacts/...`,
+           `<exp_root>/sessions`, and `<exp_root>/predictions`.
+           Explicit `upstream_dpath` or `output_dpath` overrides the
+           derived paths.
 
         Args:
             command:
@@ -135,7 +136,8 @@ class BaseConfigurator:
         Create configurator instance populated from an experiment root.
 
         Convenience factory populating canonical stage subdirectories
-        under `<exp_root>/artifacts/...` and `<exp_root>/results`.
+        under `<exp_root>/artifacts/...`, `<exp_root>/sessions`, and
+        `<exp_root>/predictions`.
 
         Args:
             experiment_root:

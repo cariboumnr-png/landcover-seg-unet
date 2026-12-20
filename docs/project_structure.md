@@ -1,6 +1,6 @@
 ## Current Project Structure
 
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
 This document summarizes the repository's current package layout and the main
 responsibility of each area. It favors the working boundaries that matter when
@@ -19,10 +19,11 @@ adding or moving code over a fully exhaustive file listing.
 |   `-- project_structure.md      This file
 |
 |-- experiment/                   Ignored local experiment I/O
-|   |-- artifacts/                Generated grids, manifests, checkpoints, etc.
+|   |-- artifacts/                Generated grids, manifests, catalogs, sweeps
 |   |-- input/                    Local experiment inputs
+|   |-- predictions/              Geospatial tiled inference outputs
 |   |-- preflight/                Exported pre-flight readiness reports
-|   `-- results/                  Local pipeline/session outputs
+|   `-- sessions/                 Training, evaluation, and diagnostic runs
 |
 |-- knowledge/                    Curated ecological domain knowledge & embeddings
 |   |-- ontario_tree_species_profiles.csv

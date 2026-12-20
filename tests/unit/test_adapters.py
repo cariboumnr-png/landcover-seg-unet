@@ -284,7 +284,7 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
     '''
     grid_out = tmp_path / 'grids'
     harm_out = tmp_path / 'harmonized'
-    results_out = tmp_path / 'results'
+    sessions_out = tmp_path / 'sessions'
     prep_out = tmp_path / 'prepared'
     prep_out.mkdir()
 
@@ -298,7 +298,7 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
     assert dh_dec.running_root_config.data.world_grid.output_dpath == str(grid_out)
 
     ts_dec = api.TrainingSessionConfigurator(
-        output_dpath=results_out,
+        output_dpath=sessions_out,
         upstream_dpath=prep_out,
     ).set_runtime(
         max_epochs=1,
@@ -306,7 +306,7 @@ def test_decoupled_and_e2e_configurator_paths(tmp_path):
         patience_epoch=None,
         track_heads=None,
     ).set_seed(42)
-    assert ts_dec.running_root_config.session.output_dpath == str(results_out)
+    assert ts_dec.running_root_config.session.output_dpath == str(sessions_out)
     prep_out_val = ts_dec.running_root_config.data.preparation.output_dpath
     assert prep_out_val == str(prep_out)
 

@@ -1,6 +1,6 @@
 ## Structure actuelle du projet
 
-Dernière mise à jour: 2026-12-19
+Dernière mise à jour: 2026-12-20
 
 Ce document resume l'organisation actuelle du depot et la responsabilite
 principale de chaque zone. Il privilegie les frontieres utiles pour ajouter ou
@@ -19,10 +19,11 @@ deplacer du code, plutot qu'une liste exhaustive de tous les fichiers.
 |   `-- project_structure_fr.md   Ce fichier
 |
 |-- experiment/                   I/O locale ignoree des experiences
-|   |-- artifacts/                Grilles, manifestes, checkpoints, etc. generes
+|   |-- artifacts/                Grilles, manifestes, catalogues, balayages generes
 |   |-- input/                    Entrees locales d'experience
+|   |-- predictions/              Sorties d'inference geospatiale tuilee
 |   |-- preflight/                Rapports de validation préliminaire exportés
-|   `-- results/                  Sorties locales de pipelines/sessions
+|   `-- sessions/                 Sessions d'entrainement, d'evaluation et de diagnostic
 |
 |-- knowledge/                    Connaissances écologiques du domaine et plongements
 |   |-- ontario_tree_species_profiles.csv

@@ -255,15 +255,7 @@ def test_tiled_inferencer_streams_strips_tracks_count_and_closes_on_break():
         export_entropy=True,
     )
     cfg = _InferCfgStub(
-        device='cpu',
-        patch_size=16,
-        overlap=4,
-        blend_mode='hann',
         batch_size=2,
-        use_amp=False,
-        heads=None,
-        class_index_offset=1,
-        nodata_value=255,
         export_confidence=True,
         export_entropy=True,
     )
@@ -350,17 +342,17 @@ class _TileStub:
 @dataclasses.dataclass(frozen=True)
 class _InferCfgStub:  # pylint: disable=too-many-instance-attributes
     '''Structural `InferenceConfigShape` stub for runner tests.'''
-    device: str
-    patch_size: int
-    overlap: int
-    blend_mode: str
-    batch_size: int
-    use_amp: bool
-    heads: list[str] | None
-    class_index_offset: int
-    nodata_value: int
-    export_confidence: bool
-    export_entropy: bool
+    device: str = 'cpu'
+    patch_size: int = 16
+    overlap: int = 4
+    blend_mode: str = 'hann'
+    batch_size: int = 2
+    use_amp: bool = False
+    heads: list[str] | None = None
+    class_index_offset: int = 1
+    nodata_value: int = 255
+    export_confidence: bool = True
+    export_entropy: bool = True
 def _corner_masked() -> numpy.ndarray:
     '''Return a `16x16` validity mask with `(0, 0)` marked invalid.'''
     mask = numpy.ones((16, 16), dtype=bool)

@@ -23,14 +23,14 @@ models:
 # Evaluation Session Configuration
 # -----------------------------------------------------------------------------
 session:
-  output_dpath: ./experiment/results
+  output_dpath: ./experiment/sessions
   dataloader:
     patch_size: 128
     batch_size: 16
 
   evaluation:
     # Path to saved model checkpoint weights
-    checkpoint: ./experiment/results/checkpoints/best_model.pth
+    checkpoint: ./experiment/sessions/run_0001/checkpoints/best_model.pt
 
     # Evaluation dataset split: "val" or "test"
     split: test

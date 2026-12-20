@@ -71,14 +71,14 @@ def find_run_collision(
     '''
     Check whether an existing completed run matches `fingerprint`.
 
-    Supports both legacy runs ledger JSON manifests and session results
+    Supports both legacy runs ledger JSON manifests and session
     directories containing `SessionPaths` run folders with run records.
 
     Args:
         fingerprint:
             Deterministic SHA-256 hash string of the run identity.
         manifest_fpath:
-            Runs manifest JSON file path or session results root path.
+            Runs manifest JSON file path or sessions root path.
         success_status:
             Expected status string representing an active completed run.
         data_identity:
@@ -116,14 +116,14 @@ def find_run_collision(
 # ----- private helpers
 def _find_session_run_collision(
     fingerprint: str,
-    results_root: pathlib.Path,
+    sessions_root: pathlib.Path,
     *,
     success_status: str,
     data_identity: dict[str, str | None] | None,
 ) -> str | None:
-    '''Scan session runs beneath `results_root` for a matching record.'''
-    for run_id in session_paths.SessionPaths.list_runs(results_root):
-        run = session_paths.SessionPaths.open_run(results_root, run_id)
+    '''Scan session runs beneath `sessions_root` for a matching record.'''
+    for run_id in session_paths.SessionPaths.list_runs(sessions_root):
+        run = session_paths.SessionPaths.open_run(sessions_root, run_id)
         record_fp = run.run_record
         if not record_fp.is_file():
             continue

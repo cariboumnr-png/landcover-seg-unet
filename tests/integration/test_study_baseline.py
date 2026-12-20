@@ -82,7 +82,7 @@ def _verify_e2e_and_idempotent_rerun(
     )
 
     entry = execution.execute_command(cfg)
-    runs_after_first = artifacts.SessionPaths.list_runs(exp_root / 'results')
+    runs_after_first = artifacts.SessionPaths.list_runs(exp_root / 'sessions')
     assert len(runs_after_first) == 6
     assert entry['baseline_name'] == 'dummy_unet_v1'
     assert [r['seed'] for r in entry['runs']] == [42, 43, 44]
@@ -109,7 +109,7 @@ def _verify_e2e_and_idempotent_rerun(
     rerun = execution.execute_command(cfg)
     assert rerun['entry_id'] == entry['entry_id']
     assert (
-        artifacts.SessionPaths.list_runs(exp_root / 'results')
+        artifacts.SessionPaths.list_runs(exp_root / 'sessions')
         == runs_after_first
     )
     assert len(cat.list_entries()) == 1
@@ -148,13 +148,13 @@ def _verify_partial_seed_resume(
     monkeypatch.undo()
 
     assert trained_pass1 == [101, 102, 103]
-    runs_after_crash = artifacts.SessionPaths.list_runs(exp_root / 'results')
+    runs_after_crash = artifacts.SessionPaths.list_runs(exp_root / 'sessions')
     assert len(runs_after_crash) == 5
     first_seed_run_ids = _training_run_ids_by_seed(exp_root, runs_after_crash)
     assert set(first_seed_run_ids) == {101, 102}
 
     entry = execution.execute_command(cfg)
-    runs_after_resume = artifacts.SessionPaths.list_runs(exp_root / 'results')
+    runs_after_resume = artifacts.SessionPaths.list_runs(exp_root / 'sessions')
     assert len(runs_after_resume) == 9
     entry_ids_by_seed = {r['seed']: r['run_id'] for r in entry['runs']}
     assert entry_ids_by_seed[101] == first_seed_run_ids[101]

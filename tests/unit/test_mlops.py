@@ -535,7 +535,7 @@ def _make_sync_trial_objective(
     '''Return an Optuna objective recording checkpoint catalogs per trial.'''
     def _objective(trial: optuna.Trial) -> float:
         run = artifacts.SessionPaths.allocate_run(
-            exp_root / 'results'
+            exp_root / 'sessions'
         ).init_pipeline_folders()
         best_pt = run.best_checkpoint('cont_epoch')
         last_pt = run.last_checkpoint('cont_epoch')

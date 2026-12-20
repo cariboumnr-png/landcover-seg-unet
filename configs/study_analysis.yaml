@@ -8,7 +8,7 @@
 study:
   sweep:
     study_name: landseg_sweep
-    storage: sqlite:///./experiment/results/optuna.db
+    storage: sqlite:///./experiment/sessions/optuna.db
     direction: maximize
     selection_metric: iou
     baseline_entry_id: null

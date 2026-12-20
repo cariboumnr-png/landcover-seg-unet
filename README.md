@@ -263,9 +263,11 @@ configured experiment directory. In the default working tree this corresponds to
 
 ```text
 experiment/
-|-- input/       Local source inputs
-|-- artifacts/   Reusable generated artifacts
-`-- results/     Execution and session outputs
+|-- input/        Local source inputs
+|-- artifacts/    Reusable generated artifacts
+|-- sessions/     Training, evaluation, and diagnostic session runs
+|-- predictions/  Geospatial tiled inference outputs
+`-- preflight/    Exported pre-flight readiness reports
 ```
 
 In distributed and cloud environments (e.g. Databricks Unity Catalog Volumes),

@@ -223,7 +223,7 @@ class ArtifactPaths:  # pylint: disable=too-many-instance-attributes
         r = _stage_root(
             self.session_root,
             self.root,
-            pathlib.Path('results'),
+            pathlib.Path('sessions'),
             'session.output_dpath',
         )
         return paths.SessionPaths(root=r)

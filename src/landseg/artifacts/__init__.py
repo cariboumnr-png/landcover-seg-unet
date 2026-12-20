@@ -48,7 +48,7 @@ Public APIs:
     - `find_run_collision`: Search runs manifest or records for match.
     - `get_scratch_dir`: Resolve and validate active scratch directory.
     - `load_checkpoint`: Restore model and optimizer checkpoint.
-    - `resolve_session_run`: Resolve experiment, results, or run path.
+    - `resolve_session_run`: Resolve experiment, sessions, or run path.
     - `save_checkpoint`: Persist model and optimizer checkpoint.
     - `savez_compressed`: Write arrays sequentially to an `.npz` file.
     - `scratch_file`: Context-managed temporary file in scratch storage.

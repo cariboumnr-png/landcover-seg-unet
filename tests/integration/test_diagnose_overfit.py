@@ -61,7 +61,7 @@ def test_diagnose_overfit_end_to_end_and_block_reuse(
     cfg.command = 'diagnose-overfit'
     execution.execute_command(cfg)
 
-    overfit_dir = tmp_path / 'exp' / 'results' / 'overfit_test'
+    overfit_dir = tmp_path / 'exp' / 'sessions' / 'overfit_test'
     summary_fp = overfit_dir / 'log' / 'overfit_summary.json'
     assert summary_fp.is_file()
     summary = json.loads(summary_fp.read_text(encoding='utf-8'))

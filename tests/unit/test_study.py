@@ -49,9 +49,9 @@ def test_catalog_append_computes_metrics_and_matches_entry(tmp_path):
     cat_paths = artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
     catalog = study.BaselineCatalog(cat_paths)
 
-    r42 = _make_completed_run(exp_root / 'results', seed=42, val_metric=0.72)
-    r43 = _make_completed_run(exp_root / 'results', seed=43, val_metric=0.80)
-    r44 = _make_completed_run(exp_root / 'results', seed=44, val_metric=0.86)
+    r42 = _make_completed_run(exp_root / 'sessions', seed=42, val_metric=0.72)
+    r43 = _make_completed_run(exp_root / 'sessions', seed=43, val_metric=0.80)
+    r44 = _make_completed_run(exp_root / 'sessions', seed=44, val_metric=0.86)
 
     entry = _append_catalog_entry(
         catalog,
@@ -69,7 +69,7 @@ def test_catalog_append_computes_metrics_and_matches_entry(tmp_path):
     assert isinstance(entry, study.BaselineCatalogEntry)
     assert entry.schema_id == 'baseline_catalog_entry/v0.2.0'
     assert entry.representative_run['seed'] == 43
-    assert entry.representative_run['run_folder'] == '../../results/run_0002'
+    assert entry.representative_run['run_folder'] == '../../sessions/run_0002'
     exp_mean = pytest.approx(statistics.fmean([0.99, 0.50, 0.51]))
     exp_std = pytest.approx(statistics.stdev([0.99, 0.50, 0.51]))
     assert entry.metrics_summary['iou']['mean'] == exp_mean
@@ -80,7 +80,7 @@ def test_catalog_append_computes_metrics_and_matches_entry(tmp_path):
         'session': {'device': 'cpu'},
     }
     rep_paths, rep_rel, rep_ckpt = catalog.resolve_representative_run(entry)
-    assert rep_rel == '../../results/run_0002'
+    assert rep_rel == '../../sessions/run_0002'
     assert rep_paths.effective_run_folder == r43.effective_run_folder
     assert rep_ckpt.is_file()
 
@@ -102,7 +102,7 @@ def test_catalog_resolves_legacy_v010_entry_config(tmp_path):
     exp_root = tmp_path / 'exp'
     cat_paths = artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
     catalog = study.BaselineCatalog(cat_paths)
-    run = _make_completed_run(exp_root / 'results', seed=42, val_metric=0.80)
+    run = _make_completed_run(exp_root / 'sessions', seed=42, val_metric=0.80)
     entry = _append_catalog_entry(
         catalog,
         entry_id='base_v2',
@@ -134,19 +134,19 @@ def test_catalog_append_enforces_invariants(tmp_path):
     Then: Raise `ArtifactError` for each invariant violation.
     '''
     exp_root = tmp_path / 'exp'
-    results_root = exp_root / 'results'
+    sessions_root = exp_root / 'sessions'
     cat = study.BaselineCatalog(
         artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
     )
-    b42 = _make_completed_run(results_root, seed=42, val_metric=0.60)
+    b42 = _make_completed_run(sessions_root, seed=42, val_metric=0.60)
     r_diff_cfg = _make_completed_run(
-        results_root,
+        sessions_root,
         seed=44,
         val_metric=0.75,
         config_override={'session': {'seed': 44}, 'models': {'ch': 16}},
     )
     r_failed = _make_completed_run(
-        results_root,
+        sessions_root,
         seed=45,
         val_metric=0.50,
         status='FAILED',
@@ -193,12 +193,12 @@ def test_catalog_validation_summary_and_entry_comparison(tmp_path):
     Then: Summarize selection metric only and compute directional deltas.
     '''
     exp_root = tmp_path / 'exp'
-    results_root = exp_root / 'results'
+    sessions_root = exp_root / 'sessions'
     cat = study.BaselineCatalog(
         artifacts.ArtifactPaths.from_exp_root(exp_root).catalog
     )
-    b42 = _make_completed_run(results_root, seed=42, val_metric=0.60)
-    b43 = _make_completed_run(results_root, seed=43, val_metric=0.70)
+    b42 = _make_completed_run(sessions_root, seed=42, val_metric=0.60)
+    b43 = _make_completed_run(sessions_root, seed=43, val_metric=0.70)
     ref_entry = _append_catalog_entry(
         cat,
         entry_id='ref_01',
@@ -215,13 +215,13 @@ def test_catalog_validation_summary_and_entry_comparison(tmp_path):
     assert 'gem' not in val_summary
 
     c42 = _make_completed_run(
-        results_root,
+        sessions_root,
         seed=42,
         val_metric=0.75,
         config_override={'session': {'seed': 42}, 'models': {'ch': 16}},
     )
     c43 = _make_completed_run(
-        results_root,
+        sessions_root,
         seed=43,
         val_metric=0.81,
         config_override={'session': {'seed': 43}, 'models': {'ch': 16}},
@@ -548,7 +548,7 @@ def _append_catalog_entry(
 
 
 def _make_completed_run(
-    results_root: pathlib.Path,
+    sessions_root: pathlib.Path,
     *,
     seed: int,
     val_metric: float,
@@ -557,7 +557,7 @@ def _make_completed_run(
 ) -> artifacts.SessionPaths:
     '''Create a synthetic completed run folder with valid `RunRecord`.'''
     run = artifacts.SessionPaths.allocate_run(
-        results_root
+        sessions_root
     ).init_pipeline_folders()
     cfg = config_override or {
         'session': {'seed': seed, 'device': 'cpu'},
@@ -690,7 +690,7 @@ def _make_baseline_config(
     cfg = configs.RootConfig(command='study-baseline')
     cfg.execution.exp_root = str(exp_root)
     cfg.data.preparation.output_dpath = str(prep_root)
-    cfg.session.output_dpath = str(exp_root / 'results')
+    cfg.session.output_dpath = str(exp_root / 'sessions')
     cfg.session.orchestration.single_phase.num_epochs = 1
     cfg.study.baseline.name = 'unet_baseline'
     cfg.study.baseline.seeds = seeds

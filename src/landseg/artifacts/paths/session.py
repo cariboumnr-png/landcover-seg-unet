@@ -24,7 +24,7 @@ Canonical filesystem paths for training and evaluation sessions.
 
 Public APIs:
     - `SessionPaths`: Run-scoped path handle for session runs.
-    - `resolve_session_run`: Resolve experiment, results, or run path.
+    - `resolve_session_run`: Resolve experiment, sessions, or run path.
 '''
 
 # standard imports
@@ -234,14 +234,14 @@ def resolve_session_run(
     '''
     Resolve a run-bound `SessionPaths` handle from a directory path.
 
-    Accepts an experiment root (containing `results/run_XXXX`), a
-    session results root (containing `run_XXXX` folders), or a direct
-    run folder, classifying solely by schema markers without recursive
-    globbing or directory creation.
+    Accepts an experiment root (containing `sessions/run_XXXX`, with
+    fallback to legacy `results/run_XXXX`), a sessions root (containing
+    `run_XXXX` folders), or a direct run folder, classifying solely by
+    schema markers without recursive globbing or directory creation.
 
     Args:
         path:
-            Experiment root, session results root, or run folder path.
+            Experiment root, sessions root, or run folder path.
         run_id:
             Optional run selector (`int`, digit string, or folder name).
             When `None` on a multi-run root, opens the highest run ID.
@@ -259,8 +259,8 @@ def resolve_session_run(
     if not target.is_dir():
         raise controller.ArtifactError(
             f'Session path does not exist or is not a directory: {target}. '
-            'Expected an experiment root (<exp>/results/run_XXXX), '
-            'a session results root (<results>/run_XXXX), '
+            'Expected an experiment root (<exp>/sessions/run_XXXX), '
+            'a sessions root (<sessions>/run_XXXX), '
             'or a session run folder.'
         )
 
@@ -277,14 +277,21 @@ def resolve_session_run(
     if SessionPaths.list_runs(target):
         return SessionPaths.open_run(target, run_id=run_id)
 
-    results_root = target / 'results'
-    if results_root.is_dir():
-        return SessionPaths.open_run(results_root, run_id=run_id)
+    sessions_root = target / 'sessions'
+    legacy_results_root = target / 'results'
+    if sessions_root.is_dir() and (
+        SessionPaths.list_runs(sessions_root)
+        or not legacy_results_root.is_dir()
+    ):
+        return SessionPaths.open_run(sessions_root, run_id=run_id)
+
+    if legacy_results_root.is_dir():
+        return SessionPaths.open_run(legacy_results_root, run_id=run_id)
 
     raise controller.ArtifactError(
         f'Unrecognized session directory layout at "{target}". '
-        'Expected an experiment root (<exp>/results/run_XXXX), '
-        'a session results root (<results>/run_XXXX), '
+        'Expected an experiment root (<exp>/sessions/run_XXXX), '
+        'a sessions root (<sessions>/run_XXXX), '
         'or a session run folder.'
     )
 

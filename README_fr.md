@@ -280,9 +280,11 @@ sous le répertoire d'expérience configuré :
 
 ```text
 experiment/
-|-- input/       Entrees source locales
-|-- artifacts/   Artefacts generes reutilisables
-`-- results/     Sorties d'execution et de sessions
+|-- input/        Entrees source locales
+|-- artifacts/    Artefacts generes reutilisables
+|-- sessions/     Executions de sessions d'entrainement, d'evaluation et de diagnostic
+|-- predictions/  Sorties d'inference geospatiale tuilee
+`-- preflight/    Rapports de validation preliminaire exportes
 ```
 
 Dans les environnements cloud et distribués (tels que les volumes Databricks Unity Catalog),

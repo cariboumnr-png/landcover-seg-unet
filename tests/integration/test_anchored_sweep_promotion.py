@@ -184,7 +184,7 @@ def _run_anchored_proxy_sweep_and_cleanup(
 ) -> study.SweepSummary:
     '''Run 2-trial 1-epoch anchored sweep, verify summary, delete DB/runs.'''
     art = artifacts.ArtifactPaths.from_exp_root(exp_root)
-    optuna_db = exp_root / 'results' / 'optuna_e2e.db'
+    optuna_db = exp_root / 'sessions' / 'optuna_e2e.db'
     optuna_uri = f'sqlite:///{optuna_db.as_posix()}'
     runs_before = set(artifacts.SessionPaths.list_runs(art.session.root))
 

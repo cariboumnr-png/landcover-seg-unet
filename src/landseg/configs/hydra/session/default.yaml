@@ -5,7 +5,7 @@ defaults:
   - orchestration: default
 
 mode: continuous # continuous | curriculum
-output_dpath: ./results
+output_dpath: ./sessions
 device: auto
 seed: null
 deterministic: false

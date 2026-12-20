@@ -38,7 +38,7 @@ Public APIs:
     - `SessionPaths`: Paths for training and evaluation session runs.
     - `SweepPaths`: Paths for study sweep summaries and trial tables.
     - `WorldGridPaths`: Paths for canonical world grid artifacts.
-    - `resolve_session_run`: Resolve experiment, results, or run path.
+    - `resolve_session_run`: Resolve experiment, sessions, or run path.
 '''
 
 # standard imports

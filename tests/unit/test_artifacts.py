@@ -54,7 +54,7 @@ def test_artifact_paths_hierarchy_overrides_and_from_config(tmp_path):
     assert art.data_harmonization.root == exp / 'artifacts' / 'harmonized_data'
     assert art.data_ingestion.root == exp / 'artifacts' / 'ingested_data'
     assert art.data_preparation.root == exp / 'artifacts' / 'prepared_data'
-    assert art.session.root == exp / 'results'
+    assert art.session.root == exp / 'sessions'
     assert art.predictions.root == exp / 'predictions'
     assert art.catalog.root == exp / 'artifacts' / 'catalog'
     assert art.sweeps.root == exp / 'artifacts' / 'sweeps'
@@ -151,10 +151,10 @@ def test_session_paths_checkpoints_and_run_resolution(tmp_path):
     '''
     exp_root = tmp_path / 'exp_sess'
     s1 = artifacts.SessionPaths.allocate_run(
-        exp_root / 'results'
+        exp_root / 'sessions'
     ).init_pipeline_folders()
     s2 = artifacts.SessionPaths.allocate_run(
-        exp_root / 'results'
+        exp_root / 'sessions'
     ).init_pipeline_folders()
     assert s1.best_checkpoint('model').name == 'model_best.pt'
     assert s1.last_checkpoint('model').name == 'model_last.pt'
@@ -165,6 +165,24 @@ def test_session_paths_checkpoints_and_run_resolution(tmp_path):
     assert (
         artifacts.resolve_session_run(exp_root, run_id=1).effective_run_folder
         == s1.effective_run_folder
+    )
+
+    # Legacy `results/` layout resolves when `sessions/` is absent,
+    # and `sessions/` takes precedence when both contain runs.
+    legacy_exp = tmp_path / 'exp_legacy'
+    legacy_run = artifacts.SessionPaths.allocate_run(
+        legacy_exp / 'results'
+    ).init_pipeline_folders()
+    assert (
+        artifacts.resolve_session_run(legacy_exp).effective_run_folder
+        == legacy_run.effective_run_folder
+    )
+    new_run = artifacts.SessionPaths.allocate_run(
+        legacy_exp / 'sessions'
+    ).init_pipeline_folders()
+    assert (
+        artifacts.resolve_session_run(legacy_exp).effective_run_folder
+        == new_run.effective_run_folder
     )
 
 
@@ -414,7 +432,7 @@ def test_ledger_fingerprint_and_run_collision_lookup(tmp_path):
     assert len(fp_a) == 64
     assert fp_a == fp_b
 
-    results_root = tmp_path / 'results'
+    sessions_root = tmp_path / 'sessions'
     assert artifacts.find_run_collision('any', tmp_path / 'missing') is None
 
     data_a: dict[str, str | None] = {
@@ -422,7 +440,7 @@ def test_ledger_fingerprint_and_run_collision_lookup(tmp_path):
         'prepared_schema_sha256': 'schema_a',
     }
     r1 = artifacts.SessionPaths.allocate_run(
-        results_root
+        sessions_root
     ).init_pipeline_folders()
     artifacts.Controller[dict](r1.run_record).persist({
         'schema_id': 'run_record/v0.1.0',
@@ -430,7 +448,7 @@ def test_ledger_fingerprint_and_run_collision_lookup(tmp_path):
         'identity': {'config_fingerprint': 'fp_1', 'data_identity': data_a},
     })
     r2 = artifacts.SessionPaths.allocate_run(
-        results_root
+        sessions_root
     ).init_pipeline_folders()
     artifacts.Controller[dict](r2.run_record).persist({
         'schema_id': 'run_record/v0.1.0',
@@ -439,7 +457,7 @@ def test_ledger_fingerprint_and_run_collision_lookup(tmp_path):
     })
     collision = artifacts.find_run_collision(
         'fp_1',
-        results_root,
+        sessions_root,
         success_status='COMPLETED',
         data_identity=data_a,
     )

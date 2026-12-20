@@ -63,7 +63,7 @@ def test_full_ml_experiment_and_evaluate_lifecycle(
     config.command = 'model-evaluate'
     execution.execute_command(config)
 
-    eval_report_fpath = exp_root / 'results' / 'run_0002' / 'report.json'
+    eval_report_fpath = exp_root / 'sessions' / 'run_0002' / 'report.json'
     assert eval_report_fpath.exists()
     eval_report = artifacts.Controller[dict](eval_report_fpath).fetch()
     assert eval_report
@@ -94,13 +94,13 @@ def _assert_etl_artifacts(tmp_path: pathlib.Path) -> None:
 
 def _assert_train_artifacts(exp_root: pathlib.Path) -> pathlib.Path:
     '''Assert completed training artifacts exist and return final ckpt.'''
-    train_report_fpath = exp_root / 'results' / 'run_0001' / 'report.json'
+    train_report_fpath = exp_root / 'sessions' / 'run_0001' / 'report.json'
     assert train_report_fpath.exists()
     train_report = artifacts.Controller[dict](train_report_fpath).fetch()
     assert train_report
     assert train_report['status'] == 'COMPLETED'
 
-    ckpt_dir = exp_root / 'results' / 'run_0001' / 'checkpoints'
+    ckpt_dir = exp_root / 'sessions' / 'run_0001' / 'checkpoints'
     assert ckpt_dir.exists()
     assert len(list(ckpt_dir.glob('*.pt'))) >= 1
 

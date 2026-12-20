@@ -270,7 +270,7 @@ def test_diagnose_overfit_workflow_contracts(
     execution.execute_command(cfg)
     assert calls['epochs'] == 2
     summary_fp = (
-        tmp_path / 'results' / 'overfit_test' / 'log' / 'overfit_summary.json'
+        tmp_path / 'sessions' / 'overfit_test' / 'log' / 'overfit_summary.json'
     )
     summary = json.loads(summary_fp.read_text(encoding='utf-8'))
     assert summary['status'] == 'SUCCESS'

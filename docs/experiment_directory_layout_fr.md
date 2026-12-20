@@ -14,7 +14,7 @@ un environnement de test local avec un ensemble complet de fichiers GeoTIFF synt
 > Ce script utilise la fabrique centrale `dummy_geotiff_factory` pour générer l'arborescence
 de données factices illustrée dans le dossier `input/` ci-dessous. L'exécution des pipelines
 du projet sur cette arborescence d'entrée alimente les sous-répertoires d'artefacts (`artifacts/`),
-de résultats (`results/`) et de prédictions (`predictions/`) correspondants.
+de sessions (`sessions/`) et de prédictions (`predictions/`) correspondants.
 
 > [!NOTE]
 > **Topologies Cloud Découplées ([ADR-0067](ADRs/ADR-0067-decoupled-stage-io-and-auxiliary-experiment-root.md))** :
@@ -27,12 +27,12 @@ de résultats (`results/`) et de prédictions (`predictions/`) correspondants.
 
 > [!TIP]
 > **Découplage et Isolement des Pipelines** :
-> - **`data-harmonize` (ETL)** : Lit les fichiers GeoTIFF non harmonisés depuis `input/raw/`
+> - **`data-harmonize` (ETL)** : Lit les fichiers GeoTIFF non harmonisés depuis `input/raw_data/`
 > et produit des rasters virtuels réprojetés dans `artifacts/harmonized_data/`.
 > - **Pipelines en aval (`data-ingest`, `data-prepare`, `model-train`)** : Consomment
-> les GeoTIFF pré-alignés issus de `input/data/` ou les sorties VRT harmonisées de `artifacts/harmonized_data/`.
+> les GeoTIFF pré-alignés issus de `input/raw_data/` ou les sorties VRT harmonisées de `artifacts/harmonized_data/`.
 > - **Isolement** : L'exécution de `data-harmonize` n'écrase **ni** n'interfère
-> avec `input/data/`, ce qui permet d'exécuter et de tester chaque pipeline de manière
+> avec `input/raw_data/`, ce qui permet d'exécuter et de tester chaque pipeline de manière
 > indépendante sans couplage séquentiel strict.
 
 ```text
@@ -41,17 +41,15 @@ de résultats (`results/`) et de prédictions (`predictions/`) correspondants.
 ├── input/                                       # Généré par scripts/generate_dummy_data.py
 │   │
 │   ├── raw_data/                                # Entrées rasters brutes et manifestes (ETL)
-│   │   ├── manifest.json                        # Manifeste central du jeu de données
-│   │   ├── sample_dev_sentinel2.tif             # Composite factice Sentinel-2 à 10 bandes uint16 (EPSG:32618)
-│   │   ├── sample_dev_sentinel2.json
-│   │   ├── sample_dev_dem.tif                   # Raster d'élévation MNA factice à 1 bande float32 (EPSG:32618)
-│   │   ├── sample_dev_dem.json
-│   │   ├── sample_dev_landcover.tif             # Masque d'étiquette de couverture du sol (EPSG:32618)
-│   │   ├── sample_dev_landcover.json
-│   │   ├── sample_dev_leadspc.tif               # Masque d'étiquette des essences forestières (EPSG:32618)
-│   │   ├── sample_dev_leadspc.json
+│   │   ├── manifest.json                        # Manifeste central du jeu de données (JSON)
+│   │   ├── manifest.yaml                        # Manifeste central du jeu de données (YAML)
+│   │   ├── _hash.json                           # Empreinte de hachage des entrées
+│   │   ├── sample_sentinel2.tif                 # Composite factice Sentinel-2 à 10 bandes uint16 (EPSG:32618)
+│   │   ├── sample_dem.tif                       # Raster d'élévation MNA factice à 1 bande float32 (EPSG:32618)
+│   │   ├── sample_landcover.tif                 # Masque d'étiquette de couverture du sol (EPSG:32618)
+│   │   ├── sample_leadspc.tif                   # Masque d'étiquette des essences forestières (EPSG:32618)
 │   │   ├── sample_domain_1.tif                  # Carte de contexte de domaine catégoriel
-│   │   └── sample_domain_1.json
+│   │   └── sample_domain_2.tif                  # Seconde carte de contexte de domaine catégoriel
 │   │
 │   ├── reference_raster/                        # Rasters de référence d'étendue spatiale et AOI
 │   │   ├── sample_extent.tif                    # Raster de référence d'étendue (EPSG:3161)
@@ -67,6 +65,7 @@ de résultats (`results/`) et de prédictions (`predictions/`) correspondants.
 │   │
 │   ├── world_grids/                             # Produit par le pipeline 'world-grid'
 │   │   ├── grid_row_<srow>_<orow>_col_<scol>_<ocol>.json
+│   │   ├── grid_row_<srow>_<orow>_col_<scol>_<ocol>.geojson
 │   │   └── grid_report.json                     # Rapport de synthèse d'exécution du quadrillage mondial
 │   │
 │   ├── harmonized_data/                         # Produit par le pipeline 'data-harmonize'
@@ -117,7 +116,9 @@ de résultats (`results/`) et de prédictions (`predictions/`) correspondants.
 │           ├── sweep_summary.json               # Enveloppe autonome SweepSummary (`sweep_summary/v0.1.0`)
 │           └── trials.csv                       # Tableau récapitulatif classé des essais Optuna
 │
-├── results/                                     # Produit par 'model-train' / 'model-evaluate'
+├── sessions/                                    # Produit par 'model-train' / 'model-evaluate' / 'diagnose-overfit'
+│   ├── optuna.db                                # Base SQLite Optuna locale optionnelle pour 'study-sweep'
+│   ├── overfit_test/                            # Répertoire de diagnostic optionnel ('diagnose-overfit')
 │   └── run_0001/                                # Répertoire de session sérialisé (alloué explicitement)
 │       ├── checkpoints/
 │       │   ├── status.json                      # CheckpointCatalog (`checkpoint_catalog/v0.1.0`, `last_phase_best`)

@@ -33,8 +33,8 @@ session:
   # Random seed for Python, NumPy, PyTorch, and DataLoader workers
   seed: 42
 
-  # Destination directory for training results and session artifacts
-  output_dpath: ./experiment/results
+  # Destination directory for training session artifacts
+  output_dpath: ./experiment/sessions
 
   dataloader:
     # Pixel patch size for loader (must divide tile_size)

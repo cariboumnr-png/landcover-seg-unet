@@ -26,7 +26,7 @@ models:
 session:
   mode: continuous
   seed: 42
-  output_dpath: ./experiment/results
+  output_dpath: ./experiment/sessions
   dataloader:
     patch_size: 128
     batch_size: 16
@@ -45,7 +45,7 @@ session:
 study:
   sweep:
     study_name: landseg_sweep
-    storage: sqlite:///./experiment/results/optuna.db
+    storage: sqlite:///./experiment/sessions/optuna.db
     preset_name: base
     direction: maximize
     selection_metric: iou

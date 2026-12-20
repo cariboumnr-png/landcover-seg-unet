@@ -68,7 +68,7 @@ models:
 
 session:
   seed: 42
-  output_dpath: ./experiment/results
+  output_dpath: ./experiment/sessions
   dataloader:
     patch_size: 128
     batch_size: 16

@@ -393,7 +393,7 @@ les rapports sont enregistrés sous :
           "category": "Filesystem",
           "status": "PASS",
           "message": "Target directory is writable",
-          "details": {"target_dir": "experiment/results"}
+          "details": {"target_dir": "experiment/sessions"}
         },
         {
           "probe_id": "model_body",

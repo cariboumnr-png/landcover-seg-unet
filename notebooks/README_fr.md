@@ -174,7 +174,7 @@ tasks:
       notebook_path: notebooks/02_model_train.ipynb
       base_parameters:
         prepare_dpath: "/Volumes/main/landcover/experiments/exp_01/artifacts/prepared_data"
-        output_root: "/Volumes/main/landcover/experiments/exp_01/results"
+        output_root: "/Volumes/main/landcover/experiments/exp_01/sessions"
         batch_size: "16"
         patch_size: "128"
         max_epochs: "5"
