@@ -30,6 +30,7 @@ Public APIs:
     - `DataHarmonizationConfigurator`: Configurator for harmonization.
     - `DataIngestionConfigurator`: Configurator for data ingestion.
     - `DataPreparationConfigurator`: Configurator for data preparation.
+    - `ModelPredictConfigurator`: Configurator for tiled predictions.
     - `StudyBaselineConfigurator`: Configurator for baseline studies.
     - `StudySweepConfigurator`: Configurator for study sweeps.
     - `TrainingSessionConfigurator`: Configurator for training sessions.
@@ -46,6 +47,7 @@ __all__ = [
     'DataHarmonizationConfigurator',
     'DataIngestionConfigurator',
     'DataPreparationConfigurator',
+    'ModelPredictConfigurator',
     'StudyBaselineConfigurator',
     'StudySweepConfigurator',
     'TrainingSessionConfigurator',
@@ -59,6 +61,7 @@ if typing.TYPE_CHECKING:
     from .data_harmonize import DataHarmonizationConfigurator
     from .data_ingest import DataIngestionConfigurator
     from .data_prepare import DataPreparationConfigurator
+    from .model_predict import ModelPredictConfigurator
     from .model_train import TrainingSessionConfigurator
     from .study_baseline import StudyBaselineConfigurator
     from .study_sweep import StudySweepConfigurator
@@ -70,6 +73,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
     '.data_harmonize': ['DataHarmonizationConfigurator'],
     '.data_ingest': ['DataIngestionConfigurator'],
     '.data_prepare': ['DataPreparationConfigurator'],
+    '.model_predict': ['ModelPredictConfigurator'],
     '.model_train': ['TrainingSessionConfigurator'],
     '.study_baseline': ['StudyBaselineConfigurator'],
     '.study_sweep': ['StudySweepConfigurator'],

@@ -31,6 +31,7 @@ Public APIs:
     - `MODEL_META_SCHEMA_ID`: Schema ID for bundled model metadata.
     - `build_model_meta`: Build JSON-compatible model metadata.
     - `build_model_signature_and_example`: Build MLflow signature.
+    - `load_pyfunc_inference_bundle`: Load model and meta from URI.
     - `load_study_trials`: Load persisted sweep trials or summary.
     - `register_unity_catalog_model`: Register model to Unity Catalog.
     - `resolve_exp_root`: Resolve experiment root path across contexts.
@@ -49,6 +50,7 @@ __all__ = [
     'MODEL_META_SCHEMA_ID',
     'build_model_meta',
     'build_model_signature_and_example',
+    'load_pyfunc_inference_bundle',
     'load_study_trials',
     'register_unity_catalog_model',
     'resolve_exp_root',
@@ -64,6 +66,7 @@ if typing.TYPE_CHECKING:
         MODEL_META_SCHEMA_ID,
         build_model_meta,
         build_model_signature_and_example,
+        load_pyfunc_inference_bundle,
     )
     from .registry import register_unity_catalog_model
     from .storage import (
@@ -81,6 +84,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'MODEL_META_SCHEMA_ID',
         'build_model_meta',
         'build_model_signature_and_example',
+        'load_pyfunc_inference_bundle',
     ],
     '.registry': ['register_unity_catalog_model'],
     '.storage': [

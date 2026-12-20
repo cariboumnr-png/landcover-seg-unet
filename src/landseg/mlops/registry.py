@@ -137,7 +137,7 @@ def register_unity_catalog_model(
     cat_mgr = study.BaselineCatalog(catalog_paths)
     entry = cat_mgr.get(entry_id)
     run_paths, run_record, ckpt_fpath = _resolve_representative_artifacts(
-        catalog_paths=catalog_paths,
+        cat_mgr=cat_mgr,
         entry=entry,
     )
 
@@ -201,22 +201,12 @@ def _resolve_catalog_paths(
 
 def _resolve_representative_artifacts(
     *,
-    catalog_paths: artifacts.CatalogPaths,
+    cat_mgr: study.BaselineCatalog,
     entry: study.BaselineCatalogEntry,
 ) -> tuple[artifacts.SessionPaths, session.RunRecord, pathlib.Path]:
     '''Resolve representative run handle, RunRecord, and final ckpt.'''
-    rep_run = entry.representative_run
-    run_folder = (catalog_paths.root / str(rep_run['run_folder'])).resolve()
-    run_paths = artifacts.SessionPaths.from_run_folder(run_folder)
+    run_paths, _, ckpt_fpath = cat_mgr.resolve_representative_run(entry)
     run_record = session.RunRecord.from_run(run_paths)
-
-    ckpt_catalog = session.CheckpointCatalog.from_run(run_paths)
-    ckpt_fpath = ckpt_catalog.final or run_record.final_checkpoint
-    if ckpt_fpath is None or not ckpt_fpath.is_file():
-        raise FileNotFoundError(
-            f'Final checkpoint missing for representative run '
-            f'{run_paths.run_id!r} ({ckpt_fpath})'
-        )
     return run_paths, run_record, ckpt_fpath
 
 
@@ -262,7 +252,11 @@ def _build_entry_model_meta(
         prepared_schema=prepared_schema,
     )
     if resolved_specs is not None:
-        return pyfunc.build_model_meta(config=cfg, dataspecs=resolved_specs)
+        return pyfunc.build_model_meta(
+            config=cfg,
+            dataspecs=resolved_specs,
+            prepared_schema=prepared_schema,
+        )
 
     return pyfunc.build_model_meta(
         config=cfg,

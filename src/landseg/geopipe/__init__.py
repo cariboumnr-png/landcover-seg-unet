@@ -29,9 +29,17 @@ specification creation through structured pipelines and lazy resolution.
 Public APIs:
     - `DatasetManifestBuilder`: Fluent builder for dataset manifests.
     - `SensorPreset`: Standard sensor band definitions and presets.
+    - `TileWindow`: Normalized raster tile window and validity mask.
+    - `TiledGeoTIFFWriter`: Context-managed tiled BigTIFF strip writer.
     - `build_dataspec`: Assemble runtime `DataSpecs` from artifacts.
+    - `build_inference_dataspec`: Build minimal `test_only` `DataSpecs`.
     - `build_overfit_dataspec`: Build single-block overfit `DataSpecs`.
     - `build_vrt_mosaic`: Merge multiple raster tiles into a mosaic VRT.
+    - `get_info`: Retrieve structured dataset info from a raster.
+    - `iter_tiled_windows`: Stream row-ordered overlapping tile windows.
+    - `normalize_image_window`: Normalize 3D `(C, H, W)` image array.
+    - `read_overview`: Read downsampled single-band overview array.
+    - `resolve_band_indices`: Resolve 1-based band indices for reading.
     - `resolve_pending_ingestion_batches`: Resolve pending batches.
     - `run_data_harmonization_stage`: Execute data-harmonize stage.
     - `run_data_ingestion_stage`: Execute data-ingest stage.
@@ -42,6 +50,8 @@ Public APIs:
     - `validate_grid_specs`: Validate world grid definition inputs.
     - `validate_manifest_contract`: Validate dataset manifest entries.
     - `validate_pool_compatibility`: Validate grid/pool compatibility.
+    - `validate_prediction_input`: Validate prediction raster and mask.
+    - `validate_prediction_schema`: Validate prepared schema for predict.
     - `validate_prepare_semantics`: Validate prepare feature/head specs.
     - `validate_raster_alignment`: Validate raster and grid alignment.
 '''
@@ -54,9 +64,17 @@ import landseg._lazy as _lazy
 __all__ = [
     'DatasetManifestBuilder',
     'SensorPreset',
+    'TileWindow',
+    'TiledGeoTIFFWriter',
     'build_dataspec',
+    'build_inference_dataspec',
     'build_overfit_dataspec',
     'build_vrt_mosaic',
+    'get_info',
+    'iter_tiled_windows',
+    'normalize_image_window',
+    'read_overview',
+    'resolve_band_indices',
     'resolve_pending_ingestion_batches',
     'run_data_harmonization_stage',
     'run_data_ingestion_stage',
@@ -67,6 +85,8 @@ __all__ = [
     'validate_grid_specs',
     'validate_manifest_contract',
     'validate_pool_compatibility',
+    'validate_prediction_input',
+    'validate_prediction_schema',
     'validate_prepare_semantics',
     'validate_raster_alignment',
 ]
@@ -75,13 +95,25 @@ __all__ = [
 # for static check
 if typing.TYPE_CHECKING:
     from .diagnostic import build_overfit_dataspec
-    from .factory import build_dataspec
+    from .factory import (
+        build_dataspec,
+        build_inference_dataspec,
+    )
     from .harmonize.manifest import (
         DatasetManifestBuilder,
         SensorPreset,
     )
     from .ingest import resolve_pending_ingestion_batches
-    from .rasters import build_vrt_mosaic
+    from .rasters import (
+        TileWindow,
+        TiledGeoTIFFWriter,
+        build_vrt_mosaic,
+        get_info,
+        iter_tiled_windows,
+        normalize_image_window,
+        read_overview,
+        resolve_band_indices,
+    )
     from .stages import (
         run_data_harmonization_stage,
         run_data_ingestion_stage,
@@ -94,6 +126,8 @@ if typing.TYPE_CHECKING:
         validate_grid_specs,
         validate_manifest_contract,
         validate_pool_compatibility,
+        validate_prediction_input,
+        validate_prediction_schema,
         validate_prepare_semantics,
         validate_raster_alignment,
     )
@@ -101,13 +135,25 @@ if typing.TYPE_CHECKING:
 
 __getattr__, __dir__ = _lazy.attach(__name__, {
     '.diagnostic': ['build_overfit_dataspec'],
-    '.factory': ['build_dataspec'],
+    '.factory': [
+        'build_dataspec',
+        'build_inference_dataspec',
+    ],
     '.harmonize.manifest': [
         'DatasetManifestBuilder',
         'SensorPreset',
     ],
     '.ingest': ['resolve_pending_ingestion_batches'],
-    '.rasters': ['build_vrt_mosaic'],
+    '.rasters': [
+        'TileWindow',
+        'TiledGeoTIFFWriter',
+        'build_vrt_mosaic',
+        'get_info',
+        'iter_tiled_windows',
+        'normalize_image_window',
+        'read_overview',
+        'resolve_band_indices',
+    ],
     '.stages': [
         'run_data_harmonization_stage',
         'run_data_ingestion_stage',
@@ -120,6 +166,8 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'validate_grid_specs',
         'validate_manifest_contract',
         'validate_pool_compatibility',
+        'validate_prediction_input',
+        'validate_prediction_schema',
         'validate_prepare_semantics',
         'validate_raster_alignment',
     ],

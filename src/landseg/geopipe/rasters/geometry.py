@@ -27,6 +27,7 @@ reference system alignment, checking pixel resolution consistency,
 computing spatial bounding box intersections, and reprojecting extents.
 
 Public APIs:
+    - `check_raster_alignment`: Verify dimensions, CRS, res, and transform.
     - `check_raster_crs`: Verify coordinate reference system alignment.
     - `check_raster_resolution`: Verify pixel size consistency.
     - `compute_overlap_bounds`: Calculate intersected bounding box.
@@ -44,7 +45,59 @@ import landseg.geopipe.rasters._types as t
 import landseg.geopipe.rasters.warp as warp
 
 
+# ----- private protocols
+# pylint: disable=missing-function-docstring
+class _SpatialGridLike(typing.Protocol):
+    '''Protocol for raster objects or metadata exposing grid geometry.'''
+    @property
+    def width(self) -> int: ...
+    @property
+    def height(self) -> int: ...
+    @property
+    def crs(self) -> t.CRS | None: ...
+    @property
+    def transform(self) -> t.Affine: ...
+# pylint: enable=missing-function-docstring
+
+
 # ----- public functions
+def check_raster_alignment(
+    ref: _SpatialGridLike,
+    other: _SpatialGridLike,
+    *,
+    label: str = 'Secondary raster',
+    check_transform: bool = True,
+) -> None:
+    '''
+    Verify two rasters share dimensions, CRS, resolution, and transform.
+
+    Args:
+        ref:
+            Reference raster dataset reader or `DatasetInfo`.
+        other:
+            Secondary raster dataset reader or `DatasetInfo` to check.
+        label:
+            Human-readable label included in mismatch error messages.
+        check_transform:
+            Whether to enforce full affine transform equality.
+
+    Raises:
+        ValueError:
+            If dimensions, CRS, resolution, or transform disagree.
+    '''
+    if (other.width, other.height) != (ref.width, ref.height):
+        raise ValueError(
+            f'{label} has different dimensions: '
+            f'({other.width}x{other.height} != {ref.width}x{ref.height})'
+        )
+    check_raster_crs(ref.crs, other.crs)
+    check_raster_resolution(ref.transform, other.transform)
+    if check_transform and not other.transform.almost_equals(ref.transform):
+        raise ValueError(
+            f'{label} transform differs from the reference grid'
+        )
+
+
 def check_raster_crs(
     crs_a: t.CRS | str | None,
     crs_b: t.CRS | str | None = None,

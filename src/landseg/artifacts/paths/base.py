@@ -26,6 +26,7 @@ Public APIs:
     - `RUN_DIR_RE`: Canonical run folder naming regular expresion pattern.
     - `PipelineArtifactsPaths`: Base path handler for a pipeline stage.
     - `RunScopedArtifactPaths`: Base path handler for run-based pipeline.
+    - `validate_path_token`: Reject blank, hidden, or traversal tokens.
 '''
 
 # standard imports
@@ -283,6 +284,31 @@ class RunScopedArtifactPaths(PipelineArtifactsPaths):
         folder = root_path / f'run_{next_idx:04d}'
         folder.mkdir(parents=True, exist_ok=True)
         return cls(root=root_path, run_folder=folder)
+
+
+# ----- public functions
+def validate_path_token(value: str, *, label: str) -> None:
+    '''
+    Validate a single-component non-blank, non-hidden path token.
+
+    Args:
+        value:
+            Candidate identifier string used as a path component.
+        label:
+            Human-readable token description for error reporting.
+
+    Raises:
+        controller.ArtifactError:
+            If `value` is not a string, is blank, starts with `'_'`,
+            or contains path traversal tokens (`'/'`, `'\\'`, `'..'`).
+    '''
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or value.startswith('_')
+        or any(token in value for token in ('..', '/', '\\'))
+    ):
+        raise controller.ArtifactError(f'Invalid {label}: {value!r}')
 
 
 # ----- private helpers

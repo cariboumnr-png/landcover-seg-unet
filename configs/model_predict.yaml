@@ -1,0 +1,49 @@
+# =============================================================================
+# Model Prediction Recipe
+# -----------------------------------------------------------------------------
+# Runs overlap-blended tiled geospatial inference over a multi-band GeoTIFF
+# and exports georeferenced class maps plus optional uncertainty rasters.
+# =============================================================================
+
+data:
+  # ---------------------------------------------------------------------------
+  # Optional Upstream Prepared Schema (required for checkpoint / baseline)
+  # ---------------------------------------------------------------------------
+  preparation:
+    output_dpath: ./experiment/artifacts/prepared_data
+
+# -----------------------------------------------------------------------------
+# Prediction Session Configuration
+# -----------------------------------------------------------------------------
+session:
+  device: auto
+
+  prediction:
+    # Input multi-band GeoTIFF to score (required)
+    input_raster: null
+    valid_mask: null
+    band_order: null
+
+    # Model source: "auto", "mlflow", "baseline", or "checkpoint"
+    model_source: auto
+    checkpoint: null
+    baseline_entry_id: null
+    mlflow_model_uri: null
+    catalog_dpath: ./experiment/artifacts/catalog
+
+    # Sliding-window tiling and blending
+    patch_size: 256
+    overlap: 64
+    blend_mode: hann
+    batch_size: 16
+    use_amp: true
+
+    # Output format and optional sidecars
+    heads: null
+    class_index_offset: 1
+    export_confidence: false
+    export_entropy: false
+    export_preview: false
+    output_dpath: ./experiment/predictions
+    compress: deflate
+    nodata_value: 255

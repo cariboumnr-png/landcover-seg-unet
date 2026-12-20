@@ -109,6 +109,7 @@ def test_root_config_command_and_seed_validation(tmp_path):
     train_root.validate()
 
     configs.RootConfig(command='model-evaluate').validate()
+    configs.RootConfig(command='model-predict').validate()
 
     baseline_root = configs.RootConfig(command='study-baseline')
     baseline_root.session.orchestration.single_phase.num_epochs = 2
@@ -116,6 +117,63 @@ def test_root_config_command_and_seed_validation(tmp_path):
     baseline_root.study.baseline.seeds = []
     with pytest.raises(configs.ConfigValidationError):
         baseline_root.validate()
+
+
+def test_prediction_config_defaults_validation_and_round_trip():
+    '''
+    Given: `PredictionConfig` under `RootConfig` with valid and bad values.
+    When: Validating and round-tripping through YAML dict conversion.
+    Then: Default to 1-based offset, reject invalid options, round-trip.
+    '''
+    root = configs.RootConfig(command='model-predict')
+    pred = root.session.prediction
+    assert pred.class_index_offset == 1
+    assert pred.nodata_value == 255
+    assert pred.patch_size == 256
+    assert pred.overlap == 64
+    assert pred.blend_mode == 'hann'
+    assert pred.compress == 'deflate'
+
+    pred.input_raster = '/data/aoi.tif'
+    pred.band_order = ['blue', 'green', 'red']
+    pred.heads = ['species']
+    pred.export_confidence = True
+    raw = yaml.safe_load(yaml.safe_dump(root.as_dict, sort_keys=False))
+    rebuilt = configs.RootConfig.from_dict(raw)
+    assert rebuilt.session.prediction.band_order == ['blue', 'green', 'red']
+    assert rebuilt.session.prediction.heads == ['species']
+    assert rebuilt.session.prediction.export_confidence is True
+    rebuilt.validate()
+
+    bad_cases = (
+        ('model_source', 'unknown'),
+        ('blend_mode', 'linear'),
+        ('compress', 'gzip'),
+        ('patch_size', 8),
+        ('overlap', 256),
+        ('batch_size', 0),
+        ('nodata_value', 300),
+        ('class_index_offset', 2),
+        ('band_order', []),
+        ('heads', ['']),
+    )
+    for attr, bad_val in bad_cases:
+        candidate = configs.RootConfig(command='model-predict')
+        setattr(candidate.session.prediction, attr, bad_val)
+        with pytest.raises(configs.ConfigValidationError):
+            candidate.validate()
+
+    # resolved_model_source precedence: mlflow > baseline > checkpoint
+    src_cfg = configs.RootConfig(command='model-predict').session.prediction
+    assert src_cfg.resolved_model_source is None
+    src_cfg.checkpoint = 'm.pt'
+    assert src_cfg.resolved_model_source == 'checkpoint'
+    src_cfg.baseline_entry_id = 'base_v1'
+    assert src_cfg.resolved_model_source == 'baseline'
+    src_cfg.mlflow_model_uri = 'models:/demo/1'
+    assert src_cfg.resolved_model_source == 'mlflow'
+    src_cfg.model_source = 'checkpoint'
+    assert src_cfg.resolved_model_source == 'checkpoint'
 
 
 # ----- `DataConfig` validation contracts

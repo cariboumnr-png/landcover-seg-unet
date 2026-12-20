@@ -116,6 +116,10 @@ _CONFINED_SUBSTRINGS = {
         allowed_pkgs=('artifacts',),
         patterns=('run_record.json',),
     ),
+    'prediction_record_filename': _SubstringRule(
+        allowed_pkgs=('artifacts',),
+        patterns=('prediction_record.json',),
+    ),
 }
 _CONFINED_LITERALS = {
     'catalog': frozenset({'index.json', 'entries'}),

@@ -31,6 +31,7 @@ Public APIs:
     - `MODEL_META_SCHEMA_ID`: Schema ID for bundled model metadata.
     - `build_model_meta`: Build JSON model metadata.
     - `build_model_signature_and_example`: Build MLflow signature.
+    - `load_pyfunc_inference_bundle`: Load model and meta from URI.
 '''
 
 # standard imports
@@ -40,6 +41,7 @@ import pathlib
 import typing
 # third-party imports
 import mlflow.models
+import mlflow.pyfunc
 import mlflow.pyfunc.model as pyfunc_model
 import mlflow.types
 import numpy
@@ -50,11 +52,17 @@ import torch
 import landseg.artifacts as artifacts
 import landseg.configs as configs
 import landseg.core as core
+import landseg.geopipe as geopipe
 import landseg.models as models
+import landseg.runtime as runtime
 
 
 # ----- public constants
-MODEL_META_SCHEMA_ID = 'pyfunc_model_meta/v0.1.0'
+MODEL_META_SCHEMA_ID = 'pyfunc_model_meta/v0.2.0'
+_SUPPORTED_META_SCHEMA_IDS = frozenset({
+    'pyfunc_model_meta/v0.1.0',
+    MODEL_META_SCHEMA_ID,
+})
 
 
 # ----- public classes
@@ -129,7 +137,7 @@ class LandsegPyfuncModel(pyfunc_model.PythonModel):
         meta = json.loads(meta_fpath.read_text(encoding='utf-8'))
         _validate_model_meta(meta)
 
-        device = _resolve_device(self._device_preference)
+        device = runtime.resolve_device(self._device_preference or 'auto')
         dataspecs = _dataspecs_from_meta(meta)
         models_cfg = _models_config_from_dict(meta['models'])
 
@@ -234,13 +242,18 @@ def build_model_meta(  # pylint: disable=too-many-arguments,too-many-locals
     height_width: int | None = None,
     domain_ids_num: int = 0,
     domain_vec_dim: int = 0,
+    image_stats: (
+        typing.Mapping[str, typing.Mapping[str, typing.Any]] | None
+    ) = None,
+    class_names: typing.Mapping[str, typing.Any] | None = None,
 ) -> dict[str, typing.Any]:
     '''
     Build JSON-serializable `model_meta` for Pyfunc reconstruction.
 
     Extracts architecture configuration from `config['models']` and
     structural dataset topology from `dataspecs`, `prepared_schema`, or
-    explicit `head_counts`/`band_map` arguments.
+    explicit `head_counts`/`band_map` arguments. Optionally embeds
+    `image_stats` and `class_names` for self-contained raster serving.
 
     Args:
         config:
@@ -250,7 +263,7 @@ def build_model_meta(  # pylint: disable=too-many-arguments,too-many-locals
             Optional in-memory `DataSpecs` instance.
         prepared_schema:
             Optional loaded `prepared_schema` payload when `dataspecs`
-            is omitted.
+            is omitted or supplying `image_stats` / `class_names`.
         head_counts:
             Optional fallback mapping `{head_name: num_classes}`.
         band_map:
@@ -261,10 +274,14 @@ def build_model_meta(  # pylint: disable=too-many-arguments,too-many-locals
             Discrete domain cardinality override when using fallbacks.
         domain_vec_dim:
             Continuous domain vector width override for fallbacks.
+        image_stats:
+            Optional per-band normalization statistics mapping.
+        class_names:
+            Optional per-head human-readable class-name mapping.
 
     Returns:
         dict[str, typing.Any]:
-            Validated `pyfunc_model_meta/v0.1.0` JSON dictionary.
+            Validated `pyfunc_model_meta/v0.2.0` JSON dictionary.
     '''
     cfg_dict = _to_plain_dict(config)
     models_dict = _to_plain_dict(cfg_dict['models'])
@@ -277,13 +294,18 @@ def build_model_meta(  # pylint: disable=too-many-arguments,too-many-locals
             dataspecs=dataspecs,
         )
     elif prepared_schema is not None:
-        meta = _meta_from_prepared_schema(
+        inferred = geopipe.build_inference_dataspec(
+            prepared_schema,
             patch_size=patch_size,
-            models_dict=models_dict,
-            prepared_schema=prepared_schema,
             height_width=height_width,
             domain_ids_num=domain_ids_num,
             domain_vec_dim=domain_vec_dim,
+            name='pyfunc_inference',
+        )
+        meta = _meta_from_dataspecs(
+            patch_size=patch_size,
+            models_dict=models_dict,
+            dataspecs=inferred,
         )
     elif head_counts is not None and band_map is not None:
         resolved_counts = {str(h): [1] * int(n) for h, n in head_counts.items()}
@@ -311,8 +333,56 @@ def build_model_meta(  # pylint: disable=too-many-arguments,too-many-locals
             'and band_map to build model_meta.'
         )
 
+    _attach_optional_serving_meta(
+        meta,
+        prepared_schema=prepared_schema,
+        image_stats=image_stats,
+        class_names=class_names,
+    )
     _validate_model_meta(meta)
     return meta
+
+
+def load_pyfunc_inference_bundle(
+    model_uri: str,
+    *,
+    device: str | None = None,
+) -> tuple[core.MultiheadModelLike, dict[str, typing.Any]]:
+    '''
+    Load a `MultiheadModelLike` and `model_meta` from an MLflow URI.
+
+    Args:
+        model_uri:
+            MLflow or Unity Catalog model URI (e.g., `'models:/...'`).
+        device:
+            Optional target execution device override.
+
+    Returns:
+        tuple[core.MultiheadModelLike, dict[str, typing.Any]]:
+            Reconstructed model in `eval()` mode and its metadata dict.
+
+    Raises:
+        TypeError:
+            If the loaded MLflow model is not a `LandsegPyfuncModel`.
+        RuntimeError:
+            If the unwrapped model or metadata is uninitialized.
+    '''
+    loaded = mlflow.pyfunc.load_model(model_uri)
+    impl = loaded.unwrap_python_model()
+    if not isinstance(impl, LandsegPyfuncModel):
+        raise TypeError(
+            f'Expected LandsegPyfuncModel from {model_uri!r}, '
+            f'got {type(impl).__name__}'
+        )
+    if impl.model is None or impl.model_meta is None:
+        raise RuntimeError(
+            f'Loaded LandsegPyfuncModel from {model_uri!r} is uninitialized.'
+        )
+    model = impl.model
+    if device is not None:
+        model.to(runtime.resolve_device(device))
+    model.eval()
+    return model, dict(impl.model_meta)
 
 
 def build_model_signature_and_example(
@@ -401,13 +471,6 @@ def build_model_signature_and_example(
 
 
 # ----- private helpers
-def _resolve_device(preference: str | None) -> str:
-    '''Resolve inference device string from user preference.'''
-    if preference is None or preference == 'auto':
-        return 'cuda' if torch.cuda.is_available() else 'cpu'
-    return str(preference)
-
-
 def _to_plain_dict(obj: typing.Any) -> dict[str, typing.Any]:
     '''Convert structured config or mapping to plain JSON dict.'''
     if omegaconf.OmegaConf.is_config(obj):
@@ -462,71 +525,43 @@ def _meta_from_dataspecs(
     }
 
 
-def _meta_from_prepared_schema(  # pylint: disable=too-many-arguments
+def _attach_optional_serving_meta(
+    meta: dict[str, typing.Any],
     *,
-    patch_size: int,
-    models_dict: dict[str, typing.Any],
-    prepared_schema: typing.Mapping[str, typing.Any],
-    height_width: int | None,
-    domain_ids_num: int,
-    domain_vec_dim: int,
-) -> dict[str, typing.Any]:
-    '''Extract `model_meta` payload from persisted `prepared_schema`.'''
-    raw_counts = prepared_schema['label_stats']
-    heads_block = prepared_schema.get('heads', {})
-    head_order = heads_block.get('head_names')
-    if head_order:
-        counts = {
-            str(k): [int(c) for c in raw_counts[k]]
-            for k in head_order
-            if k in raw_counts
-        }
-        for k, v in raw_counts.items():
-            if str(k) not in counts and k != 'original':
-                counts[str(k)] = [int(c) for c in v]
-    else:
-        counts = {
-            str(k): [int(c) for c in v]
-            for k, v in raw_counts.items()
-            if k != 'original'
-        }
-
-    parent_map = heads_block.get('head_parent', {})
-    parent_cls_map = heads_block.get('head_parent_cls', {})
-    band_map = {
-        str(k): int(v) for k, v in prepared_schema['image_band_mapping'].items()
-    }
-    return {
-        'schema_id': MODEL_META_SCHEMA_ID,
-        'patch_size': int(patch_size),
-        'height_width': int(height_width or patch_size),
-        'models': models_dict,
-        'band_map': band_map,
-        'image_array_key': str(prepared_schema['image_array_key']),
-        'label_array_key': str(prepared_schema['label_array_key']),
-        'ignore_index': 255,
-        'class_counts': counts,
-        'logits_adjust': {h: [0.0] * len(v) for h, v in counts.items()},
-        'head_parent': {
-            h: (str(parent_map[h]) if parent_map.get(h) is not None else None)
-            for h in counts
-        },
-        'head_parent_cls': {
-            h: (
-                int(parent_cls_map[h])
-                if parent_cls_map.get(h) is not None
-                else None
-            )
-            for h in counts
-        },
-        'domain_ids_num': int(domain_ids_num),
-        'domain_vec_dim': int(domain_vec_dim),
-    }
+    prepared_schema: typing.Mapping[str, typing.Any] | None,
+    image_stats: (
+        typing.Mapping[str, typing.Mapping[str, typing.Any]] | None
+    ),
+    class_names: typing.Mapping[str, typing.Any] | None,
+) -> None:
+    '''Embed optional `image_stats` and `class_names` for serving.'''
+    resolved_stats = (
+        image_stats
+        if image_stats is not None
+        else (
+            prepared_schema.get('image_stats')
+            if prepared_schema is not None
+            else None
+        )
+    )
+    resolved_names = (
+        class_names
+        if class_names is not None
+        else (
+            prepared_schema.get('heads', {}).get('class_names')
+            if prepared_schema is not None
+            else None
+        )
+    )
+    if resolved_stats is not None:
+        meta['image_stats'] = _to_plain_dict(resolved_stats)
+    if resolved_names is not None:
+        meta['class_names'] = _to_plain_dict(resolved_names)
 
 
 def _validate_model_meta(meta: typing.Mapping[str, typing.Any]) -> None:
     '''Validate structural invariants of a `pyfunc_model_meta` payload.'''
-    if meta.get('schema_id') != MODEL_META_SCHEMA_ID:
+    if meta.get('schema_id') not in _SUPPORTED_META_SCHEMA_IDS:
         raise ValueError(
             f'Unsupported model_meta schema_id: {meta.get("schema_id")!r}'
         )

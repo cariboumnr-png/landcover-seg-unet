@@ -40,6 +40,7 @@ COMMANDS = [
     'data-prepare',
     'diagnose-overfit',
     'model-evaluate',
+    'model-predict',
     'model-train',
     'e2e-intake',
     'e2e-experiment',
@@ -56,6 +57,7 @@ SECTION_RECIPES = [
     'data-prepare',
     'diagnose-overfit',
     'model-evaluate',
+    'model-predict',
     'model-train',
     'study-analysis',
     'study-baseline',
@@ -101,3 +103,12 @@ SWEEP_PRESETS: tuple[str, ...] = (
     'mtl_quality',
     'production_candidate',
 )
+
+PREDICTION_MODEL_SOURCES: tuple[str, ...] = (
+    'auto',
+    'checkpoint',
+    'baseline',
+    'mlflow',
+)
+PREDICTION_BLEND_MODES: tuple[str, ...] = ('hann', 'cosine', 'center_crop')
+PREDICTION_COMPRESS_MODES: tuple[str, ...] = ('deflate', 'lzw', 'none')

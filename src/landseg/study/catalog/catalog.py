@@ -278,11 +278,62 @@ class BaselineCatalog:
         if isinstance(entry.resolved_config, dict):
             return copy.deepcopy(entry.resolved_config)
 
+        run_paths, _ = self._resolve_representative_session(entry)
+        rec = session.RunRecord.from_run(run_paths)
+        raw_cfg = rec.identity.get('config')
+        if not isinstance(raw_cfg, dict):
+            raise artifacts.ArtifactError(
+                f'RunRecord in {run_paths.effective_run_folder} lacks a '
+                'valid config dictionary'
+            )
+        return session.strip_seed_from_config(dict(raw_cfg))
+
+    def resolve_representative_run(
+        self,
+        entry: schema.BaselineCatalogEntry,
+    ) -> tuple[artifacts.SessionPaths, str, pathlib.Path]:
+        '''
+        Resolve representative session handle, relpath, and final ckpt.
+
+        Args:
+            entry:
+                Loaded `BaselineCatalogEntry` instance.
+
+        Returns:
+            tuple[artifacts.SessionPaths, str, pathlib.Path]:
+                Bound `SessionPaths`, recorded relative `run_folder`
+                string, and existing final checkpoint path.
+
+        Raises:
+            artifacts.ArtifactError:
+                If `run_folder` is missing or invalid.
+            FileNotFoundError:
+                If the resolved final checkpoint file does not exist.
+        '''
+        run_paths, run_rel = self._resolve_representative_session(entry)
+        try:
+            ckpt_path: pathlib.Path | None = (
+                session.CheckpointCatalog.from_run(run_paths).final
+            )
+        except artifacts.ArtifactError:
+            ckpt_path = session.RunRecord.from_run(run_paths).final_checkpoint
+        if ckpt_path is None or not ckpt_path.is_file():
+            raise FileNotFoundError(
+                f'Final checkpoint missing for representative run '
+                f'{run_paths.run_id!r} ({ckpt_path})'
+            )
+        return run_paths, run_rel, ckpt_path
+
+    def _resolve_representative_session(
+        self,
+        entry: schema.BaselineCatalogEntry,
+    ) -> tuple[artifacts.SessionPaths, str]:
+        '''Validate and bind `entry.representative_run["run_folder"]`.'''
         run_rel = entry.representative_run.get('run_folder')
         if not isinstance(run_rel, str) or not run_rel.strip():
             raise artifacts.ArtifactError(
-                f'Catalog entry {entry.entry_id!r} lacks resolved_config and '
-                'representative run_folder'
+                f'Catalog entry {entry.entry_id!r} lacks representative '
+                'run_folder'
             )
         run_folder = (self._paths.root / run_rel).resolve()
         if not run_folder.is_dir():
@@ -290,14 +341,7 @@ class BaselineCatalog:
                 f'Representative run folder missing for entry '
                 f'{entry.entry_id!r}: {run_folder}'
             )
-        run_paths = artifacts.SessionPaths.from_run_folder(run_folder)
-        rec = session.RunRecord.from_run(run_paths)
-        raw_cfg = rec.identity.get('config')
-        if not isinstance(raw_cfg, dict):
-            raise artifacts.ArtifactError(
-                f'RunRecord in {run_folder} lacks a valid config dictionary'
-            )
-        return session.strip_seed_from_config(dict(raw_cfg))
+        return artifacts.SessionPaths.from_run_folder(run_folder), run_rel
 
     def rebuild_index(self) -> dict[str, typing.Any]:
         '''

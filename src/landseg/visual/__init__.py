@@ -43,6 +43,7 @@ Public APIs:
     - `plot_spectral_composite`: Render stretched spectral composite.
     - `render_prediction_preview`: Automated prediction preview display.
     - `render_training_curves`: Render training curves.
+    - `save_class_preview`: Save colorized 2D class map as a PNG file.
 '''
 
 # standard imports
@@ -67,6 +68,7 @@ __all__ = [
     'plot_spectral_composite',
     'render_prediction_preview',
     'render_training_curves',
+    'save_class_preview',
 ]
 
 
@@ -92,6 +94,7 @@ if typing.TYPE_CHECKING:
         generate_prediction_previews,
         plot_qualitative_predictions,
         render_prediction_preview,
+        save_class_preview,
     )
     from .spatial import (
         plot_class_frequencies,
@@ -121,6 +124,7 @@ __getattr__, __dir__ = _lazy.attach(__name__, {
         'generate_prediction_previews',
         'plot_qualitative_predictions',
         'render_prediction_preview',
+        'save_class_preview',
     ],
     '.spatial': [
         'plot_class_frequencies',

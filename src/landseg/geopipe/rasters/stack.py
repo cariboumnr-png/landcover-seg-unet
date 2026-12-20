@@ -35,6 +35,7 @@ import typing
 import xml.etree.ElementTree
 # local imports
 import landseg.geopipe.rasters._types as t
+import landseg.geopipe.rasters.geometry as geometry
 import landseg.geopipe.rasters.io as io
 import landseg.geopipe.rasters.vrt as vrt
 
@@ -164,19 +165,11 @@ def _validate_source(
     ref: io.DatasetInfo,
 ) -> None:
     '''Validate source raster matches reference grid and CRS.'''
-    if src.width != ref.width or src.height != ref.height:
-        raise ValueError(
-            f'Source raster has different dimensions: {path} '
-            f'({src.width}x{src.height} != {ref.width}x{ref.height})'
-        )
-
-    if src.crs != ref.crs:
-        raise ValueError(f'Source raster has a different CRS: {path}')
-
-    if not src.transform.almost_equals(ref.transform):
-        raise ValueError(
-            f'Source raster transform differs from the reference grid: {path}'
-        )
+    geometry.check_raster_alignment(
+        ref,
+        src,
+        label=f'Source raster {path}',
+    )
 
 
 def _add_band_metadata(

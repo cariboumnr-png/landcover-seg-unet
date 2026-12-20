@@ -345,6 +345,78 @@ def test_geopipe_stage_runners_success_and_failure(tmp_path, monkeypatch):
     assert prep_rep['status'] == 'SUCCESS'
 
 
+def test_build_inference_dataspec_and_prediction_validators(
+    tmp_path,
+    dummy_geotiff_factory,
+):
+    '''
+    Given: A prepared schema dict and aligned/mismatched GeoTIFFs.
+    When: Calling `build_inference_dataspec`, `validate_prediction_input`,
+        and `validate_prediction_schema`.
+    Then: Build minimal `test_only` `DataSpecs` and validate raster/schema.
+    '''
+    prepared = {
+        'image_array_key': 'image',
+        'label_array_key': 'label',
+        'image_band_mapping': {'red': 0, 'blue': 1},
+        'image_stats': {
+            'band_0': {'current_mean': 1.0, 'std': 1.0},
+            'band_1': {'current_mean': 2.0, 'std': 1.0},
+        },
+        'label_stats': {'original': [5], 'child': [2, 3], 'parent': [4, 1]},
+        'heads': {
+            'head_names': ['parent', 'child'],
+            'head_parent': {'parent': None, 'child': 'parent'},
+            'head_parent_cls': {'parent': None, 'child': 1},
+        },
+    }
+    specs = geopipe.build_inference_dataspec(
+        prepared,
+        patch_size=16,
+        name='pred_unit',
+    )
+    assert specs.mode == 'test_only'
+    assert specs.name == 'pred_unit'
+    assert list(specs.heads.class_counts.keys()) == ['parent', 'child']
+    assert specs.heads.head_parent == {'parent': None, 'child': 'parent'}
+    assert specs.heads.head_parent_cls == {'parent': None, 'child': 1}
+    assert specs.meta.image_specs.band_map == {'red': 0, 'blue': 1}
+
+    raster_fp = dummy_geotiff_factory(
+        filename='pred_in.tif',
+        width=16,
+        height=16,
+        bands=2,
+        crs='EPSG:32617',
+        descriptions=('red', 'blue'),
+    )
+    mask_fp = dummy_geotiff_factory(
+        filename='pred_mask.tif',
+        width=16,
+        height=16,
+        bands=1,
+        crs='EPSG:32617',
+    )
+    info = geopipe.validate_prediction_input(
+        raster_fp,
+        valid_mask_path=mask_fp,
+        band_order=['blue', 'red'],
+    )
+    assert (info['width'], info['height'], info['count']) == (16, 16, 2)
+    with pytest.raises(FileNotFoundError, match='Input raster not found'):
+        geopipe.validate_prediction_input(tmp_path / 'missing.tif')
+
+    schema_fp = tmp_path / 'prepared_schema.json'
+    with pytest.raises(FileNotFoundError, match='Prepared schema file'):
+        geopipe.validate_prediction_schema(schema_fp)
+    artifacts.Controller[typing.Any](schema_fp).persist(prepared)
+    res = geopipe.validate_prediction_schema(
+        schema_fp,
+        input_raster=raster_fp,
+    )
+    assert res['num_bands'] == 2
+
+
 # ----- internal helpers
 def _make_ingestion_schema() -> geo_core.DataSchema:
     '''Return a minimal valid ingestion `DataSchema` mapping.'''

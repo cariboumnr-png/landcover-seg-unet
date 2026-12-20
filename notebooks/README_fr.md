@@ -82,6 +82,7 @@ d'exécution explicites (voir
 | [`02_model_train.ipynb`](02_model_train.ipynb) | Entraînement d'un modèle à exécution unique | `TrainingSessionConfigurator`, contrôles explicites `seed`/`deterministic`, télémétrie en cellule, prévisualisations qualitatives, sécurité face aux interruptions et inspection `RunRecord`. |
 | [`03_study_baseline.ipynb`](03_study_baseline.ipynb) | Études de référence multi-graines et promotion de candidats | `StudyBaselineConfigurator`, exécution multi-graines, promotion optionnelle de candidat de sweep (`source_sweep_study`), évaluation stricte sur test, archivage immuable `BaselineCatalog` (`v0.2.0`) et publication conditionnelle Unity Catalog. |
 | [`03_study_sweep.ipynb`](03_study_sweep.ipynb) | Balayages d'études d'hyperparamètres ancrés (*sweeps*) | `StudySweepConfigurator` (`from_baseline_entry`) basé sur Optuna, stockage à deux niveaux (`/tmp/` du nœud maître vs Volumes Unity Catalog) et persistance autonome `SweepSummary` (`v0.1.0`). |
+| [`04_model_predict.ipynb`](04_model_predict.ipynb) | Inférence GeoTIFF géospatiale tuilée | `ModelPredictConfigurator`, résolution multi-sources (`mlflow`, `baseline`, `checkpoint`), inférence tuilée avec chevauchement, exports optionnels confiance/entropie/aperçu et inspection `prediction_record/v0.1.0`. |
 
 ---
 

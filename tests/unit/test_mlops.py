@@ -201,6 +201,68 @@ def test_pyfunc_model_context_and_input_guards(tmp_path):
         wrapper.predict(None, numpy.zeros((3, 16, 16), dtype=numpy.float32))
 
 
+def test_pyfunc_v020_stats_v010_compat_and_bundle_loader(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    '''
+    Given: `pyfunc_model_meta/v0.2.0` with stats and legacy `v0.1.0` meta.
+    When: Building meta, loading context, and calling bundle loader.
+    Then: Bundle stats, stay compatible with `v0.1.0`, and unwrap models.
+    '''
+    cfg = _make_root_config(patch_size=16)
+    dataspecs = _make_dummy_dataspecs(height_width=16)
+    prep_schema = {
+        'image_stats': {'band_0': {'current_mean': 1.0, 'std': 2.0}},
+        'heads': {'class_names': {'landcover': {'1': 'forest'}}},
+    }
+    meta_v2 = mlops.build_model_meta(
+        config=dataclasses.asdict(cfg),
+        dataspecs=dataspecs,
+        prepared_schema=prep_schema,
+    )
+    assert meta_v2['schema_id'] == 'pyfunc_model_meta/v0.2.0'
+    assert meta_v2['image_stats'] == prep_schema['image_stats']
+    assert meta_v2['class_names'] == prep_schema['heads']['class_names']
+
+    ckpt_fp, meta_fp, _ = _persist_checkpoint_and_meta(
+        tmp_path,
+        cfg=cfg,
+        dataspecs=dataspecs,
+    )
+    legacy = json.loads(meta_fp.read_text(encoding='utf-8'))
+    legacy['schema_id'] = 'pyfunc_model_meta/v0.1.0'
+    legacy_fp = tmp_path / 'legacy_meta.json'
+    legacy_fp.write_text(json.dumps(legacy), encoding='utf-8')
+    wrapper = mlops.LandsegPyfuncModel(device='cpu')
+    wrapper.load_context(
+        typing.cast(
+            typing.Any,
+            types.SimpleNamespace(
+                artifacts={
+                    'checkpoint': str(ckpt_fp),
+                    'model_meta': str(legacy_fp),
+                },
+            ),
+        )
+    )
+    assert wrapper.model is not None
+
+    fake_loaded = types.SimpleNamespace(unwrap_python_model=lambda: wrapper)
+    monkeypatch.setattr(mlflow.pyfunc, 'load_model', lambda _uri: fake_loaded)
+    model, loaded_meta = mlops.load_pyfunc_inference_bundle(
+        'models:/demo/1',
+        device='cpu',
+    )
+    assert model is wrapper.model
+    assert loaded_meta['schema_id'] == 'pyfunc_model_meta/v0.1.0'
+
+    bad_loaded = types.SimpleNamespace(unwrap_python_model=object)
+    monkeypatch.setattr(mlflow.pyfunc, 'load_model', lambda _uri: bad_loaded)
+    with pytest.raises(TypeError, match='LandsegPyfuncModel'):
+        mlops.load_pyfunc_inference_bundle('models:/bad/1')
+
+
 # ----- storage resolution and sweep sync
 def test_resolve_exp_root_and_optuna_storage(
     tmp_path: pathlib.Path,

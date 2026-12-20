@@ -1,0 +1,21 @@
+input_raster: null
+valid_mask: null
+band_order: null
+model_source: auto # auto | checkpoint | baseline | mlflow
+checkpoint: null
+baseline_entry_id: null
+mlflow_model_uri: null
+catalog_dpath: null
+patch_size: 256
+overlap: 64
+blend_mode: hann # hann | cosine | center_crop
+batch_size: 16
+use_amp: true
+heads: null
+class_index_offset: 1 # 1-based class IDs matching geopipe label rasters
+export_confidence: false
+export_entropy: false
+export_preview: false
+output_dpath: null
+compress: deflate # deflate | lzw | none
+nodata_value: 255

@@ -1,6 +1,6 @@
 ## Workflow actuel
 
-Dernière mise à jour : 2026-10-24
+Dernière mise à jour : 2026-12-19
 
 ```
 [scripts/build_raster_mosaic]            (0 Mosaïque raster – assemblage multi-tuiles / cross-UTM optionnel)
@@ -81,7 +81,8 @@ Dernière mise à jour : 2026-10-24
          |        +--> [DataIngestion]         (ingestion d'un lot dans le pool)
          |        +--> [DataPreparation]       (partitionnement en DataSpecs)
          |        +--> [ModelTraining]         (session d'entraînement complète)
-         |        `--> [ModelEvaluation]       (évaluation autonome de checkpoint)
+         |        +--> [ModelEvaluation]       (évaluation autonome de checkpoint)
+         |        `--> [ModelPrediction]       (inférence GeoTIFF tuilée avec chevauchement)
          |
          `--> [execution/workflows]      (8b Workflows composites multi-runs)
                   |
@@ -144,7 +145,7 @@ Dernière mise à jour : 2026-10-24
 - La couche d'exécution applique une séparation nette entre :
   - **Pipelines atomiques** (`execution.pipelines`) : classes de runner dédiées
     (`WorldGridGeneration`, `DataHarmonization`, `DataIngestion`,
-    `DataPreparation`, `ModelTraining`, `ModelEvaluation`) appliquant
+    `DataPreparation`, `ModelTraining`, `ModelEvaluation`, `ModelPrediction`) appliquant
     l'invariant 1:1 strict (1 invocation $\rightarrow$ 1 cible $\rightarrow$
     1 répertoire de run $\rightarrow$ 1 rapport).
   - **Workflows composites** (`execution.workflows`) : procédures fonctionnelles

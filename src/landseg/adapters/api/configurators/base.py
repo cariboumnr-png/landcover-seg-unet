@@ -81,6 +81,8 @@ class BaseConfigurator:
             dt_cfg.ingestion.output_dpath = str(ps.data_ingestion.root)
             dt_cfg.preparation.output_dpath = str(ps.data_preparation.root)
             self.cfg.session.output_dpath = str(ps.session.root)
+            self.cfg.session.prediction.output_dpath = str(ps.predictions.root)
+            self.cfg.session.prediction.catalog_dpath = str(ps.catalog.root)
             self.cfg.study.baseline.catalog_dpath = str(ps.catalog.root)
             self.cfg.study.baseline.sweeps_dpath = str(ps.sweeps.root)
             self.cfg.study.sweep.catalog_dpath = str(ps.catalog.root)
@@ -106,6 +108,8 @@ class BaseConfigurator:
             case 'model-evaluate':
                 self.cfg.models.validate()
                 self.cfg.session.validate(mode='evaluate')
+            case 'model-predict':
+                self.cfg.session.validate(mode='predict')
             case 'model-train' | 'diagnose-overfit':
                 self.cfg.models.validate()
                 self.cfg.session.validate()
@@ -180,6 +184,8 @@ class BaseConfigurator:
                 'model-evaluate'
             ):
                 self.cfg.session.output_dpath = dpath_str
+            case 'model-predict':
+                self.cfg.session.prediction.output_dpath = dpath_str
         return self
 
     def set_scratch(self, scratch_dpath: str | pathlib.Path) -> typing.Self:
@@ -206,7 +212,8 @@ class BaseConfigurator:
                 'study-baseline' |
                 'study-sweep' |
                 'diagnose-overfit' |
-                'model-evaluate'
+                'model-evaluate' |
+                'model-predict'
             ):
                 self.cfg.data.preparation.output_dpath = dpath_str
         return self
@@ -323,6 +330,11 @@ class BaseConfigurator:
         orchestration.curriculum.single.phases[0].active_heads = active_heads
         orchestration.monitor.patience = patience_epoch
         orchestration.monitor.track_heads = track_heads
+        return self
+
+    def set_device(self, device: str) -> typing.Self:
+        '''Set target execution device.'''
+        self.cfg.session.device = device
         return self
 
     def set_seed(

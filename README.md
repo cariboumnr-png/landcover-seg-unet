@@ -30,6 +30,7 @@ Currently usable:
 - Data ingestion and experiment-scoped data preparation
 - Artifact-backed grid, domain, data block, manifest, and dataset construction
 - Model training and standalone model evaluation commands
+- Tiled geospatial GeoTIFF inference (`model-predict`, ADR-0074)
 - Overfit diagnostics for end-to-end stack validation
 - Pre-flight readiness validation and dry-run diagnostics
 - TensorBoard and MLflow dashboard adapter code paths
@@ -128,7 +129,7 @@ python scripts/run.py command=default
 
 Workflows are driven by task-specific modular recipes under `configs/*.yaml`
 (such as `world_grid.yaml`, `data_harmonize.yaml`, `data_ingest.yaml`,
-`data_prepare.yaml`, `model_train.yaml`, and `end_to_end/`). Recipes resolve
+`data_prepare.yaml`, `model_train.yaml`, `model_predict.yaml`, and `end_to_end/`). Recipes resolve
 directly into the structured Hydra configuration tree. Users can specify a
 recipe via `--recipe <path>` (or `execution.recipe_fpath`).
 
@@ -205,6 +206,15 @@ Run evaluation from prepared artifacts and a trained checkpoint.
 
 ```bash
 landseg command=model-evaluate command.model_evaluate.checkpoint=path/to/checkpoint
+```
+
+### 5b. Tiled Geospatial Prediction
+
+Run overlap-blended tiled inference over a multi-band GeoTIFF using a local
+checkpoint, baseline catalog entry, or MLflow `pyfunc_model_meta/v0.2.0` URI.
+
+```bash
+landseg command=model-predict session.prediction.input_raster=path/to/scene.tif session.prediction.checkpoint=path/to/checkpoint
 ```
 
 ### 6. Overfit Diagnostic
@@ -312,6 +322,13 @@ generation, evaluation exports, and comparison reports.
 ## Roadmap
 
 Recently completed or stabilized:
+
+- Geospatial tiled inference and raster prediction pipeline ([ADR-0074](./docs/ADRs/ADR-0074-geospatial-tiled-inference-pipeline.md)):
+  `model-predict` pipeline, `PredictionConfig`, `PredictionPaths`,
+  `normalize_image_window`, `iter_tiled_windows`, scratch-staged
+  `TiledGeoTIFFWriter`, strip-bounded `TiledInferenceEngine`,
+  `pyfunc_model_meta/v0.2.0`, `ModelPredictConfigurator`, and
+  `notebooks/04_model_predict.ipynb`.
 
 - Boundary-contract test system overhaul ([ADR-0073](./docs/ADRs/ADR-0073-boundary-contract-test-system-overhaul.md)):
   two-layer boundary-contract suites, AST dependency-tier and facade guards in

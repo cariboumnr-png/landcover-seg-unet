@@ -27,6 +27,7 @@ import pathlib
 import typing
 # local imports
 import landseg.artifacts.controller as controller
+import landseg.artifacts.paths.base as base
 
 
 # ----- `SweepPaths` definition
@@ -73,7 +74,7 @@ class SweepPaths:
                 If `study_name` is empty, underscore-prefixed, or
                 contains path traversal characters.
         '''
-        _validate_study_name(study_name)
+        base.validate_path_token(study_name, label='sweep study identifier')
         return self.root / study_name
 
     def summary(self, study_name: str) -> pathlib.Path:
@@ -142,18 +143,3 @@ class SweepPaths:
                 f'Sweep root directory does not exist: {self.root}'
             )
         return self
-
-
-# ----- private helpers
-def _validate_study_name(study_name: str) -> None:
-    '''Validate single-component non-blank `study_name` identifier.'''
-    if not isinstance(study_name, str) or not study_name.strip():
-        raise controller.ArtifactError(
-            f'Invalid sweep study identifier: {study_name!r}'
-        )
-    if study_name.startswith('_') or any(
-        sep in study_name for sep in ('/', '\\', '..')
-    ):
-        raise controller.ArtifactError(
-            f'Invalid sweep study identifier: {study_name!r}'
-        )

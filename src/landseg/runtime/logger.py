@@ -33,6 +33,7 @@ Public APIs:
 # standard imports
 import logging
 import pathlib
+import tempfile
 
 
 # ----- public classes
@@ -57,8 +58,8 @@ class Logger:
         Initialize the `Logger` instance.
 
         If `name` is not provided, the script file name is used, and if
-        `log_file` is not provided, a `proj.log` file is created under
-        the current working directory.
+        `log_file` is not provided, a `proj.log` file in the system
+        temporary directory is used when file logging is enabled.
 
         Args:
             name:
@@ -78,7 +79,7 @@ class Logger:
             name = pathlib.Path(__file__).name
 
         if log_file is None:
-            log_file = pathlib.Path.cwd() / 'logs' / 'proj.log'
+            log_file = pathlib.Path(tempfile.gettempdir()) / 'proj.log'
         else:
             log_file = pathlib.Path(log_file)
             if not log_file.name.endswith(('.log', 'json')):
@@ -87,7 +88,8 @@ class Logger:
         self.name = name
         self.log_file = log_file
         self.console_lvl = console_lvl
-        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+        if enable_file_log:
+            self.log_file.parent.mkdir(parents=True, exist_ok=True)
 
         self.logger = logging.getLogger(name)
         self.logger.setLevel(log_lvl)

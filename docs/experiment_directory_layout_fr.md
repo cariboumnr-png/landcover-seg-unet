@@ -13,8 +13,8 @@ un environnement de test local avec un ensemble complet de fichiers GeoTIFF synt
 > ```
 > Ce script utilise la fabrique centrale `dummy_geotiff_factory` pour générer l'arborescence
 de données factices illustrée dans le dossier `input/` ci-dessous. L'exécution des pipelines
-du projet sur cette arborescence d'entrée alimente les sous-répertoires d'artefacts (`artifacts/`)
-et de résultats (`results/`) correspondants.
+du projet sur cette arborescence d'entrée alimente les sous-répertoires d'artefacts (`artifacts/`),
+de résultats (`results/`) et de prédictions (`predictions/`) correspondants.
 
 > [!NOTE]
 > **Topologies Cloud Découplées ([ADR-0067](ADRs/ADR-0067-decoupled-stage-io-and-auxiliary-experiment-root.md))** :
@@ -131,6 +131,17 @@ et de résultats (`results/`) correspondants.
 │       ├── run_record.json                      # Provenance et statut terminal RunRecord (`run_record/v0.1.0`)
 │       ├── summary.json                         # JSON de métriques globales de la session
 │       └── step_results.json                    # JSON de suivi des pertes et métriques par étape
+│
+├── predictions/                                 # Produit par le pipeline 'model-predict' (ADR-0074)
+│   └── run_0001/                                # Répertoire PredictionPaths scoped par exécution
+│       ├── config.json                          # Configuration résolue de prédiction
+│       ├── predict.log                          # Journal d'exécution de prédiction
+│       ├── prediction_record.json               # Enveloppe (`prediction_record/v0.1.0`) + empreintes SHA-256
+│       ├── <head>_class.tif                     # Raster GeoTIFF uint8 tuilé des classes (1-based par défaut)
+│       ├── <head>_confidence.tif                # GeoTIFF optionnel float32 de confiance max-softmax
+│       ├── <head>_entropy.tif                   # GeoTIFF optionnel float32 d'entropie normalisée
+│       └── previews/
+│           └── <head>_preview.png               # Aperçu PNG RVB sous-échantillonné optionnel
 │
 └── preflight/                                   # Produit par la validation 'command=preflight'
     └── preflight_report_<uid>.json              # Rapport JSON de diagnostic de préparation

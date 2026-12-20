@@ -30,6 +30,7 @@ Public APIs:
     - `generate_prediction_previews`: Render preview figures per head.
     - `plot_qualitative_predictions`: Render comparative preview panels.
     - `render_prediction_preview`: Automated prediction preview display.
+    - `save_class_preview`: Save colorized 2D class map as a PNG file.
 '''
 
 # standard imports
@@ -277,6 +278,55 @@ def render_prediction_preview(png_fpaths: list[pathlib.Path]) -> None:
 
         finally:
             matplotlib.pyplot.close(fig)
+
+
+def save_class_preview(
+    class_map: numpy.ndarray | torch.Tensor,
+    save_path: str | pathlib.Path,
+    *,
+    class_index_offset: int = 1,
+    nodata_value: int | None = 255,
+    palette: torch.Tensor | numpy.ndarray | dict[str, list[int]] | None = None,
+) -> pathlib.Path:
+    '''
+    Colorize a 2D class index map and write it as a PNG preview image.
+
+    Args:
+        class_map:
+            2D predicted class map array or tensor of shape `(H, W)`.
+        save_path:
+            Destination filesystem path for the exported PNG file.
+        class_index_offset:
+            Class index base (`0` for 0-based, `1` for 1-based).
+        nodata_value:
+            Optional pixel sentinel rendered black (`[0, 0, 0]`).
+        palette:
+            Optional RGB palette passed to `visual.colorize`.
+
+    Returns:
+        pathlib.Path:
+            Path to the written preview PNG file.
+    '''
+    arr = _to_numpy_mask(class_map)
+    nodata_mask = (
+        arr == nodata_value
+        if nodata_value is not None
+        else numpy.zeros(arr.shape, dtype=bool)
+    )
+    if palette is None and class_index_offset == 0:
+        arr = numpy.where(nodata_mask, 0, arr + 1)
+    elif nodata_value is not None:
+        arr = numpy.where(nodata_mask, 0, arr)
+    rgb = visual_color.colorize(
+        torch.as_tensor(arr, dtype=torch.int64),
+        palette=palette,
+    ).permute(1, 2, 0).cpu().numpy().copy()
+    if nodata_value is not None:
+        rgb[nodata_mask] = 0
+    target = pathlib.Path(save_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    matplotlib.pyplot.imsave(target, rgb)
+    return target
 
 
 # ----- private helpers

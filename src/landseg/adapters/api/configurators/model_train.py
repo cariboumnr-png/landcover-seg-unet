@@ -123,11 +123,6 @@ class TrainingSessionConfigurator(configurators.BaseConfigurator):
         engine_optim.sched_cls  = scheduler
         return self
 
-    def set_device(self, device: str) -> typing.Self:
-        '''Set target execution device.'''
-        self.cfg.session.device = device
-        return self
-
     def set_trackers(
         self,
         trackers: list[typing.Literal['tb', 'mlflow']],
